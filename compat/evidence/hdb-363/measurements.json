@@ -1,0 +1,4999 @@
+{
+  "task": "HDB-363",
+  "schema": "hodei-boards/hdb363-scale-evidence@1",
+  "startedUtc": "2027-01-01T01:08:24.274955+00:00",
+  "finishedUtc": "2027-01-01T01:13:45.792515+00:00",
+  "command": "/usr/bin/python3 scripts/hdb363_scale_bench.py --binary /var/mnt/DiscoChino2-fast/cargo-targets-hdb363/release/hodei-boards --work-dir /var/tmp/hdb363-bench --out compat/evidence/hdb-363/measurements.json --iterations 30 --reuse-corpus",
+  "binary": {
+    "sha256": "458ed9e647144165d4ef4c1599519b22268bba07648fb7b50d551bd553e736f7",
+    "bytes": 41422552,
+    "versionOutput": "hodei-boards 0.1.0 (revision 414bfbca770a, profile release)"
+  },
+  "environment": {
+    "platform": "Linux-7.3.9-ogc1.1.fc45.x86_64-x86_64-with-glibc2.44",
+    "kernel": "7.3.9-ogc1.1.fc45.x86_64",
+    "machine": "x86_64",
+    "cpuModel": "Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz",
+    "logicalCpus": 64,
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "gitHead": "414bfbca770a5be129d2ced95577e22a380a54be",
+    "python": "3.15.3",
+    "bun": "1.3.13",
+    "node": "v25.9.0",
+    "memTotalGiB": 94.2
+  },
+  "playwrightModule": "/home/rubentxu/.npm/_npx/e41f203b7505f1fb/node_modules/playwright",
+  "assumptions": [
+    "Corpus sintetico generado por posicion: 58% To Do, 30% In Progress, 7% Done activas, 5% archivadas; ordinal = posicion; sellos completed_at/archived_at crecientes con la posicion.",
+    "No es el backlog real: el backlog real del home repo no se toca; el corpus vive fuera del repo en --work-dir.",
+    "p95 = nearest-rank sobre 30 muestras calientes tras 2 de calentamiento por endpoint; latencias medidas cliente-servidor por HTTP en loopback.",
+    "Arranque frio = servidor recien arrancado con cache de lectura vacia (primera peticion construye la cache); caliente = servidor re-arrancado con la cache poblada.",
+    "Aperturas de Markdown medidas con strace (openat/open, -f, -y) en ejecuciones dedicadas: se resta la linea base de arranque (el watcher escanea una vez todos los .md antes de escuchar, con o sin cache) para aislar las aperturas por peticion.",
+    "Bytes del navegador = transferSize de Resource Timing y de navegacion con cache deshabilitada en contexto nuevo; se separan los datos /api/* del shell estatico (bundle JS/CSS/favicon/HTML), que es constante y no es corpus. DOM y heap via CDP (HeapProfiler.collectGarbage + Runtime.getHeapUsage, Memory.getDOMCounters).",
+    "Viewport escritorio 1440x900 y movil 390x844; Chromium headless de Playwright."
+  ],
+  "budgets": {
+    "warmP95Ms": 1000.0,
+    "coldCacheBuildMs": 20000.0,
+    "serverPeakRssMiB": 1024.0,
+    "browserJsHeapMiB": 32.0,
+    "browserDomNodes": 4000,
+    "browserBoardTransferKiB": 512.0,
+    "boardApiEntryBytes": 262144,
+    "fullCorpusApiRequests": 0,
+    "boardBrowserTransferPctOfCorpusAtMaxScale": 1.0
+  },
+  "results": [
+    {
+      "scale": 1000,
+      "corpus": {
+        "tasks": 1000,
+        "files": 1000,
+        "markdownBytes": 366138,
+        "byStatus": {
+          "todo": 580,
+          "doing": 300,
+          "done": 70,
+          "archived": 50
+        },
+        "generationSeconds": 0.127,
+        "generator": "scripts/hdb363_scale_bench.py::generate_corpus (deterministic by position, shared-write stamps)"
+      },
+      "cold": {
+        "serverStartReadyMs": 25.49,
+        "entries": [
+          {
+            "path": "/api/board/summary",
+            "status": 200,
+            "ms": 29.354,
+            "bytes": 775,
+            "items": null,
+            "totalVisible": null,
+            "hasNextCursor": false
+          },
+          {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "status": 200,
+            "ms": 8.986,
+            "bytes": 7952,
+            "items": 20,
+            "totalVisible": 580,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "status": 200,
+            "ms": 8.964,
+            "bytes": 8090,
+            "items": 20,
+            "totalVisible": 300,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "status": 200,
+            "ms": 6.309,
+            "bytes": 8357,
+            "items": 20,
+            "totalVisible": 70,
+            "hasNextCursor": true
+          }
+        ],
+        "totalMs": 53.613,
+        "totalBytes": 25174,
+        "peakRssKb": 31752,
+        "rssAfterSequenceKb": 31752,
+        "memAvailableBeforeGiB": 63.33,
+        "memAvailableAfterGiB": 63.28
+      },
+      "warm": {
+        "serverStartReadyMs": 31.57,
+        "entries": [
+          {
+            "path": "/api/board/summary",
+            "status": 200,
+            "ms": 11.452,
+            "bytes": 775,
+            "items": null,
+            "totalVisible": null,
+            "hasNextCursor": false
+          },
+          {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "status": 200,
+            "ms": 8.962,
+            "bytes": 7952,
+            "items": 20,
+            "totalVisible": 580,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "status": 200,
+            "ms": 6.716,
+            "bytes": 8090,
+            "items": 20,
+            "totalVisible": 300,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "status": 200,
+            "ms": 6.444,
+            "bytes": 8357,
+            "items": 20,
+            "totalVisible": 70,
+            "hasNextCursor": true
+          }
+        ],
+        "totalMs": 33.574,
+        "totalBytes": 25174,
+        "p95": {
+          "summary": {
+            "path": "/api/board/summary",
+            "p50Ms": 8.294,
+            "p95Ms": 9.326,
+            "maxMs": 9.609,
+            "minMs": 7.804,
+            "samples": 30,
+            "bytes": 775,
+            "samplesMs": [
+              7.832,
+              8.034,
+              7.893,
+              8.008,
+              8.579,
+              7.804,
+              8.134,
+              8.25,
+              8.804,
+              7.917,
+              7.894,
+              7.967,
+              8.601,
+              8.741,
+              8.459,
+              8.662,
+              8.039,
+              7.91,
+              8.605,
+              8.294,
+              8.549,
+              7.964,
+              9.609,
+              8.351,
+              9.326,
+              8.759,
+              8.871,
+              9.186,
+              8.204,
+              8.796
+            ]
+          },
+          "cards_todo": {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "p50Ms": 8.079,
+            "p95Ms": 9.508,
+            "maxMs": 10.187,
+            "minMs": 6.768,
+            "samples": 30,
+            "bytes": 7952,
+            "samplesMs": [
+              7.769,
+              9.508,
+              8.594,
+              8.442,
+              8.079,
+              8.167,
+              8.69,
+              9.228,
+              7.999,
+              7.96,
+              7.973,
+              8.867,
+              8.347,
+              8.738,
+              7.89,
+              8.536,
+              8.671,
+              8.183,
+              7.559,
+              7.376,
+              6.768,
+              6.916,
+              7.048,
+              10.187,
+              7.646,
+              7.557,
+              7.969,
+              8.371,
+              8.023,
+              8.862
+            ]
+          },
+          "cards_doing": {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "p50Ms": 6.898,
+            "p95Ms": 8.824,
+            "maxMs": 9.78,
+            "minMs": 5.728,
+            "samples": 30,
+            "bytes": 8090,
+            "samplesMs": [
+              6.641,
+              7.251,
+              7.101,
+              6.788,
+              6.42,
+              6.453,
+              7.161,
+              6.898,
+              9.78,
+              7.157,
+              7.274,
+              6.948,
+              6.908,
+              6.966,
+              6.507,
+              6.868,
+              6.69,
+              7.751,
+              6.702,
+              5.988,
+              5.728,
+              7.461,
+              7.045,
+              6.72,
+              6.693,
+              7.346,
+              6.568,
+              8.824,
+              6.945,
+              6.898
+            ]
+          },
+          "cards_done": {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "p50Ms": 4.371,
+            "p95Ms": 5.688,
+            "maxMs": 6.086,
+            "minMs": 4.049,
+            "samples": 30,
+            "bytes": 8357,
+            "samplesMs": [
+              5.268,
+              5.375,
+              4.096,
+              4.134,
+              4.142,
+              4.994,
+              5.413,
+              6.086,
+              5.426,
+              4.895,
+              4.166,
+              4.049,
+              4.121,
+              4.167,
+              4.158,
+              4.07,
+              4.138,
+              4.535,
+              4.284,
+              5.21,
+              5.688,
+              4.362,
+              5.004,
+              4.375,
+              4.272,
+              4.414,
+              4.368,
+              4.403,
+              4.371,
+              4.416
+            ]
+          },
+          "cards_global": {
+            "path": "/api/board/cards?limit=20",
+            "p50Ms": 8.89,
+            "p95Ms": 10.866,
+            "maxMs": 10.908,
+            "minMs": 8.486,
+            "samples": 30,
+            "bytes": 7952,
+            "samplesMs": [
+              10.23,
+              10.866,
+              9.393,
+              8.916,
+              9.176,
+              10.908,
+              9.72,
+              8.707,
+              8.762,
+              8.863,
+              8.649,
+              8.721,
+              9.85,
+              8.66,
+              9.732,
+              9.074,
+              8.89,
+              8.486,
+              8.677,
+              8.705,
+              8.684,
+              8.513,
+              9.742,
+              9.138,
+              8.61,
+              8.577,
+              8.691,
+              9.01,
+              9.068,
+              8.959
+            ]
+          },
+          "history_all": {
+            "path": "/api/history/tasks?limit=20",
+            "p50Ms": 6.845,
+            "p95Ms": 8.101,
+            "maxMs": 8.114,
+            "minMs": 6.459,
+            "samples": 30,
+            "bytes": 6583,
+            "samplesMs": [
+              6.624,
+              6.649,
+              6.57,
+              6.482,
+              6.459,
+              6.592,
+              7.387,
+              7.045,
+              6.862,
+              7.41,
+              7.418,
+              7.504,
+              6.632,
+              6.899,
+              6.825,
+              6.812,
+              6.845,
+              6.926,
+              6.741,
+              6.752,
+              7.057,
+              7.012,
+              8.114,
+              8.101,
+              7.742,
+              6.931,
+              6.715,
+              6.736,
+              6.633,
+              7.454
+            ]
+          },
+          "history_completed": {
+            "path": "/api/history/tasks?scope=completed&limit=20",
+            "p50Ms": 4.396,
+            "p95Ms": 5.819,
+            "maxMs": 6.585,
+            "minMs": 4.165,
+            "samples": 30,
+            "bytes": 6521,
+            "samplesMs": [
+              4.281,
+              4.314,
+              5.005,
+              4.5,
+              4.294,
+              4.276,
+              4.462,
+              4.252,
+              4.243,
+              4.294,
+              4.336,
+              5.332,
+              5.156,
+              4.327,
+              4.392,
+              4.318,
+              4.34,
+              4.451,
+              4.474,
+              4.396,
+              5.105,
+              6.585,
+              5.819,
+              5.742,
+              4.759,
+              4.165,
+              4.424,
+              4.497,
+              4.291,
+              4.474
+            ]
+          }
+        },
+        "peakRssKb": 110392,
+        "rssAfterLoopsKb": 110392,
+        "rssSamples": [
+          {
+            "vmRssKb": 33612,
+            "vmHwmKb": 33612
+          },
+          {
+            "vmRssKb": 72952,
+            "vmHwmKb": 72952
+          },
+          {
+            "vmRssKb": 91520,
+            "vmHwmKb": 91520
+          },
+          {
+            "vmRssKb": 105516,
+            "vmHwmKb": 105516
+          },
+          {
+            "vmRssKb": 110240,
+            "vmHwmKb": 110240
+          },
+          {
+            "vmRssKb": 110224,
+            "vmHwmKb": 110224
+          },
+          {
+            "vmRssKb": 108804,
+            "vmHwmKb": 108804
+          },
+          {
+            "vmRssKb": 110392,
+            "vmHwmKb": 110392
+          }
+        ],
+        "memAvailableAfterGiB": 63.4
+      },
+      "browsers": {
+        "desktop": {
+          "url": "http://127.0.0.1:42853/board",
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "browser": "161.0.8219.4",
+          "timingMs": {
+            "gotoToColumns": 1008,
+            "gotoToFirstCard": 1030,
+            "gotoToSettled": 2216
+          },
+          "requests": [
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "document"
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "method": "GET",
+              "resourceType": "stylesheet"
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "apiRequests": [
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "fullCorpusApiRequests": [],
+          "responses": [
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "document",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "status": 200,
+              "resourceType": "stylesheet",
+              "contentLength": 502942
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 22581
+            },
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 7886892
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/status",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 246
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 114
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 7952
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8357
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8090
+            }
+          ],
+          "transfer": {
+            "navigationBytes": 4690,
+            "resourceBytes": 8454732,
+            "totalBytes": 8459422,
+            "apiResponseBytes": 30427,
+            "apiTransferBytes": 36727,
+            "staticShellBytes": 8422695
+          },
+          "dom": {
+            "domNodes": 728,
+            "taskCards": 39,
+            "columns": 3,
+            "bodyTextLength": 2835,
+            "cdpCounters": {
+              "documents": 1,
+              "nodes": 1283,
+              "jsEventListeners": 326
+            }
+          },
+          "jsHeap": {
+            "usedBytes": 9501484,
+            "totalBytes": 10424320,
+            "embedderConsumedBytes": 2345440
+          },
+          "resources": [
+            {
+              "path": "/chunk-t03whq8k.css",
+              "initiatorType": "link",
+              "transferSize": 503242,
+              "encodedBodySize": 502942,
+              "decodedBodySize": 502942,
+              "durationMs": 3.9000000059604645
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "initiatorType": "script",
+              "transferSize": 7887192,
+              "encodedBodySize": 7886892,
+              "decodedBodySize": 7886892,
+              "durationMs": 167
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "initiatorType": "script",
+              "transferSize": 22881,
+              "encodedBodySize": 22581,
+              "decodedBodySize": 22581,
+              "durationMs": 11.600000023841858
+            },
+            {
+              "path": "/board",
+              "initiatorType": "fetch",
+              "transferSize": 4690,
+              "encodedBodySize": 4390,
+              "decodedBodySize": 4390,
+              "durationMs": 5.700000017881393
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.300000011920929
+            },
+            {
+              "path": "/api/status",
+              "initiatorType": "fetch",
+              "transferSize": 546,
+              "encodedBodySize": 246,
+              "decodedBodySize": 246,
+              "durationMs": 0.8999999761581421
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 3.0999999940395355
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 3.399999976158142
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.2000000178813934
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.2000000178813934
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 9.400000005960464
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.199999988079071
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 7.5999999940395355
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 7.5999999940395355
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "initiatorType": "fetch",
+              "transferSize": 414,
+              "encodedBodySize": 114,
+              "decodedBodySize": 114,
+              "durationMs": 1.2000000178813934
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 0.7999999821186066
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 0.9000000059604645
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 1.5
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 1.7000000178813934
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 7.5999999940395355
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 8.5
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 12.399999976158142
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8252,
+              "encodedBodySize": 7952,
+              "decodedBodySize": 7952,
+              "durationMs": 9.299999982118607
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8390,
+              "encodedBodySize": 8090,
+              "decodedBodySize": 8090,
+              "durationMs": 9.599999994039536
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8657,
+              "encodedBodySize": 8357,
+              "decodedBodySize": 8357,
+              "durationMs": 7.5
+            }
+          ],
+          "wallMs": 2345,
+          "ok": true
+        },
+        "mobile": {
+          "url": "http://127.0.0.1:42853/board",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "browser": "161.0.8219.4",
+          "timingMs": {
+            "gotoToColumns": 944,
+            "gotoToFirstCard": 965,
+            "gotoToSettled": 2149
+          },
+          "requests": [
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "document"
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "method": "GET",
+              "resourceType": "stylesheet"
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "apiRequests": [
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "fullCorpusApiRequests": [],
+          "responses": [
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "document",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "status": 200,
+              "resourceType": "stylesheet",
+              "contentLength": 502942
+            },
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 4390
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 22581
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 7886892
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/status",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 246
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 114
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 775
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8090
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 7952
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8357
+            }
+          ],
+          "transfer": {
+            "navigationBytes": 4690,
+            "resourceBytes": 8449817,
+            "totalBytes": 8454507,
+            "apiResponseBytes": 27612,
+            "apiTransferBytes": 31812,
+            "staticShellBytes": 8422695
+          },
+          "dom": {
+            "domNodes": 696,
+            "taskCards": 36,
+            "columns": 3,
+            "bodyTextLength": 2362,
+            "cdpCounters": {
+              "documents": 1,
+              "nodes": 1224,
+              "jsEventListeners": 325
+            }
+          },
+          "jsHeap": {
+            "usedBytes": 9506876,
+            "totalBytes": 10686464,
+            "embedderConsumedBytes": 2025536
+          },
+          "resources": [
+            {
+              "path": "/chunk-t03whq8k.css",
+              "initiatorType": "link",
+              "transferSize": 503242,
+              "encodedBodySize": 502942,
+              "decodedBodySize": 502942,
+              "durationMs": 3.9000000059604645
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "initiatorType": "script",
+              "transferSize": 7887192,
+              "encodedBodySize": 7886892,
+              "decodedBodySize": 7886892,
+              "durationMs": 165.09999999403954
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "initiatorType": "script",
+              "transferSize": 22881,
+              "encodedBodySize": 22581,
+              "decodedBodySize": 22581,
+              "durationMs": 15
+            },
+            {
+              "path": "/board",
+              "initiatorType": "fetch",
+              "transferSize": 4690,
+              "encodedBodySize": 4390,
+              "decodedBodySize": 4390,
+              "durationMs": 10.200000017881393
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.7000000178813934
+            },
+            {
+              "path": "/api/status",
+              "initiatorType": "fetch",
+              "transferSize": 546,
+              "encodedBodySize": 246,
+              "decodedBodySize": 246,
+              "durationMs": 2
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.5
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 7.5
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 6.9000000059604645
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "initiatorType": "fetch",
+              "transferSize": 414,
+              "encodedBodySize": 114,
+              "decodedBodySize": 114,
+              "durationMs": 1.0999999940395355
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 0.8999999761581421
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 1.2000000178813934
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 1.5999999940395355
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 1.0999999940395355
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1075,
+              "encodedBodySize": 775,
+              "decodedBodySize": 775,
+              "durationMs": 9.5
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8252,
+              "encodedBodySize": 7952,
+              "decodedBodySize": 7952,
+              "durationMs": 8.700000017881393
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8390,
+              "encodedBodySize": 8090,
+              "decodedBodySize": 8090,
+              "durationMs": 7
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8657,
+              "encodedBodySize": 8357,
+              "decodedBodySize": 8357,
+              "durationMs": 7.199999988079071
+            }
+          ],
+          "wallMs": 2280,
+          "ok": true
+        }
+      },
+      "markdownOpens": {
+        "startupBaseline": {
+          "trace": "/var/tmp/hdb363-bench/scale-1000/strace-startup-only.log",
+          "mdOpens": 1000,
+          "distinctMarkdown": 1000,
+          "traceLines": 1270
+        },
+        "cold": {
+          "trace": "/var/tmp/hdb363-bench/scale-1000/strace-cold.log",
+          "entries": [
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "ms": 126.126,
+              "bytes": 775
+            },
+            {
+              "path": "/api/board/cards?statusId=To%20Do&limit=20",
+              "status": 200,
+              "ms": 37.307,
+              "bytes": 7952
+            },
+            {
+              "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+              "status": 200,
+              "ms": 28.631,
+              "bytes": 8090
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "ms": 21.919,
+              "bytes": 8357
+            }
+          ],
+          "mdOpens": 2000,
+          "distinctMarkdown": 1000,
+          "traceLines": 3386,
+          "requestMdOpens": 1000
+        },
+        "warm": {
+          "trace": "/var/tmp/hdb363-bench/scale-1000/strace-warm.log",
+          "entries": [
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "ms": 38.178,
+              "bytes": 775
+            },
+            {
+              "path": "/api/board/cards?statusId=To%20Do&limit=20",
+              "status": 200,
+              "ms": 38.95,
+              "bytes": 7952
+            },
+            {
+              "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+              "status": 200,
+              "ms": 28.222,
+              "bytes": 8090
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "ms": 20.941,
+              "bytes": 8357
+            }
+          ],
+          "mdOpens": 1050,
+          "distinctMarkdown": 1000,
+          "traceLines": 1581,
+          "requestMdOpens": 50
+        }
+      }
+    },
+    {
+      "scale": 10000,
+      "corpus": {
+        "tasks": 10000,
+        "files": 10000,
+        "markdownBytes": 3710693,
+        "byStatus": {
+          "todo": 5800,
+          "doing": 3000,
+          "done": 700,
+          "archived": 500
+        },
+        "generationSeconds": 1.959,
+        "generator": "scripts/hdb363_scale_bench.py::generate_corpus (deterministic by position, shared-write stamps)"
+      },
+      "cold": {
+        "serverStartReadyMs": 31.56,
+        "entries": [
+          {
+            "path": "/api/board/summary",
+            "status": 200,
+            "ms": 201.558,
+            "bytes": 791,
+            "items": null,
+            "totalVisible": null,
+            "hasNextCursor": false
+          },
+          {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "status": 200,
+            "ms": 78.383,
+            "bytes": 7973,
+            "items": 20,
+            "totalVisible": 5800,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "status": 200,
+            "ms": 51.548,
+            "bytes": 8111,
+            "items": 20,
+            "totalVisible": 3000,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "status": 200,
+            "ms": 41.725,
+            "bytes": 8424,
+            "items": 20,
+            "totalVisible": 700,
+            "hasNextCursor": true
+          }
+        ],
+        "totalMs": 373.214,
+        "totalBytes": 25299,
+        "peakRssKb": 171568,
+        "rssAfterSequenceKb": 171568,
+        "memAvailableBeforeGiB": 62.31,
+        "memAvailableAfterGiB": 62.34
+      },
+      "warm": {
+        "serverStartReadyMs": 32.72,
+        "entries": [
+          {
+            "path": "/api/board/summary",
+            "status": 200,
+            "ms": 90.324,
+            "bytes": 791,
+            "items": null,
+            "totalVisible": null,
+            "hasNextCursor": false
+          },
+          {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "status": 200,
+            "ms": 81.511,
+            "bytes": 7973,
+            "items": 20,
+            "totalVisible": 5800,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "status": 200,
+            "ms": 50.637,
+            "bytes": 8111,
+            "items": 20,
+            "totalVisible": 3000,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "status": 200,
+            "ms": 37.097,
+            "bytes": 8424,
+            "items": 20,
+            "totalVisible": 700,
+            "hasNextCursor": true
+          }
+        ],
+        "totalMs": 259.569,
+        "totalBytes": 25299,
+        "p95": {
+          "summary": {
+            "path": "/api/board/summary",
+            "p50Ms": 65.061,
+            "p95Ms": 69.454,
+            "maxMs": 72.457,
+            "minMs": 51.1,
+            "samples": 30,
+            "bytes": 791,
+            "samplesMs": [
+              64.224,
+              67.659,
+              65.637,
+              69.454,
+              68.867,
+              59.709,
+              57.08,
+              64.962,
+              67.04,
+              60.599,
+              51.1,
+              66.446,
+              57.648,
+              62.677,
+              66.785,
+              72.457,
+              63.435,
+              66.466,
+              67.04,
+              65.715,
+              64.626,
+              59.785,
+              52.104,
+              66.805,
+              62.479,
+              66.628,
+              67.248,
+              66.34,
+              65.061,
+              54.762
+            ]
+          },
+          "cards_todo": {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "p50Ms": 65.74,
+            "p95Ms": 89.285,
+            "maxMs": 91.858,
+            "minMs": 63.539,
+            "samples": 30,
+            "bytes": 7973,
+            "samplesMs": [
+              66.672,
+              68.304,
+              67.548,
+              67.225,
+              65.694,
+              65.148,
+              64.233,
+              68.492,
+              63.539,
+              64.086,
+              63.628,
+              66.868,
+              64.48,
+              64.494,
+              65.74,
+              65.236,
+              67.467,
+              66.714,
+              66.723,
+              68.403,
+              68.211,
+              64.915,
+              65.801,
+              91.858,
+              89.285,
+              63.894,
+              67.505,
+              64.503,
+              63.852,
+              64.27
+            ]
+          },
+          "cards_doing": {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "p50Ms": 48.995,
+            "p95Ms": 58.048,
+            "maxMs": 73.494,
+            "minMs": 47.432,
+            "samples": 30,
+            "bytes": 8111,
+            "samplesMs": [
+              48.029,
+              50.861,
+              53.575,
+              48.366,
+              48.405,
+              48.637,
+              55.703,
+              58.048,
+              53.63,
+              51.284,
+              48.573,
+              48.86,
+              49.717,
+              51.047,
+              47.783,
+              47.675,
+              48.89,
+              50.124,
+              49.86,
+              73.494,
+              50.609,
+              52.807,
+              47.73,
+              48.995,
+              50.048,
+              49.01,
+              48.064,
+              48.732,
+              47.432,
+              48.215
+            ]
+          },
+          "cards_done": {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "p50Ms": 53.264,
+            "p95Ms": 67.557,
+            "maxMs": 72.599,
+            "minMs": 46.324,
+            "samples": 30,
+            "bytes": 8424,
+            "samplesMs": [
+              46.324,
+              51.66,
+              51.712,
+              53.264,
+              55.586,
+              50.945,
+              52.076,
+              72.599,
+              53.167,
+              53.315,
+              52.761,
+              54.301,
+              51.95,
+              67.557,
+              51.583,
+              54.068,
+              52.115,
+              51.743,
+              52.848,
+              55.877,
+              54.412,
+              59.936,
+              51.694,
+              56.291,
+              53.496,
+              64.132,
+              54.602,
+              53.673,
+              51.823,
+              54.38
+            ]
+          },
+          "cards_global": {
+            "path": "/api/board/cards?limit=20",
+            "p50Ms": 118.315,
+            "p95Ms": 128.141,
+            "maxMs": 129.838,
+            "minMs": 114.817,
+            "samples": 30,
+            "bytes": 7973,
+            "samplesMs": [
+              117.145,
+              114.817,
+              114.992,
+              119.276,
+              120.565,
+              117.39,
+              118.69,
+              122.34,
+              120.559,
+              117.257,
+              129.838,
+              120.43,
+              118.414,
+              119.097,
+              118.414,
+              117.333,
+              118.235,
+              119.321,
+              118.156,
+              115.983,
+              116.047,
+              118.315,
+              117.558,
+              117.687,
+              117.471,
+              119.679,
+              117.334,
+              122.402,
+              128.141,
+              120.502
+            ]
+          },
+          "history_all": {
+            "path": "/api/history/tasks?limit=20",
+            "p50Ms": 61.03,
+            "p95Ms": 67.552,
+            "maxMs": 84.69,
+            "minMs": 58.206,
+            "samples": 30,
+            "bytes": 6650,
+            "samplesMs": [
+              62.173,
+              61.387,
+              59.725,
+              59.983,
+              60.707,
+              58.206,
+              59.912,
+              60.086,
+              60.354,
+              60.421,
+              60.239,
+              61.979,
+              64.095,
+              61.878,
+              67.552,
+              61.03,
+              60.759,
+              60.941,
+              60.444,
+              60.201,
+              60.537,
+              84.69,
+              63.163,
+              65.396,
+              62.396,
+              61.954,
+              61.116,
+              63.37,
+              61.877,
+              61.924
+            ]
+          },
+          "history_completed": {
+            "path": "/api/history/tasks?scope=completed&limit=20",
+            "p50Ms": 54.45,
+            "p95Ms": 58.222,
+            "maxMs": 58.855,
+            "minMs": 52.485,
+            "samples": 30,
+            "bytes": 6588,
+            "samplesMs": [
+              58.222,
+              55.122,
+              54.909,
+              54.288,
+              54.643,
+              55.529,
+              53.857,
+              53.881,
+              54.639,
+              55.157,
+              55.385,
+              54.45,
+              52.485,
+              53.05,
+              55.453,
+              53.543,
+              55.535,
+              55.588,
+              53.363,
+              53.626,
+              55.344,
+              53.458,
+              53.285,
+              53.343,
+              53.328,
+              53.43,
+              58.855,
+              53.942,
+              55.468,
+              55.525
+            ]
+          }
+        },
+        "peakRssKb": 942208,
+        "rssAfterLoopsKb": 922184,
+        "rssSamples": [
+          {
+            "vmRssKb": 161660,
+            "vmHwmKb": 161660
+          },
+          {
+            "vmRssKb": 604384,
+            "vmHwmKb": 604384
+          },
+          {
+            "vmRssKb": 682288,
+            "vmHwmKb": 682288
+          },
+          {
+            "vmRssKb": 855868,
+            "vmHwmKb": 855868
+          },
+          {
+            "vmRssKb": 922112,
+            "vmHwmKb": 932808
+          },
+          {
+            "vmRssKb": 922180,
+            "vmHwmKb": 933584
+          },
+          {
+            "vmRssKb": 922180,
+            "vmHwmKb": 942208
+          },
+          {
+            "vmRssKb": 922184,
+            "vmHwmKb": 942208
+          }
+        ],
+        "memAvailableAfterGiB": 60.48
+      },
+      "browsers": {
+        "desktop": {
+          "url": "http://127.0.0.1:40305/board",
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "browser": "161.0.8219.4",
+          "timingMs": {
+            "gotoToColumns": 969,
+            "gotoToFirstCard": 1049,
+            "gotoToSettled": 2342
+          },
+          "requests": [
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "document"
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "method": "GET",
+              "resourceType": "stylesheet"
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "apiRequests": [
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "fullCorpusApiRequests": [],
+          "responses": [
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "document",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "status": 200,
+              "resourceType": "stylesheet",
+              "contentLength": 502942
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 22581
+            },
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 7886892
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/status",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 248
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 114
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8111
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 7973
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8424
+            }
+          ],
+          "transfer": {
+            "navigationBytes": 4690,
+            "resourceBytes": 8454939,
+            "totalBytes": 8459629,
+            "apiResponseBytes": 30634,
+            "apiTransferBytes": 36934,
+            "staticShellBytes": 8422695
+          },
+          "dom": {
+            "domNodes": 728,
+            "taskCards": 39,
+            "columns": 3,
+            "bodyTextLength": 2871,
+            "cdpCounters": {
+              "documents": 1,
+              "nodes": 1283,
+              "jsEventListeners": 326
+            }
+          },
+          "jsHeap": {
+            "usedBytes": 9567412,
+            "totalBytes": 10162176,
+            "embedderConsumedBytes": 2330896
+          },
+          "resources": [
+            {
+              "path": "/chunk-t03whq8k.css",
+              "initiatorType": "link",
+              "transferSize": 503242,
+              "encodedBodySize": 502942,
+              "decodedBodySize": 502942,
+              "durationMs": 3.699999988079071
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "initiatorType": "script",
+              "transferSize": 7887192,
+              "encodedBodySize": 7886892,
+              "decodedBodySize": 7886892,
+              "durationMs": 180.2000000178814
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "initiatorType": "script",
+              "transferSize": 22881,
+              "encodedBodySize": 22581,
+              "decodedBodySize": 22581,
+              "durationMs": 15.400000005960464
+            },
+            {
+              "path": "/board",
+              "initiatorType": "fetch",
+              "transferSize": 4690,
+              "encodedBodySize": 4390,
+              "decodedBodySize": 4390,
+              "durationMs": 10.400000005960464
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.5999999940395355
+            },
+            {
+              "path": "/api/status",
+              "initiatorType": "fetch",
+              "transferSize": 548,
+              "encodedBodySize": 248,
+              "decodedBodySize": 248,
+              "durationMs": 1.300000011920929
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 2.600000023841858
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 3.0999999940395355
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.0999999940395355
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.5
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 92.59999999403954
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.5
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 77
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 90
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "initiatorType": "fetch",
+              "transferSize": 414,
+              "encodedBodySize": 114,
+              "decodedBodySize": 114,
+              "durationMs": 1.199999988079071
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 2.4000000059604645
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 3.2999999821186066
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.800000011920929
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 5.200000017881393
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 71.7000000178814
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 122
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 130.10000002384186
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8273,
+              "encodedBodySize": 7973,
+              "decodedBodySize": 7973,
+              "durationMs": 89.90000000596046
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8411,
+              "encodedBodySize": 8111,
+              "decodedBodySize": 8111,
+              "durationMs": 69.09999999403954
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8724,
+              "encodedBodySize": 8424,
+              "decodedBodySize": 8424,
+              "durationMs": 118.2000000178814
+            }
+          ],
+          "wallMs": 2482,
+          "ok": true
+        },
+        "mobile": {
+          "url": "http://127.0.0.1:40305/board",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "browser": "161.0.8219.4",
+          "timingMs": {
+            "gotoToColumns": 932,
+            "gotoToFirstCard": 1034,
+            "gotoToSettled": 2327
+          },
+          "requests": [
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "document"
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "method": "GET",
+              "resourceType": "stylesheet"
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "apiRequests": [
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "fullCorpusApiRequests": [],
+          "responses": [
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "document",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "status": 200,
+              "resourceType": "stylesheet",
+              "contentLength": 502942
+            },
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 4390
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 22581
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 7886892
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/status",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 248
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 114
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 791
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8111
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8424
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 7973
+            }
+          ],
+          "transfer": {
+            "navigationBytes": 4690,
+            "resourceBytes": 8449976,
+            "totalBytes": 8454666,
+            "apiResponseBytes": 27771,
+            "apiTransferBytes": 31971,
+            "staticShellBytes": 8422695
+          },
+          "dom": {
+            "domNodes": 696,
+            "taskCards": 36,
+            "columns": 3,
+            "bodyTextLength": 2394,
+            "cdpCounters": {
+              "documents": 1,
+              "nodes": 1224,
+              "jsEventListeners": 325
+            }
+          },
+          "jsHeap": {
+            "usedBytes": 9532676,
+            "totalBytes": 10424320,
+            "embedderConsumedBytes": 2009080
+          },
+          "resources": [
+            {
+              "path": "/chunk-t03whq8k.css",
+              "initiatorType": "link",
+              "transferSize": 503242,
+              "encodedBodySize": 502942,
+              "decodedBodySize": 502942,
+              "durationMs": 4.200000017881393
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "initiatorType": "script",
+              "transferSize": 7887192,
+              "encodedBodySize": 7886892,
+              "decodedBodySize": 7886892,
+              "durationMs": 177.59999999403954
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "initiatorType": "script",
+              "transferSize": 22881,
+              "encodedBodySize": 22581,
+              "decodedBodySize": 22581,
+              "durationMs": 13.099999994039536
+            },
+            {
+              "path": "/board",
+              "initiatorType": "fetch",
+              "transferSize": 4690,
+              "encodedBodySize": 4390,
+              "decodedBodySize": 4390,
+              "durationMs": 8.400000005960464
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.5
+            },
+            {
+              "path": "/api/status",
+              "initiatorType": "fetch",
+              "transferSize": 548,
+              "encodedBodySize": 248,
+              "decodedBodySize": 248,
+              "durationMs": 1.0999999940395355
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.5999999940395355
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 122.39999997615814
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 73.40000000596046
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "initiatorType": "fetch",
+              "transferSize": 414,
+              "encodedBodySize": 114,
+              "decodedBodySize": 114,
+              "durationMs": 1
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 3.4000000059604645
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 4.5
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.800000011920929
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.600000023841858
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1091,
+              "encodedBodySize": 791,
+              "decodedBodySize": 791,
+              "durationMs": 55.900000005960464
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8273,
+              "encodedBodySize": 7973,
+              "decodedBodySize": 7973,
+              "durationMs": 86.40000000596046
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8411,
+              "encodedBodySize": 8111,
+              "decodedBodySize": 8111,
+              "durationMs": 57.099999994039536
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8724,
+              "encodedBodySize": 8424,
+              "decodedBodySize": 8424,
+              "durationMs": 61.70000001788139
+            }
+          ],
+          "wallMs": 2459,
+          "ok": true
+        }
+      },
+      "markdownOpens": {
+        "startupBaseline": {
+          "trace": "/var/tmp/hdb363-bench/scale-10000/strace-startup-only.log",
+          "mdOpens": 10000,
+          "distinctMarkdown": 10000,
+          "traceLines": 10242
+        },
+        "cold": {
+          "trace": "/var/tmp/hdb363-bench/scale-10000/strace-cold.log",
+          "entries": [
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "ms": 1099.567,
+              "bytes": 791
+            },
+            {
+              "path": "/api/board/cards?statusId=To%20Do&limit=20",
+              "status": 200,
+              "ms": 279.948,
+              "bytes": 7973
+            },
+            {
+              "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+              "status": 200,
+              "ms": 192.035,
+              "bytes": 8111
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "ms": 126.677,
+              "bytes": 8424
+            }
+          ],
+          "mdOpens": 20000,
+          "distinctMarkdown": 10000,
+          "traceLines": 29824,
+          "requestMdOpens": 10000
+        },
+        "warm": {
+          "trace": "/var/tmp/hdb363-bench/scale-10000/strace-warm.log",
+          "entries": [
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "ms": 198.822,
+              "bytes": 791
+            },
+            {
+              "path": "/api/board/cards?statusId=To%20Do&limit=20",
+              "status": 200,
+              "ms": 372.251,
+              "bytes": 7973
+            },
+            {
+              "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+              "status": 200,
+              "ms": 185.065,
+              "bytes": 8111
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "ms": 126.326,
+              "bytes": 8424
+            }
+          ],
+          "mdOpens": 10000,
+          "distinctMarkdown": 10000,
+          "traceLines": 10522,
+          "requestMdOpens": 0
+        }
+      }
+    },
+    {
+      "scale": 100000,
+      "corpus": {
+        "tasks": 100000,
+        "files": 100000,
+        "markdownBytes": 37601698,
+        "byStatus": {
+          "todo": 58000,
+          "doing": 30000,
+          "done": 7000,
+          "archived": 5000
+        },
+        "generationSeconds": 17.689,
+        "generator": "scripts/hdb363_scale_bench.py::generate_corpus (deterministic by position, shared-write stamps)"
+      },
+      "cold": {
+        "serverStartReadyMs": 31.55,
+        "entries": [
+          {
+            "path": "/api/board/summary",
+            "status": 200,
+            "ms": 2009.436,
+            "bytes": 807,
+            "items": null,
+            "totalVisible": null,
+            "hasNextCursor": false
+          },
+          {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "status": 200,
+            "ms": 966.862,
+            "bytes": 7994,
+            "items": 20,
+            "totalVisible": 58000,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "status": 200,
+            "ms": 752.86,
+            "bytes": 8132,
+            "items": 20,
+            "totalVisible": 30000,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "status": 200,
+            "ms": 594.359,
+            "bytes": 8491,
+            "items": 20,
+            "totalVisible": 7000,
+            "hasNextCursor": true
+          }
+        ],
+        "totalMs": 4323.517,
+        "totalBytes": 25424,
+        "peakRssKb": 963492,
+        "rssAfterSequenceKb": 643164,
+        "memAvailableBeforeGiB": 63.59,
+        "memAvailableAfterGiB": 62.99
+      },
+      "warm": {
+        "serverStartReadyMs": 31.64,
+        "entries": [
+          {
+            "path": "/api/board/summary",
+            "status": 200,
+            "ms": 802.94,
+            "bytes": 807,
+            "items": null,
+            "totalVisible": null,
+            "hasNextCursor": false
+          },
+          {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "status": 200,
+            "ms": 914.274,
+            "bytes": 7994,
+            "items": 20,
+            "totalVisible": 58000,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "status": 200,
+            "ms": 735.345,
+            "bytes": 8132,
+            "items": 20,
+            "totalVisible": 30000,
+            "hasNextCursor": true
+          },
+          {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "status": 200,
+            "ms": 615.271,
+            "bytes": 8491,
+            "items": 20,
+            "totalVisible": 7000,
+            "hasNextCursor": true
+          }
+        ],
+        "totalMs": 3067.83,
+        "totalBytes": 25424,
+        "p95": {
+          "summary": {
+            "path": "/api/board/summary",
+            "p50Ms": 722.299,
+            "p95Ms": 757.016,
+            "maxMs": 778.592,
+            "minMs": 687.792,
+            "samples": 30,
+            "bytes": 807,
+            "samplesMs": [
+              778.592,
+              746.344,
+              687.792,
+              740.408,
+              713.082,
+              742.427,
+              738.472,
+              701.008,
+              746.238,
+              722.252,
+              741.695,
+              726.877,
+              714.215,
+              691.62,
+              699.69,
+              702.343,
+              743.126,
+              713.389,
+              740.666,
+              715.465,
+              729.864,
+              703.297,
+              722.299,
+              757.016,
+              718.264,
+              753.834,
+              726.125,
+              709.498,
+              709.917,
+              743.749
+            ]
+          },
+          "cards_todo": {
+            "path": "/api/board/cards?statusId=To%20Do&limit=20",
+            "p50Ms": 1008.436,
+            "p95Ms": 1295.5,
+            "maxMs": 1554.707,
+            "minMs": 917.432,
+            "samples": 30,
+            "bytes": 7994,
+            "samplesMs": [
+              1126.201,
+              1087.651,
+              1185.971,
+              1135.385,
+              1554.707,
+              1238.13,
+              1295.5,
+              1287.822,
+              1165.014,
+              1008.436,
+              948.786,
+              1092.504,
+              1039.88,
+              1041.4,
+              979.007,
+              979.585,
+              953.213,
+              985.473,
+              1097.57,
+              1030.184,
+              975.553,
+              962.776,
+              1030.504,
+              974.221,
+              940.396,
+              953.883,
+              917.432,
+              944.18,
+              949.335,
+              978.124
+            ]
+          },
+          "cards_doing": {
+            "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+            "p50Ms": 759.318,
+            "p95Ms": 865.411,
+            "maxMs": 880.294,
+            "minMs": 677.432,
+            "samples": 30,
+            "bytes": 8132,
+            "samplesMs": [
+              865.411,
+              863.982,
+              880.294,
+              771.696,
+              758.333,
+              759.318,
+              751.569,
+              753.736,
+              789.428,
+              745.382,
+              744.43,
+              743.986,
+              778.019,
+              816.161,
+              770.237,
+              774.912,
+              713.952,
+              774.153,
+              808.391,
+              775.564,
+              785.571,
+              794.762,
+              791.908,
+              715.717,
+              711.894,
+              716.128,
+              705.815,
+              677.432,
+              735.217,
+              750.158
+            ]
+          },
+          "cards_done": {
+            "path": "/api/board/cards?statusId=Done&limit=20",
+            "p50Ms": 606.416,
+            "p95Ms": 649.591,
+            "maxMs": 662.427,
+            "minMs": 565.01,
+            "samples": 30,
+            "bytes": 8491,
+            "samplesMs": [
+              577.686,
+              649.591,
+              569.15,
+              611.737,
+              618.22,
+              617.902,
+              609.793,
+              592.046,
+              565.01,
+              571.652,
+              580.385,
+              577.947,
+              584.712,
+              574.441,
+              587.836,
+              647.082,
+              620.405,
+              608.783,
+              587.513,
+              622.861,
+              616.938,
+              662.427,
+              622.723,
+              601.787,
+              628.621,
+              606.416,
+              611.11,
+              582.273,
+              588.252,
+              609.158
+            ]
+          },
+          "cards_global": {
+            "path": "/api/board/cards?limit=20",
+            "p50Ms": 1465.958,
+            "p95Ms": 1578.641,
+            "maxMs": 1662.489,
+            "minMs": 1381.251,
+            "samples": 30,
+            "bytes": 7994,
+            "samplesMs": [
+              1469.143,
+              1484.625,
+              1519.087,
+              1443.345,
+              1578.641,
+              1381.251,
+              1390.739,
+              1442.379,
+              1454.261,
+              1555.719,
+              1519.293,
+              1465.958,
+              1525.855,
+              1539.328,
+              1533.466,
+              1468.575,
+              1416.412,
+              1662.489,
+              1547.829,
+              1569.457,
+              1434.682,
+              1437.709,
+              1445.796,
+              1432.586,
+              1441.622,
+              1473.277,
+              1426.33,
+              1409.373,
+              1566.085,
+              1393.162
+            ]
+          },
+          "history_all": {
+            "path": "/api/history/tasks?limit=20",
+            "p50Ms": 648.01,
+            "p95Ms": 716.139,
+            "maxMs": 742.475,
+            "minMs": 619.084,
+            "samples": 30,
+            "bytes": 6717,
+            "samplesMs": [
+              662.52,
+              644.71,
+              665.657,
+              647.388,
+              619.084,
+              676.856,
+              639.385,
+              641.833,
+              742.475,
+              647.357,
+              630.043,
+              632.639,
+              641.924,
+              626.038,
+              644.905,
+              638.018,
+              648.01,
+              701.018,
+              716.139,
+              670.407,
+              671.993,
+              658.821,
+              667.262,
+              668.574,
+              692.949,
+              650.243,
+              657.543,
+              637.789,
+              637.481,
+              651.006
+            ]
+          },
+          "history_completed": {
+            "path": "/api/history/tasks?scope=completed&limit=20",
+            "p50Ms": 593.504,
+            "p95Ms": 647.208,
+            "maxMs": 665.949,
+            "minMs": 574.824,
+            "samples": 30,
+            "bytes": 6655,
+            "samplesMs": [
+              594.853,
+              579.948,
+              590.736,
+              624.5,
+              591.145,
+              607.717,
+              599.121,
+              574.824,
+              634.757,
+              610.19,
+              603.992,
+              603.246,
+              578.556,
+              584.27,
+              577.168,
+              647.208,
+              586.506,
+              604.719,
+              575.492,
+              599.989,
+              598.7,
+              605.083,
+              665.949,
+              577.312,
+              590.55,
+              575.763,
+              593.504,
+              622.273,
+              582.962,
+              583.135
+            ]
+          }
+        },
+        "peakRssKb": 2149332,
+        "rssAfterLoopsKb": 1803836,
+        "rssSamples": [
+          {
+            "vmRssKb": 634156,
+            "vmHwmKb": 957344
+          },
+          {
+            "vmRssKb": 1792284,
+            "vmHwmKb": 2115072
+          },
+          {
+            "vmRssKb": 1796888,
+            "vmHwmKb": 2124124
+          },
+          {
+            "vmRssKb": 1791744,
+            "vmHwmKb": 2149332
+          },
+          {
+            "vmRssKb": 1791748,
+            "vmHwmKb": 2149332
+          },
+          {
+            "vmRssKb": 1802152,
+            "vmHwmKb": 2149332
+          },
+          {
+            "vmRssKb": 1803836,
+            "vmHwmKb": 2149332
+          },
+          {
+            "vmRssKb": 1803836,
+            "vmHwmKb": 2149332
+          }
+        ],
+        "memAvailableAfterGiB": 59.55
+      },
+      "browsers": {
+        "desktop": {
+          "url": "http://127.0.0.1:32881/board",
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "browser": "161.0.8219.4",
+          "timingMs": {
+            "gotoToColumns": 2123,
+            "gotoToFirstCard": 2934,
+            "gotoToSettled": 4583
+          },
+          "requests": [
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "document"
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "method": "GET",
+              "resourceType": "stylesheet"
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "apiRequests": [
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "fullCorpusApiRequests": [],
+          "responses": [
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "document",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "status": 200,
+              "resourceType": "stylesheet",
+              "contentLength": 502942
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 22581
+            },
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 7886892
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/status",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 250
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 114
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8132
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 7994
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8491
+            }
+          ],
+          "transfer": {
+            "navigationBytes": 4690,
+            "resourceBytes": 8455146,
+            "totalBytes": 8459836,
+            "apiResponseBytes": 30841,
+            "apiTransferBytes": 37141,
+            "staticShellBytes": 8422695
+          },
+          "dom": {
+            "domNodes": 728,
+            "taskCards": 39,
+            "columns": 3,
+            "bodyTextLength": 2907,
+            "cdpCounters": {
+              "documents": 1,
+              "nodes": 1283,
+              "jsEventListeners": 326
+            }
+          },
+          "jsHeap": {
+            "usedBytes": 9558148,
+            "totalBytes": 10424320,
+            "embedderConsumedBytes": 2348032
+          },
+          "resources": [
+            {
+              "path": "/chunk-t03whq8k.css",
+              "initiatorType": "link",
+              "transferSize": 503242,
+              "encodedBodySize": 502942,
+              "decodedBodySize": 502942,
+              "durationMs": 43.20000001788139
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "initiatorType": "script",
+              "transferSize": 7887192,
+              "encodedBodySize": 7886892,
+              "decodedBodySize": 7886892,
+              "durationMs": 172.2999999821186
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "initiatorType": "script",
+              "transferSize": 22881,
+              "encodedBodySize": 22581,
+              "decodedBodySize": 22581,
+              "durationMs": 15.599999994039536
+            },
+            {
+              "path": "/board",
+              "initiatorType": "fetch",
+              "transferSize": 4690,
+              "encodedBodySize": 4390,
+              "decodedBodySize": 4390,
+              "durationMs": 11.199999988079071
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.699999988079071
+            },
+            {
+              "path": "/api/status",
+              "initiatorType": "fetch",
+              "transferSize": 550,
+              "encodedBodySize": 250,
+              "decodedBodySize": 250,
+              "durationMs": 0.8999999761581421
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 3.199999988079071
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 3
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.4000000059604645
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 3.300000011920929
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 953.2000000178814
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.5999999940395355
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 957.0999999940395
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 984.2999999821186
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "initiatorType": "fetch",
+              "transferSize": 414,
+              "encodedBodySize": 114,
+              "decodedBodySize": 114,
+              "durationMs": 0.9000000059604645
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 0.800000011920929
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 1.0999999940395355
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 1.300000011920929
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 1.4000000059604645
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 923.5
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 1914.4000000059605
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 1830.4000000059605
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8294,
+              "encodedBodySize": 7994,
+              "decodedBodySize": 7994,
+              "durationMs": 1195.0999999940395
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8432,
+              "encodedBodySize": 8132,
+              "decodedBodySize": 8132,
+              "durationMs": 1018.5
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8791,
+              "encodedBodySize": 8491,
+              "decodedBodySize": 8491,
+              "durationMs": 1487.5
+            }
+          ],
+          "wallMs": 4714,
+          "ok": true
+        },
+        "mobile": {
+          "url": "http://127.0.0.1:32881/board",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "browser": "161.0.8219.4",
+          "timingMs": {
+            "gotoToColumns": 2139,
+            "gotoToFirstCard": 2957,
+            "gotoToSettled": 4107
+          },
+          "requests": [
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "document"
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "method": "GET",
+              "resourceType": "stylesheet"
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "method": "GET",
+              "resourceType": "script"
+            },
+            {
+              "path": "/board",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "apiRequests": [
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/status",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/version",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/statuses",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/config",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/milestones/archived",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/summary",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "method": "GET",
+              "resourceType": "fetch"
+            }
+          ],
+          "fullCorpusApiRequests": [],
+          "responses": [
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "document",
+              "contentLength": 4390
+            },
+            {
+              "path": "/chunk-t03whq8k.css",
+              "status": 200,
+              "resourceType": "stylesheet",
+              "contentLength": 502942
+            },
+            {
+              "path": "/board",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 4390
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 22581
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "status": 200,
+              "resourceType": "script",
+              "contentLength": 7886892
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/status",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 250
+            },
+            {
+              "path": "/api/version",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 19
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 114
+            },
+            {
+              "path": "/api/statuses",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 30
+            },
+            {
+              "path": "/api/milestones",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/config",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 456
+            },
+            {
+              "path": "/api/milestones/archived",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 807
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8491
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 8132
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "status": 200,
+              "resourceType": "fetch",
+              "contentLength": 7994
+            }
+          ],
+          "transfer": {
+            "navigationBytes": 4690,
+            "resourceBytes": 8450135,
+            "totalBytes": 8454825,
+            "apiResponseBytes": 27930,
+            "apiTransferBytes": 32130,
+            "staticShellBytes": 8422695
+          },
+          "dom": {
+            "domNodes": 696,
+            "taskCards": 36,
+            "columns": 3,
+            "bodyTextLength": 2426,
+            "cdpCounters": {
+              "documents": 1,
+              "nodes": 1224,
+              "jsEventListeners": 325
+            }
+          },
+          "jsHeap": {
+            "usedBytes": 9538568,
+            "totalBytes": 10424320,
+            "embedderConsumedBytes": 2029384
+          },
+          "resources": [
+            {
+              "path": "/chunk-t03whq8k.css",
+              "initiatorType": "link",
+              "transferSize": 503242,
+              "encodedBodySize": 502942,
+              "decodedBodySize": 502942,
+              "durationMs": 4.5
+            },
+            {
+              "path": "/chunk-sv6qq5ky.js",
+              "initiatorType": "script",
+              "transferSize": 7887192,
+              "encodedBodySize": 7886892,
+              "decodedBodySize": 7886892,
+              "durationMs": 163.5
+            },
+            {
+              "path": "/webmcp-shim.js",
+              "initiatorType": "script",
+              "transferSize": 22881,
+              "encodedBodySize": 22581,
+              "decodedBodySize": 22581,
+              "durationMs": 17.099999994039536
+            },
+            {
+              "path": "/board",
+              "initiatorType": "fetch",
+              "transferSize": 4690,
+              "encodedBodySize": 4390,
+              "decodedBodySize": 4390,
+              "durationMs": 12.799999982118607
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 1.5999999940395355
+            },
+            {
+              "path": "/api/status",
+              "initiatorType": "fetch",
+              "transferSize": 550,
+              "encodedBodySize": 250,
+              "decodedBodySize": 250,
+              "durationMs": 1.9000000059604645
+            },
+            {
+              "path": "/api/version",
+              "initiatorType": "fetch",
+              "transferSize": 319,
+              "encodedBodySize": 19,
+              "decodedBodySize": 19,
+              "durationMs": 2
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 928.3000000119209
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 911.9000000059605
+            },
+            {
+              "path": "/api/tasks/changes?actor=local",
+              "initiatorType": "fetch",
+              "transferSize": 414,
+              "encodedBodySize": 114,
+              "decodedBodySize": 114,
+              "durationMs": 1.5
+            },
+            {
+              "path": "/api/statuses",
+              "initiatorType": "fetch",
+              "transferSize": 330,
+              "encodedBodySize": 30,
+              "decodedBodySize": 30,
+              "durationMs": 1.800000011920929
+            },
+            {
+              "path": "/api/config",
+              "initiatorType": "fetch",
+              "transferSize": 756,
+              "encodedBodySize": 456,
+              "decodedBodySize": 456,
+              "durationMs": 2.9000000059604645
+            },
+            {
+              "path": "/api/milestones",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 2.199999988079071
+            },
+            {
+              "path": "/api/milestones/archived",
+              "initiatorType": "fetch",
+              "transferSize": 302,
+              "encodedBodySize": 2,
+              "decodedBodySize": 2,
+              "durationMs": 2.5999999940395355
+            },
+            {
+              "path": "/api/board/summary",
+              "initiatorType": "fetch",
+              "transferSize": 1107,
+              "encodedBodySize": 807,
+              "decodedBodySize": 807,
+              "durationMs": 933.7000000178814
+            },
+            {
+              "path": "/api/board/cards?statusId=To+Do&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8294,
+              "encodedBodySize": 7994,
+              "decodedBodySize": 7994,
+              "durationMs": 1048.800000011921
+            },
+            {
+              "path": "/api/board/cards?statusId=In+Progress&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8432,
+              "encodedBodySize": 8132,
+              "decodedBodySize": 8132,
+              "durationMs": 944.9000000059605
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "initiatorType": "fetch",
+              "transferSize": 8791,
+              "encodedBodySize": 8491,
+              "decodedBodySize": 8491,
+              "durationMs": 820.8999999761581
+            }
+          ],
+          "wallMs": 4239,
+          "ok": true
+        }
+      },
+      "markdownOpens": {
+        "startupBaseline": {
+          "trace": "/var/tmp/hdb363-bench/scale-100000/strace-startup-only.log",
+          "mdOpens": 100000,
+          "distinctMarkdown": 100000,
+          "traceLines": 100242
+        },
+        "cold": {
+          "trace": "/var/tmp/hdb363-bench/scale-100000/strace-cold.log",
+          "entries": [
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "ms": 9227.027,
+              "bytes": 807
+            },
+            {
+              "path": "/api/board/cards?statusId=To%20Do&limit=20",
+              "status": 200,
+              "ms": 3005.488,
+              "bytes": 7994
+            },
+            {
+              "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+              "status": 200,
+              "ms": 2021.872,
+              "bytes": 8132
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "ms": 1411.96,
+              "bytes": 8491
+            }
+          ],
+          "mdOpens": 200000,
+          "distinctMarkdown": 100000,
+          "traceLines": 295038,
+          "requestMdOpens": 100000
+        },
+        "warm": {
+          "trace": "/var/tmp/hdb363-bench/scale-100000/strace-warm.log",
+          "entries": [
+            {
+              "path": "/api/board/summary",
+              "status": 200,
+              "ms": 1859.884,
+              "bytes": 807
+            },
+            {
+              "path": "/api/board/cards?statusId=To%20Do&limit=20",
+              "status": 200,
+              "ms": 2878.044,
+              "bytes": 7994
+            },
+            {
+              "path": "/api/board/cards?statusId=In%20Progress&limit=20",
+              "status": 200,
+              "ms": 2062.468,
+              "bytes": 8132
+            },
+            {
+              "path": "/api/board/cards?statusId=Done&limit=20",
+              "status": 200,
+              "ms": 1401.341,
+              "bytes": 8491
+            }
+          ],
+          "mdOpens": 100000,
+          "distinctMarkdown": 100000,
+          "traceLines": 100536,
+          "requestMdOpens": 0
+        }
+      }
+    }
+  ],
+  "verdict": {
+    "budgets": {
+      "warmP95Ms": 1000.0,
+      "coldCacheBuildMs": 20000.0,
+      "serverPeakRssMiB": 1024.0,
+      "browserJsHeapMiB": 32.0,
+      "browserDomNodes": 4000,
+      "browserBoardTransferKiB": 512.0,
+      "boardApiEntryBytes": 262144,
+      "fullCorpusApiRequests": 0,
+      "boardBrowserTransferPctOfCorpusAtMaxScale": 1.0
+    },
+    "checks": [
+      {
+        "check": "warm p95 (peor endpoint/escala)",
+        "value": 1578.641,
+        "budget": 1000.0,
+        "unit": "ms",
+        "ok": false,
+        "detail": "100000/cards_global"
+      },
+      {
+        "check": "arranque frio: primera peticion (cache vacia)",
+        "value": 2009.436,
+        "budget": 20000.0,
+        "unit": "ms",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "check": "pico RSS servidor",
+        "value": 2099.0,
+        "budget": 1024.0,
+        "unit": "MiB",
+        "ok": false,
+        "detail": ""
+      },
+      {
+        "check": "heap JS tras GC",
+        "value": 9.12,
+        "budget": 32.0,
+        "unit": "MiB",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "check": "nodos DOM tablero",
+        "value": 728,
+        "budget": 4000,
+        "unit": "nodes",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "check": "transferencia datos API en /board (navegador, sin shell estatico)",
+        "value": 36.3,
+        "budget": 512.0,
+        "unit": "KiB",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "check": "respuesta API entrada tablero (summary+3 columnas)",
+        "value": 24.8,
+        "budget": 256.0,
+        "unit": "KiB",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "check": "peticiones API corpus completo en /board (/api/tasks|/api/search)",
+        "value": 0,
+        "budget": 0,
+        "unit": "requests",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "check": "transferencia navegador vs corpus (100000/desktop)",
+        "value": 0.0988,
+        "budget": 1.0,
+        "unit": "%",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "check": "transferencia navegador vs corpus (100000/mobile)",
+        "value": 0.0854,
+        "budget": 1.0,
+        "unit": "%",
+        "ok": true,
+        "detail": ""
+      }
+    ],
+    "allWithinBudget": false,
+    "browserFailures": []
+  }
+}
