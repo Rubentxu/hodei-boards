@@ -60,7 +60,15 @@ fn complete_filters_by_prefix() {
 #[test]
 fn complete_offers_subcommands_and_flags() {
     let subcommands = complete("hodei-boards task ");
-    for expected in ["list", "view", "create", "edit", "archive"] {
+    for expected in [
+        "list",
+        "view",
+        "create",
+        "edit",
+        "archive",
+        "board-cards",
+        "history-tasks",
+    ] {
         assert!(
             subcommands.contains(&expected.to_string()),
             "{expected} missing in {subcommands:?}"
@@ -73,6 +81,16 @@ fn complete_offers_subcommands_and_flags() {
     );
     let flags = complete("hodei-boards task list --st");
     assert!(flags.contains(&"--status".to_string()), "{flags:?}");
+    let board_flags = complete("hodei-boards task board-cards --st");
+    assert!(
+        board_flags.contains(&"--status-id".to_string()),
+        "{board_flags:?}"
+    );
+    let history_flags = complete("hodei-boards task history-tasks --un");
+    assert!(
+        history_flags.contains(&"--unknown-date".to_string()),
+        "{history_flags:?}"
+    );
     let top_flags = complete("hodei-boards --");
     assert!(
         top_flags.contains(&"--version".to_string()),

@@ -3923,41 +3923,13 @@ fn local_query_identity(project: &ProjectContext) -> crate::query_core::QueryIde
     }
 }
 
-/// Renders one core page as the shared JSON page document. The CLI
+/// Renders one core page as the shared JSON page document
+/// (`query_core::page_json`, the same shape MCP returns). The CLI
 /// is a local surface: claim summaries stay null (declared in the
 /// query-core contract); IDs, order and cursor match the GUI.
+/// Delegating keeps a single implementation of the page shape.
 fn render_core_page_json(page: &crate::query_core::CorePage, project_name: &str) -> String {
-    let items: Vec<serde_json::Value> = page
-        .items
-        .iter()
-        .map(|card| {
-            let task = &card.task;
-            let (done, total) = crate::query_core::checklist_counts(task);
-            serde_json::json!({
-                "taskRef": {
-                    "project": project_name,
-                    "source": if task.archived { "archived" } else { "local" },
-                    "id": task.id,
-                },
-                "title": task.title,
-                "status": task.status,
-                "assignee": task.assignee,
-                "tags": task.labels,
-                "milestone": task.milestone.as_deref().map(str::trim).filter(|v| !v.is_empty()),
-                "checklistCounts": { "done": done, "total": total },
-                "claimSummary": serde_json::Value::Null,
-                "eventTime": card.event_time,
-            })
-        })
-        .collect();
-    serde_json::to_string(&serde_json::json!({
-        "items": items,
-        "totalVisible": page.total_visible,
-        "nextCursor": page.next_cursor,
-        "snapshotRevision": page.snapshot_revision,
-        "reanchored": page.reanchored,
-    }))
-    .unwrap_or_default()
+    crate::query_core::page_json(page, project_name).to_string()
 }
 
 fn task_board_cards_cmd(args: &[String]) -> ExitCode {
