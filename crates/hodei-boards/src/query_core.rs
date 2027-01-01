@@ -36,8 +36,11 @@
 //!   is not interchangeable with a local cursor.
 //! - Code Mode: full-snapshot surface by design. The sandbox input
 //!   lists the visible tasks in global manual board order (this
-//!   core's sort), so a recipe reading the input in order observes
-//!   the GUI global sequence; it carries no cursor.
+//!   core's sort) as the GLOBAL list: archived tasks ride along,
+//!   each marked `archived: true`, so filtering those marks out
+//!   yields the GUI global sequence of active tasks while the
+//!   unfiltered input also observes archived rows; it carries no
+//!   cursor.
 //! - Static browser export: surface-specific local pagination
 //!   (`local:<offset>` cursor, no filter binding) implemented in
 //!   the web bundle to mirror this core; see HDB-362 web patch

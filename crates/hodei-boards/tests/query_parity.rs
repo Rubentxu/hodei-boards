@@ -11,8 +11,9 @@
 //! - hosted MCP (`call_hosted_tool` board/history tools over the
 //!   hosted visible corpus),
 //! - Code Mode snapshot order (`build_code_mode_input`, no cursor
-//!   by design: the input lists visible tasks in global manual
-//!   board order).
+//!   by design: the input lists the GLOBAL visible tasks in manual
+//!   board order, archived rows included and marked `archived`;
+//!   filtering the marks out yields the GUI global sequence).
 //!
 //! Local surfaces (GUI/CLI/WebMCP over one state) must agree on
 //! ID sequence AND `nextCursor` page by page. The hosted surfaces
@@ -930,22 +931,53 @@ async fn remote_mcp_sequence_parity_and_denials() {
         "{denied:?}"
     );
 
-    // Code Mode snapshot: visible tasks in global manual board
-    // order (archived rows ride along in the snapshot; the board
-    // sequence is the non-archived subsequence).
+    // Code Mode snapshot: the GLOBAL visible list in manual board
+    // order, archived rows included and marked `archived` on each
+    // record. Filtering by that mark (never by an external list)
+    // yields the GUI global board sequence of active tasks.
     let input = build_code_mode_input(&authorizer, &alice, &scope, &corpus);
-    let archived_ids: Vec<&str> = SPECS.iter().filter(|s| s.archived).map(|s| s.id).collect();
-    let sequence: Vec<String> = input["tasks"]
-        .as_array()
-        .expect("tasks")
+    let entries = input["tasks"].as_array().expect("tasks");
+    for entry in entries {
+        assert!(
+            entry["archived"].is_boolean(),
+            "every snapshot record must carry its archived mark: {entry}"
+        );
+    }
+    let sequence: Vec<String> = entries
         .iter()
-        .filter_map(|task| task["id"].as_str())
-        .filter(|id| !archived_ids.contains(id))
-        .map(str::to_string)
+        .filter(|task| task["archived"] == false)
+        .map(|task| task["id"].as_str().expect("id").to_string())
         .collect();
     assert_eq!(
         sequence, BOARD_GLOBAL,
-        "Code Mode input order must reproduce the GUI global board sequence"
+        "filtering the archived marks out of the Code Mode input must reproduce the GUI global board sequence"
+    );
+    let archived_sequence: Vec<String> = entries
+        .iter()
+        .filter(|task| task["archived"] == true)
+        .map(|task| task["id"].as_str().expect("id").to_string())
+        .collect();
+    let expected_archived: Vec<String> = SPECS
+        .iter()
+        .filter(|spec| spec.archived)
+        .map(|spec| {
+            entries
+                .iter()
+                .position(|task| task["id"].as_str() == Some(spec.id))
+                .expect("archived spec present in snapshot");
+            spec.id.to_string()
+        })
+        .collect();
+    assert!(
+        archived_sequence
+            .iter()
+            .all(|id| expected_archived.contains(id)),
+        "every archived-marked record must be an archived spec: {archived_sequence:?}"
+    );
+    assert_eq!(
+        archived_sequence.len(),
+        expected_archived.len(),
+        "archived marks must cover exactly the archived specs: {archived_sequence:?}"
     );
     let _ = bob;
 }
