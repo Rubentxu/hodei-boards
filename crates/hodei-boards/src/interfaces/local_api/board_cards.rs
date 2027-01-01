@@ -108,19 +108,15 @@
 //! `totalVisible` is the size of the authorized, filtered universe,
 //! independent of the page downloaded.
 //!
-//! Paginate before enriching (HDB-349/350 discipline): the corpus
-//! is loaded as card-light keys through the bounded pool, sorted
-//! and windowed in memory, and only the rows on the page pay for
-//! enrichment — claim summaries read once per distinct page id.
-//! The measured split (`TaskCardLoadStats` plus claim reads) is
-//! asserted in tests: light-key scans may examine every entry's
-//! stamp and cached bytes, but Markdown opens on a warm cache grow
-//! with cache misses, not with the corpus. Below the cache
-//! threshold (64 entries, pre-existing) — and wherever the cache
-//! is disabled (with `HODEI_BOARDS_HOSTED_MODE`, on-disk cache
-//! disabled) — the direct light parse still opens each file to read
-//! its frontmatter; the deviation is bounded to that key scan and
-//! never retains bodies.
+//! Paginate before enriching (HDB-349/350 discipline): the shared
+//! incremental index (HDB-370, `board_index`) is stamp-validated
+//! through the bounded pool, the page is windowed over borrowed
+//! indexed rows, and only the rows on the page pay for enrichment
+//! — claim summaries read once per distinct page id. The measured
+//! split (`TaskCardLoadStats` plus claim reads) is asserted in
+//! tests: validation stats every entry but opens Markdown only
+//! for files whose stamp moved (or the one cold build per
+//! process, in hosted mode too — see the index module contract).
 //!
 //! Out of scope, by design and declared in HDB-361: the separate
 //! all-events audit view. The lifecycle model carries a `journal`
@@ -131,10 +127,10 @@
 //! The history rows themselves carry the vigente stamps only.
 
 use axum::extract::{Extension, RawQuery, State};
-use axum::http::StatusCode;
-use axum::response::Response;
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
 use hodei_authz::VerifiedContext;
-use hodei_boards_backlog::task::{load_archived_tasks_card_light, load_tasks_card_light, Task, TaskCardLoadStats};
+use hodei_boards_backlog::task::{Task, TaskCardLoadStats};
 use serde_json::{json, Value};
 
 use super::task_read::{list_claim_summaries_counted, TaskClaimSummary};
@@ -153,6 +149,10 @@ use crate::query_core::{parse_history_scope};
 pub(super) struct CardPageError {
     status: StatusCode,
     message: String,
+    /// `Retry-After` seconds, on budget-exceeded failures only.
+    retry_after_secs: Option<u64>,
+    /// Typed budget object, on budget-exceeded failures only.
+    budget: Option<Value>,
 }
 
 impl CardPageError {
@@ -160,6 +160,8 @@ impl CardPageError {
         Self {
             status: StatusCode::BAD_REQUEST,
             message: message.into(),
+            retry_after_secs: None,
+            budget: None,
         }
     }
 
@@ -167,12 +169,49 @@ impl CardPageError {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             message: message.into(),
+            retry_after_secs: None,
+            budget: None,
         }
     }
 
-    /// Renders the failure with the shared JSON error shape.
+    /// Typed budget-exceeded failure (HDB-370, AC3): 503 with a
+    /// `Retry-After` header and the budget numbers; the client
+    /// shows the error and must not claim a page succeeded.
+    fn budget(exceeded: super::board_index::BoardBudgetExceeded) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            message: exceeded.message(),
+            retry_after_secs: Some(exceeded.retry_after_secs),
+            budget: Some(exceeded.to_json()),
+        }
+    }
+
+    /// Renders the failure with the shared JSON error shape, or
+    /// the typed budget shape when this is a budget failure.
     pub(super) fn into_response(self) -> Response {
+        if let (Some(retry_after), Some(budget)) = (self.retry_after_secs, &self.budget) {
+            let body = json!({
+                "error": self.message,
+                "code": "HDB370_BUDGET_EXCEEDED",
+                "budget": budget,
+            });
+            return (
+                self.status,
+                [
+                    (header::CONTENT_TYPE, "application/json;charset=utf-8"),
+                    (header::RETRY_AFTER, retry_after.to_string().as_str()),
+                ],
+                body.to_string(),
+            )
+                .into_response();
+        }
         error_response(self.status, &self.message)
+    }
+}
+
+fn index_error(error: super::board_index::BoardIndexError) -> CardPageError {
+    match error {
+        super::board_index::BoardIndexError::Budget(exceeded) => CardPageError::budget(exceeded),
     }
 }
 
@@ -181,6 +220,8 @@ impl From<QueryError> for CardPageError {
         Self {
             status: StatusCode::from_u16(error.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
             message: error.message().to_string(),
+            retry_after_secs: None,
+            budget: None,
         }
     }
 }
@@ -218,7 +259,9 @@ pub(super) struct CardPageRead {
     pub(super) next_cursor: Option<String>,
     pub(super) snapshot_revision: String,
     pub(super) reanchored: bool,
-    /// Light-key scan cost of the underlying loads (AC2 split).
+    /// Measured cost of this read's index freshness pass (AC2
+    /// split, HDB-370): entries stat-validated, Markdown opens
+    /// spent on moved files, entries served without an open.
     /// Read by the measurement tests; not serialized.
     #[allow(dead_code)]
     pub(super) load_stats: TaskCardLoadStats,
@@ -304,43 +347,30 @@ fn card_summary(
     }
 }
 
-/// Reads one board-cards page. Authorization (the shared
-/// `hosted_visible_tasks` cut) runs before counting or projecting;
-/// the shared query core (`crate::query_core`, HDB-362) owns
-/// filters, order, cursor and paging over the authorized universe,
-/// and claim enrichment is paid only for the rows on the page.
-pub(super) fn read_board_cards(
+/// Enriches one core page with claim summaries (one claim read
+/// per distinct page id) and projects the HTTP card rows.
+fn finish_board_page(
     state: &super::LocalApiState,
-    context: &Option<Extension<VerifiedContext>>,
-    request: &BoardCardsRequest,
-) -> CardPageResult<CardPageRead> {
-    let project = state.project.read().expect("project lock");
-    let (task_ref_project, root, source) = project_identity(state, &project);
-    let configured = configured_statuses(&project);
-    let identity = query_identity(state, context, &root, &source);
-
-    let (loaded, load_stats) = load_tasks_card_light(&project)
-        .map_err(|error| CardPageError::internal(error.to_string()))?;
-    let visible = state.hosted_visible_tasks(context, loaded);
-    let page: CorePage =
-        crate::query_core::board_cards_page(visible, &configured, &project.config, &identity, request)
-            .map_err(CardPageError::from)?;
-    // Enrichment, paged: one claim read per distinct page id.
+    project: &hodei_boards_backlog::project::ProjectContext,
+    task_ref_project: &str,
+    page: CorePage,
+    load_stats: TaskCardLoadStats,
+) -> CardPageRead {
     let page_tasks: Vec<Task> = page.items.iter().map(|card| card.task.clone()).collect();
-    let (claims, counts) = list_claim_summaries_counted(state, &project, &page_tasks);
+    let (claims, counts) = list_claim_summaries_counted(state, project, &page_tasks);
     let items = page
         .items
         .iter()
         .map(|card| {
             card_summary(
                 &card.task,
-                &task_ref_project,
+                task_ref_project,
                 claims.get(&card.task.id).cloned(),
                 card.event_time.clone(),
             )
         })
         .collect();
-    Ok(CardPageRead {
+    CardPageRead {
         items,
         total_visible: page.total_visible,
         next_cursor: page.next_cursor,
@@ -348,46 +378,172 @@ pub(super) fn read_board_cards(
         reanchored: page.reanchored,
         load_stats,
         claim_reads: counts.claim_reads,
-    })
+    }
 }
 
-/// Reads one history-tasks page (see the module contract for the
-/// scope, stamp and Unknown rules). History rows carry no live
-/// claim enrichment, so claim reads stay at zero here.
-pub(super) fn read_history_tasks(
+/// Reads one board-cards page. The shared incremental index
+/// (HDB-370) is validated first; the local profile then pages
+/// borrowed indexed rows through the shared query core's ordered
+/// path, while the gated profile applies the
+/// `hosted_visible_tasks` cut over indexed rows and pages through
+/// the core's loading path — identical filters, orders, cursors
+/// and revisions either way. Claim enrichment is paid only for
+/// the rows on the page.
+pub(super) fn read_board_cards(
     state: &super::LocalApiState,
     context: &Option<Extension<VerifiedContext>>,
-    request: &HistoryTasksRequest,
+    request: &BoardCardsRequest,
 ) -> CardPageResult<CardPageRead> {
+    let _latency = state.board_index.metrics().guard("board_cards");
     let project = state.project.read().expect("project lock");
     let (task_ref_project, root, source) = project_identity(state, &project);
     let configured = configured_statuses(&project);
     let identity = query_identity(state, context, &root, &source);
 
-    let mut load_stats = TaskCardLoadStats::default();
-    let mut active_visible: Vec<Task> = Vec::new();
-    if matches!(request.scope, HistoryScope::Completed | HistoryScope::All) {
-        let (loaded, stats) = load_tasks_card_light(&project)
-            .map_err(|error| CardPageError::internal(error.to_string()))?;
-        load_stats.absorb(stats);
-        active_visible = state.hosted_visible_tasks(context, loaded);
+    let outcome = state
+        .board_index
+        .ensure_fresh(&project, &configured, &project.config)
+        .map_err(index_error)?;
+    if state.hosted.is_none() {
+        let data = state.board_index.read_snapshot();
+        if let Some(error) = data.active_error() {
+            return Err(CardPageError::internal(error.to_string()));
+        }
+        let terminal = request
+            .status_id
+            .as_deref()
+            .is_some_and(|status| {
+                hodei_boards_backlog::task::is_terminal_status(status, &project.config)
+            });
+        let universe = data.board_universe(request.status_id.as_deref(), terminal);
+        let stamp_of = |task: &Task| data.stamp_of(task);
+        let page = crate::query_core::board_cards_page_ordered(
+            &universe,
+            &configured,
+            &project.config,
+            &identity,
+            request,
+            &stamp_of,
+        )
+        .map_err(CardPageError::from)?;
+        drop(universe);
+        drop(data);
+        return Ok(finish_board_page(
+            state,
+            &project,
+            &task_ref_project,
+            page,
+            outcome.stats,
+        ));
     }
-    let mut archived_visible: Vec<Task> = Vec::new();
-    if matches!(request.scope, HistoryScope::Archived | HistoryScope::All) {
-        let (loaded, stats) = load_archived_tasks_card_light(&project)
-            .map_err(|error| CardPageError::internal(error.to_string()))?;
-        load_stats.absorb(stats);
-        archived_visible = state.hosted_visible_tasks(context, loaded);
-    }
-    let page: CorePage = crate::query_core::history_tasks_page(
-        active_visible,
-        archived_visible,
-        &configured,
-        &project.config,
-        &identity,
-        request,
-    )
-    .map_err(CardPageError::from)?;
+    let loaded = {
+        let data = state.board_index.read_snapshot();
+        if let Some(error) = data.active_error() {
+            return Err(CardPageError::internal(error.to_string()));
+        }
+        data.active_tasks_cloned()
+    };
+    let visible = state.hosted_visible_tasks(context, loaded);
+    let page: CorePage =
+        crate::query_core::board_cards_page(visible, &configured, &project.config, &identity, request)
+            .map_err(CardPageError::from)?;
+    Ok(finish_board_page(
+        state,
+        &project,
+        &task_ref_project,
+        page,
+        outcome.stats,
+    ))
+}
+
+/// Reads one history-tasks page (see the module contract for the
+/// scope, stamp and Unknown rules). History rows carry no live
+/// claim enrichment, so claim reads stay at zero here. The local
+/// profile pages borrowed indexed rows (already in history order
+/// per group); the gated profile applies the visibility cut over
+/// indexed clones and uses the core's loading path. Group load
+/// failures keep the loaders' precedence: the active group is
+/// judged first when the scope needs it.
+pub(super) fn read_history_tasks(
+    state: &super::LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    request: &HistoryTasksRequest,
+) -> CardPageResult<CardPageRead> {
+    let _latency = state.board_index.metrics().guard("history_tasks");
+    let project = state.project.read().expect("project lock");
+    let (task_ref_project, root, source) = project_identity(state, &project);
+    let configured = configured_statuses(&project);
+    let identity = query_identity(state, context, &root, &source);
+
+    let outcome = state
+        .board_index
+        .ensure_fresh(&project, &configured, &project.config)
+        .map_err(index_error)?;
+    let load_stats = outcome.stats;
+    let page: CorePage = if state.hosted.is_none() {
+        let data = state.board_index.read_snapshot();
+        if matches!(request.scope, HistoryScope::Completed | HistoryScope::All) {
+            if let Some(error) = data.active_error() {
+                return Err(CardPageError::internal(error.to_string()));
+            }
+        }
+        if matches!(request.scope, HistoryScope::Archived | HistoryScope::All) {
+            if let Some(error) = data.archived_error() {
+                return Err(CardPageError::internal(error.to_string()));
+            }
+        }
+        let (active, active_events, archived, archived_events) = data.history_slices();
+        let stamp_of = |task: &Task| data.stamp_of(task);
+        crate::query_core::history_tasks_page_indexed(
+            &active,
+            &active_events,
+            &archived,
+            &archived_events,
+            &configured,
+            &project.config,
+            &identity,
+            request,
+            &stamp_of,
+        )
+        .map_err(CardPageError::from)?
+    } else {
+        let (active_cloned, archived_cloned) = {
+            let data = state.board_index.read_snapshot();
+            if matches!(request.scope, HistoryScope::Completed | HistoryScope::All) {
+                if let Some(error) = data.active_error() {
+                    return Err(CardPageError::internal(error.to_string()));
+                }
+            }
+            if matches!(request.scope, HistoryScope::Archived | HistoryScope::All) {
+                if let Some(error) = data.archived_error() {
+                    return Err(CardPageError::internal(error.to_string()));
+                }
+            }
+            (
+                data.active_tasks_cloned(),
+                data.archived_tasks_cloned(),
+            )
+        };
+        let active_visible = if matches!(request.scope, HistoryScope::Completed | HistoryScope::All) {
+            state.hosted_visible_tasks(context, active_cloned)
+        } else {
+            Vec::new()
+        };
+        let archived_visible = if matches!(request.scope, HistoryScope::Archived | HistoryScope::All) {
+            state.hosted_visible_tasks(context, archived_cloned)
+        } else {
+            Vec::new()
+        };
+        crate::query_core::history_tasks_page(
+            active_visible,
+            archived_visible,
+            &configured,
+            &project.config,
+            &identity,
+            request,
+        )
+        .map_err(CardPageError::from)?
+    };
     let items = page
         .items
         .iter()
@@ -1659,6 +1815,99 @@ mod tests {
         let error = read_history_tasks(&state, &no_context(), &zoned)
             .expect_err("date bounds in another zone must not paginate");
         assert_eq!(error.status, axum::http::StatusCode::BAD_REQUEST);
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    fn state_with_budgets(
+        root: &Path,
+        budgets: crate::interfaces::local_api::board_index::BoardBudgets,
+    ) -> LocalApiState {
+        let mut state = state_for(root);
+        state.board_index = std::sync::Arc::new(
+            crate::interfaces::local_api::board_index::BoardIndex::with_budgets(
+                budgets,
+                std::sync::Arc::new(
+                    crate::interfaces::local_api::board_index::BoardMetrics::default(),
+                ),
+            ),
+        );
+        state
+    }
+
+    fn budget_request() -> BoardCardsRequest {
+        BoardCardsRequest {
+            status_id: None,
+            limit: 20,
+            after: None,
+        }
+    }
+
+    /// AC3 corpus budget: over the declared cap the read answers
+    /// the typed 503 with `Retry-After` and the budget numbers —
+    /// never a page, never a success claim.
+    #[test]
+    fn budget_corpus_exceeded_is_typed_503_with_retry_after() {
+        let root = fixture("budget-corpus");
+        for index in 1..=3 {
+            write_task(
+                &root,
+                false,
+                &format!("task-{index} - Budget {index}.md"),
+                &spec(&format!("TASK-{index}"), &format!("Budget {index}"), "To Do", Some(index)),
+            );
+        }
+        let state = state_with_budgets(
+            &root,
+            crate::interfaces::local_api::board_index::BoardBudgets {
+                max_entries: 2,
+                warm_validation_ms: 250,
+                retry_after_secs: 7,
+            },
+        );
+        let error = read_board_cards(&state, &no_context(), &budget_request())
+            .expect_err("over-cap corpus must refuse the read");
+        assert_eq!(error.status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(error.retry_after_secs, Some(7));
+        let budget = error.budget.clone().expect("typed budget object");
+        assert_eq!(budget["kind"], "corpus_entries");
+        assert_eq!(budget["corpusEntries"], 3);
+        assert_eq!(budget["maxEntries"], 2);
+        let response = error.into_response();
+        assert_eq!(response.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(response.headers().get("retry-after").unwrap(), "7");
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// AC3 latency budget: the cold build is exempt (the first
+    /// read pays it), a warm validation over budget refuses with
+    /// the typed 503 instead of serving slowly.
+    #[test]
+    fn budget_warm_latency_exceeded_after_cold_build() {
+        let root = fixture("budget-latency");
+        write_task(
+            &root,
+            false,
+            "task-1 - Slow.md",
+            &spec("TASK-1", "Slow", "To Do", Some(1)),
+        );
+        let state = state_with_budgets(
+            &root,
+            crate::interfaces::local_api::board_index::BoardBudgets {
+                max_entries: 300_000,
+                warm_validation_ms: 0,
+                retry_after_secs: 5,
+            },
+        );
+        let cold = read_board_cards(&state, &no_context(), &budget_request())
+            .expect("cold build is exempt from the warm latency budget");
+        assert_eq!(cold.total_visible, 1);
+        let error = read_board_cards(&state, &no_context(), &budget_request())
+            .expect_err("zero warm budget must refuse the warm read");
+        assert_eq!(error.status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        let budget = error.budget.clone().expect("typed budget object");
+        assert_eq!(budget["kind"], "warm_validation_latency");
         drop(state);
         std::fs::remove_dir_all(&root).ok();
     }

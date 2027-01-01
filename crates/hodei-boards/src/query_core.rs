@@ -498,41 +498,66 @@ fn decode_cursor(raw: &str) -> QueryResult<CursorPayload> {
 /// change preserving size, mtime, inode and mode at once is not
 /// detected until the stamps move.
 fn snapshot_revision(universe: &[Task], configured_statuses: &[String]) -> String {
-    let mut lines: Vec<String> = universe
-        .iter()
+    snapshot_revision_with_stamp_of(universe.iter(), configured_statuses, &fresh_stamp_string)
+}
+
+/// Fresh metadata stamp of one row, formatted exactly as the
+/// snapshot revision has always embedded it: `len:secs:nanos:inode:
+/// mode:` (the trailing empty field is historic), or the empty
+/// string when the file has no path or no readable metadata. The
+/// indexed path (HDB-370) supplies the same string from the index's
+/// captured stamps, so a revision minted over indexed rows is
+/// byte-identical to one minted over freshly statted rows.
+fn fresh_stamp_string(task: &Task) -> String {
+    task.file_path
+        .as_ref()
+        .and_then(|path| {
+            std::fs::metadata(path).ok().map(|metadata| {
+                #[cfg(unix)]
+                let (inode, mode) = {
+                    use std::os::unix::fs::MetadataExt;
+                    (metadata.ino(), metadata.mode())
+                };
+                #[cfg(not(unix))]
+                let (inode, mode) = (0u64, 0u32);
+                let (secs, nanos) = match metadata.modified() {
+                    Ok(time) => match time.duration_since(std::time::UNIX_EPOCH) {
+                        Ok(d) => (d.as_secs() as i64, d.subsec_nanos()),
+                        Err(e) => (-(e.duration().as_secs() as i64), 0),
+                    },
+                    Err(_) => (0, 0),
+                };
+                format!(
+                    "{}:{}:{}:{}:{}:{}",
+                    metadata.len(),
+                    secs,
+                    nanos,
+                    inode,
+                    mode,
+                    ""
+                )
+            })
+        })
+        .unwrap_or_default()
+}
+
+/// Snapshot revision over an iterator of rows whose per-row stamp
+/// string comes from `stamp_of` (fresh metadata, or the board
+/// index's captured stamps). Lines are sorted before hashing, so
+/// the result depends only on the row set, never on iteration
+/// order — the same contract the original implementation had.
+pub(crate) fn snapshot_revision_with_stamp_of<'a>(
+    tasks: impl Iterator<Item = &'a Task>,
+    configured_statuses: &[String],
+    stamp_of: &dyn Fn(&Task) -> String,
+) -> String {
+    let mut lines: Vec<String> = tasks
         .map(|task| {
-            let stamp = task.file_path.as_ref().and_then(|path| {
-                std::fs::metadata(path).ok().map(|metadata| {
-                    #[cfg(unix)]
-                    let (inode, mode) = {
-                        use std::os::unix::fs::MetadataExt;
-                        (metadata.ino(), metadata.mode())
-                    };
-                    #[cfg(not(unix))]
-                    let (inode, mode) = (0u64, 0u32);
-                    let (secs, nanos) = match metadata.modified() {
-                        Ok(time) => match time.duration_since(std::time::UNIX_EPOCH) {
-                            Ok(d) => (d.as_secs() as i64, d.subsec_nanos()),
-                            Err(e) => (-(e.duration().as_secs() as i64), 0),
-                        },
-                        Err(_) => (0, 0),
-                    };
-                    format!(
-                        "{}:{}:{}:{}:{}:{}",
-                        metadata.len(),
-                        secs,
-                        nanos,
-                        inode,
-                        mode,
-                        ""
-                    )
-                })
-            });
             format!(
                 "{}\u{0}{}\u{0}{}",
                 origin_of(task),
                 file_name_of(task),
-                stamp.unwrap_or_default()
+                stamp_of(task)
             )
         })
         .collect();
@@ -704,13 +729,13 @@ pub(crate) fn parse_date_range(
 /// duplicate ids; origin plus file name keep every duplicate
 /// apart, including the same id and file name living in both
 /// `archive/tasks` and the legacy `completed/` directory).
-fn compare_identity(left: &Task, right: &Task) -> Ordering {
+pub(crate) fn compare_identity(left: &Task, right: &Task) -> Ordering {
     task::compare_task_ids(&left.id, &right.id)
         .then_with(|| origin_of(left).cmp(origin_of(right)))
         .then_with(|| file_name_of(left).cmp(&file_name_of(right)))
 }
 
-fn status_rank(status: &str, configured: &[String]) -> (usize, String) {
+pub(crate) fn status_rank(status: &str, configured: &[String]) -> (usize, String) {
     let trimmed = status.trim();
     match configured
         .iter()
@@ -721,20 +746,47 @@ fn status_rank(status: &str, configured: &[String]) -> (usize, String) {
     }
 }
 
+/// Board-order comparison of two rows (HDB-370 shares this single
+/// definition with the board index, which materializes the same
+/// order once per snapshot instead of per request).
+pub(crate) fn board_order_cmp(left: &Task, right: &Task, configured: &[String]) -> Ordering {
+    status_rank(&left.status, configured)
+        .cmp(&status_rank(&right.status, configured))
+        .then_with(|| match (left.ordinal, right.ordinal) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        })
+        .then_with(|| compare_identity(left, right))
+}
+
 /// Board order: configured-status position, manual position
 /// (`ordinal` ascending, tasks without one last), identity.
 pub(crate) fn sort_board_tasks(tasks: &mut Vec<Task>, configured: &[String]) {
-    tasks.sort_by(|left, right| {
-        status_rank(&left.status, configured)
-            .cmp(&status_rank(&right.status, configured))
-            .then_with(|| match (left.ordinal, right.ordinal) {
-                (Some(a), Some(b)) => a.cmp(&b),
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => Ordering::Equal,
-            })
-            .then_with(|| compare_identity(left, right))
-    });
+    tasks.sort_by(|left, right| board_order_cmp(left, right, configured));
+}
+
+/// Event-descending comparison shared by the terminal board order
+/// and the history order: newest first, Unknown (`None`) last.
+pub(crate) fn event_desc_cmp(left: Option<i128>, right: Option<i128>) -> Ordering {
+    match (left, right) {
+        (Some(a), Some(b)) => b.cmp(&a),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// Terminal-column comparison of two rows with their event keys
+/// (HDB-370 shares this definition with the board index).
+pub(crate) fn terminal_order_cmp(
+    left_event: Option<i128>,
+    left: &Task,
+    right_event: Option<i128>,
+    right: &Task,
+) -> Ordering {
+    event_desc_cmp(left_event, right_event).then_with(|| compare_identity(left, right))
 }
 
 /// Terminal-column board order: completion instant descending,
@@ -746,15 +798,7 @@ fn sort_terminal_board_tasks(tasks: &mut Vec<Task>) {
         .drain(..)
         .map(|task| (history_event(&task).0, task))
         .collect();
-    keyed.sort_by(|left, right| {
-        let primary = match (left.0, right.0) {
-            (Some(a), Some(b)) => b.cmp(&a),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
-        };
-        primary.then_with(|| compare_identity(&left.1, &right.1))
-    });
+    keyed.sort_by(|left, right| terminal_order_cmp(left.0, &left.1, right.0, &right.1));
     *tasks = keyed.into_iter().map(|(_, task)| task).collect();
 }
 
@@ -773,17 +817,23 @@ pub(crate) fn history_event(task: &Task) -> (Option<i128>, Option<String>) {
     }
 }
 
+/// History-order comparison of two rows with their event keys
+/// (HDB-370 shares this definition with the board index, which
+/// materializes the same order once per snapshot).
+pub(crate) fn history_order_cmp(
+    left_event: Option<i128>,
+    left: &Task,
+    right_event: Option<i128>,
+    right: &Task,
+) -> Ordering {
+    event_desc_cmp(left_event, right_event).then_with(|| compare_identity(left, right))
+}
+
 /// History order: event instant descending, Unknown last, identity
 /// tiebreak — total even when every stamp ties.
 fn sort_history_rows(rows: &mut Vec<HistoryRow>) {
     rows.sort_by(|left, right| {
-        let primary = match (left.event_micros, right.event_micros) {
-            (Some(a), Some(b)) => b.cmp(&a),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
-        };
-        primary.then_with(|| compare_identity(&left.task, &right.task))
+        history_order_cmp(left.event_micros, &left.task, right.event_micros, &right.task)
     });
 }
 
@@ -1004,16 +1054,17 @@ pub(crate) fn page_json(page: &CorePage, project: &str) -> Value {
     })
 }
 
-/// Reads one board-cards page over an already-authorized active
-/// universe. Order variant: manual board order, or completion
-/// recency when the request names the project's terminal status.
-pub(crate) fn board_cards_page(
-    visible: Vec<Task>,
-    configured: &[String],
+/// Shared board-request preparation: the terminal-variant
+/// decision, the cursor fingerprint and foreign-cursor validation,
+/// in the same order (and with the same error precedence) the
+/// original page read applied. Both the loading entry point and
+/// the indexed one (HDB-370) go through here, so a cursor minted
+/// by one is judged by the other identically.
+fn board_request_context(
+    request: &BoardCardsRequest,
     config: &BacklogConfig,
     identity: &QueryIdentity,
-    request: &BoardCardsRequest,
-) -> QueryResult<CorePage> {
+) -> QueryResult<(bool, String, Option<CursorPayload>)> {
     let status_filter = format!(
         "status={}",
         request
@@ -1033,48 +1084,50 @@ pub(crate) fn board_cards_page(
     };
     let fingerprint = identity.fingerprint(ROUTE_BOARD_CARDS, order, &[status_filter]);
     let cursor = check_cursor(request.after.as_deref(), ROUTE_BOARD_CARDS, &fingerprint)?;
+    Ok((terminal_requested, fingerprint, cursor))
+}
 
-    let mut universe: Vec<Task> = visible
-        .into_iter()
-        .filter(|task| {
-            request
-                .status_id
-                .as_deref()
-                .is_none_or(|want| task.status.trim().eq_ignore_ascii_case(want.trim()))
-        })
-        .collect();
-    if terminal_requested {
-        sort_terminal_board_tasks(&mut universe);
-    } else {
-        sort_board_tasks(&mut universe, configured);
-    }
-    let revision = snapshot_revision(&universe, configured);
+/// Shared board-page tail over a universe that is already filtered
+/// by status and sorted in the request's order variant: snapshot
+/// revision (over `stamp_of` strings), re-anchor flag, cursor
+/// window, next cursor and the page's event times. Only the page
+/// rows are cloned into the result. Generic over the row handle
+/// (`Task` on the loading path, `&Task` on the indexed path) so
+/// neither path clones the universe to serve a page.
+fn board_page_tail<T>(
+    universe: &[T],
+    configured: &[String],
+    fingerprint: &str,
+    cursor: &Option<CursorPayload>,
+    limit: usize,
+    stamp_of: &dyn Fn(&Task) -> String,
+    task_of: impl Fn(&T) -> &Task,
+    identity_of: impl Fn(&T) -> CardAnchor,
+) -> QueryResult<CorePage> {
+    let revision =
+        snapshot_revision_with_stamp_of(universe.iter().map(&task_of), configured, stamp_of);
     let reanchored = cursor
         .as_ref()
         .is_some_and(|payload| payload.revision != revision);
     let start = page_window(
-        &universe,
+        universe,
         cursor.as_ref().map(|payload| &payload.last),
-        anchor_of,
+        &identity_of,
     )?;
-    let page: Vec<Task> = universe
-        .iter()
-        .skip(start)
-        .take(request.limit)
-        .cloned()
-        .collect();
+    let page_len = limit.min(universe.len().saturating_sub(start));
     let next_cursor = next_cursor_for(
-        &universe,
+        universe,
         start,
-        page.len(),
+        page_len,
         ROUTE_BOARD_CARDS,
-        &fingerprint,
+        fingerprint,
         &revision,
-        anchor_of,
+        &identity_of,
     );
-    let items = page
-        .into_iter()
-        .map(|task| {
+    let items = universe[start..start + page_len]
+        .iter()
+        .map(|row| {
+            let task = task_of(row).clone();
             let event_time = match &task.completed_at {
                 Some(stamp) => parse_instant_micros(&stamp.at).map(|_| stamp.at.clone()),
                 None => None,
@@ -1091,17 +1144,100 @@ pub(crate) fn board_cards_page(
     })
 }
 
-/// Reads one history-tasks page over already-authorized active and
-/// archived universes (see the module contract for scope, stamp,
-/// Unknown and combined-filter rules).
-pub(crate) fn history_tasks_page(
-    active_visible: Vec<Task>,
-    archived_visible: Vec<Task>,
+/// Reads one board-cards page over an already-authorized active
+/// universe. Order variant: manual board order, or completion
+/// recency when the request names the project's terminal status.
+pub(crate) fn board_cards_page(
+    visible: Vec<Task>,
     configured: &[String],
     config: &BacklogConfig,
     identity: &QueryIdentity,
-    request: &HistoryTasksRequest,
+    request: &BoardCardsRequest,
 ) -> QueryResult<CorePage> {
+    let (terminal_requested, fingerprint, cursor) =
+        board_request_context(request, config, identity)?;
+
+    let mut universe: Vec<Task> = visible
+        .into_iter()
+        .filter(|task| {
+            request
+                .status_id
+                .as_deref()
+                .is_none_or(|want| task.status.trim().eq_ignore_ascii_case(want.trim()))
+        })
+        .collect();
+    if terminal_requested {
+        sort_terminal_board_tasks(&mut universe);
+    } else {
+        sort_board_tasks(&mut universe, configured);
+    }
+    board_page_tail(
+        &universe,
+        configured,
+        &fingerprint,
+        &cursor,
+        request.limit,
+        &fresh_stamp_string,
+        |task: &Task| task,
+        anchor_of,
+    )
+}
+
+/// Reads one board-cards page over an already-filtered,
+/// already-ordered universe (HDB-370 indexed path).
+///
+/// The caller guarantees `universe` is exactly the rows
+/// [`board_cards_page`] would keep after its status filter, in the
+/// variant order its sort would produce (subsequences of a total
+/// order keep their relative order, so an index may materialize
+/// the global/manual and terminal orders once and slice them).
+/// Everything else — fingerprint, foreign/stale cursor rules,
+/// snapshot revision, re-anchoring, next cursor, event times —
+/// is this module's own logic, shared with the loading path, and
+/// `stamp_of` supplies the per-row stamp strings the revision
+/// hashes (the board index's captured stamps; byte-identical to
+/// fresh metadata for unchanged files). Equivalence with
+/// [`board_cards_page`] over the same universe is pinned by tests.
+pub(crate) fn board_cards_page_ordered(
+    universe: &[&Task],
+    configured: &[String],
+    config: &BacklogConfig,
+    identity: &QueryIdentity,
+    request: &BoardCardsRequest,
+    stamp_of: &dyn Fn(&Task) -> String,
+) -> QueryResult<CorePage> {
+    let (_terminal_requested, fingerprint, cursor) =
+        board_request_context(request, config, identity)?;
+    board_page_tail(
+        universe,
+        configured,
+        &fingerprint,
+        &cursor,
+        request.limit,
+        stamp_of,
+        |task: &&Task| task,
+        |task: &&Task| anchor_of(task),
+    )
+}
+
+/// Shared history-request preparation: resolved date range, the
+/// unknownDate/range conflict, normalized text filters, the cursor
+/// fingerprint and foreign-cursor validation — in the same order
+/// (and with the same error precedence) the original page read
+/// applied. Both the loading entry point and the indexed one
+/// (HDB-370) go through here.
+fn history_request_context(
+    request: &HistoryTasksRequest,
+    identity: &QueryIdentity,
+) -> QueryResult<(
+    DateRange,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<CursorPayload>,
+)> {
     let range = parse_date_range(
         request.from.as_deref(),
         request.until.as_deref(),
@@ -1132,6 +1268,24 @@ pub(crate) fn history_tasks_page(
         ],
     );
     let cursor = check_cursor(request.after.as_deref(), ROUTE_HISTORY_TASKS, &fingerprint)?;
+    Ok((
+        range, query, assignee, tag, milestone, fingerprint, cursor,
+    ))
+}
+
+/// Reads one history-tasks page over already-authorized active and
+/// archived universes (see the module contract for scope, stamp,
+/// Unknown and combined-filter rules).
+pub(crate) fn history_tasks_page(
+    active_visible: Vec<Task>,
+    archived_visible: Vec<Task>,
+    configured: &[String],
+    config: &BacklogConfig,
+    identity: &QueryIdentity,
+    request: &HistoryTasksRequest,
+) -> QueryResult<CorePage> {
+    let (range, query, assignee, tag, milestone, fingerprint, cursor) =
+        history_request_context(request, identity)?;
 
     let mut rows: Vec<HistoryRow> = Vec::new();
     if matches!(request.scope, HistoryScope::Completed | HistoryScope::All) {
@@ -1192,6 +1346,129 @@ pub(crate) fn history_tasks_page(
         .map(|row| CoreCard {
             task: row.task.clone(),
             event_time: row.event_at.clone(),
+        })
+        .collect();
+    Ok(CorePage {
+        items,
+        total_visible: rows.len(),
+        next_cursor,
+        snapshot_revision: revision,
+        reanchored,
+    })
+}
+
+/// Reads one history-tasks page over already-ordered active and
+/// archived universes borrowed from the board index (HDB-370
+/// indexed path).
+///
+/// The caller guarantees: `active` holds every active row and
+/// `archived` every archived row, each sorted by
+/// [`history_order_cmp`] with the parallel `*_events` slice giving
+/// each row's `history_event` micros (computed once per snapshot
+/// by the caller). This function owns all remaining semantics —
+/// scope and terminal selection, text/date/Unknown filters,
+/// fingerprint, cursor rules, snapshot revision (over `stamp_of`
+/// strings) and paging — by merging the two ordered inputs (a
+/// subsequence of a total order keeps its relative order, exactly
+/// as filtering does in [`history_tasks_page`]) and retaining in
+/// place, so no row is cloned except the page's. Equivalence with
+/// [`history_tasks_page`] over the same universes is pinned by
+/// tests.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn history_tasks_page_indexed(
+    active: &[&Task],
+    active_events: &[Option<i128>],
+    archived: &[&Task],
+    archived_events: &[Option<i128>],
+    configured: &[String],
+    config: &BacklogConfig,
+    identity: &QueryIdentity,
+    request: &HistoryTasksRequest,
+    stamp_of: &dyn Fn(&Task) -> String,
+) -> QueryResult<CorePage> {
+    debug_assert_eq!(active.len(), active_events.len());
+    debug_assert_eq!(archived.len(), archived_events.len());
+    let (range, query, assignee, tag, milestone, fingerprint, cursor) =
+        history_request_context(request, identity)?;
+
+    // Merge the scope-selected, terminal-filtered subsequences of
+    // the two ordered inputs. Each input stays sorted after the
+    // terminal retain (a subsequence of a total order), so the
+    // merge by the shared history comparison yields exactly the
+    // order sort_history_rows would produce over the union.
+    let include_active = matches!(request.scope, HistoryScope::Completed | HistoryScope::All);
+    let include_archived = matches!(request.scope, HistoryScope::Archived | HistoryScope::All);
+    let active_rows: Vec<(&Task, Option<i128>)> = if include_active {
+        active
+            .iter()
+            .zip(active_events.iter())
+            .filter(|(task, _)| task::is_terminal_status(&task.status, config))
+            .map(|(task, event)| (*task, *event))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let archived_rows: Vec<(&Task, Option<i128>)> = if include_archived {
+        archived
+            .iter()
+            .zip(archived_events.iter())
+            .map(|(task, event)| (*task, *event))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut rows: Vec<(&Task, Option<i128>)> = Vec::with_capacity(
+        active_rows.len() + archived_rows.len(),
+    );
+    let (mut ai, mut bi) = (0usize, 0usize);
+    while ai < active_rows.len() && bi < archived_rows.len() {
+        let (atask, aevent) = active_rows[ai];
+        let (btask, bevent) = archived_rows[bi];
+        if history_order_cmp(aevent, atask, bevent, btask) == Ordering::Greater {
+            rows.push(archived_rows[bi]);
+            bi += 1;
+        } else {
+            rows.push(active_rows[ai]);
+            ai += 1;
+        }
+    }
+    rows.extend_from_slice(&active_rows[ai..]);
+    rows.extend_from_slice(&archived_rows[bi..]);
+
+    rows.retain(|(task, _)| history_text_filters_match(task, &query, &assignee, &tag, &milestone));
+    if request.unknown_date {
+        rows.retain(|(_, event)| event.is_none());
+    } else if range.is_bounded() {
+        rows.retain(|(_, event)| {
+            event.is_some_and(|micros| range.contains(micros))
+        });
+    }
+    let revision =
+        snapshot_revision_with_stamp_of(rows.iter().map(|(task, _)| *task), configured, stamp_of);
+    let reanchored = cursor
+        .as_ref()
+        .is_some_and(|payload| payload.revision != revision);
+    let identity_of = |row: &(&Task, Option<i128>)| anchor_of(row.0);
+    let start = page_window(
+        &rows,
+        cursor.as_ref().map(|payload| &payload.last),
+        identity_of,
+    )?;
+    let page_len = request.limit.min(rows.len().saturating_sub(start));
+    let next_cursor = next_cursor_for(
+        &rows,
+        start,
+        page_len,
+        ROUTE_HISTORY_TASKS,
+        &fingerprint,
+        &revision,
+        identity_of,
+    );
+    let items = rows[start..start + page_len]
+        .iter()
+        .map(|(task, _)| CoreCard {
+            task: (*task).clone(),
+            event_time: history_event(task).1,
         })
         .collect();
     Ok(CorePage {
