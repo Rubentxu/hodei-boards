@@ -143,6 +143,17 @@ revisión falla el cruce.
   instalación en clúster real (KUBE-09, KUBE-11, KUBE-13); cuando
   existan, el manifiesto deberá declarar su digest de artefacto y
   el validador, cruzarlo.
+- El consumo Linux verificado sin checkout ni toolchain Rust se
+  resuelve por versión y plataforma en `packaging/distribution.json`
+  y `packaging/distribution.py` (HDB-421): `staging` es un destino de
+  prueba registrado (`kind=test-destination`, `published=false`,
+  `announcesAvailability=false`) y `public` permanece pendiente y no
+  autorizado (`reason=public-channel-pending`). Este manifiesto no
+  declara URL pública ni digest de descarga pública; cuando una
+  publicación se autorice, deberá declarar su digest de artefacto y
+  el validador cruzarlo. El carril reutiliza el tarball y el recibo
+  de HDB-283 sin recompilar y verifica identidad y procedencia contra
+  material de confianza (ancla fuera de banda y raíz de firma fijada).
 - No hay etapa de PipelineK para este validador todavía: la puerta
   ejecutable es el comando anterior y sus pruebas. Cablearla al
   carril local corresponde a la cadena de construcción (KUBE-05).

@@ -94,6 +94,83 @@ del usuario no se borran**: cada proyecto vive en su propia raíz
 la desinstalación no los toca. La separación es la regla: nunca
 instale sobre la raíz de un proyecto.
 
+## Distribución Linux verificable sin compilar (HDB-421)
+
+`packaging/distribution.py` es el carril de consumo: resuelve un
+paquete por versión y plataforma y solo activa en un prefijo personal
+tras verificar identidad y procedencia contra material de confianza.
+No exige checkout ni toolchain Rust en la máquina destino; sí exige
+`python3`, `sh` y `cosign` (verificación offline de la procedencia
+firmada, el mismo contrato que `scripts/verify_provenance.py`).
+
+Canales (`packaging/distribution.json`, `hdb421-channels/1`):
+
+- **`staging`**: destino de prueba registrado (directorio local con
+  `distribution-catalog.json`, tarball, procedencia firmada, raíz de
+  confianza fijada y utilidades). `kind=test-destination`,
+  `published=false`, `announcesAvailability=false`. Una prueba de
+  staging **no** anuncia disponibilidad pública.
+- **`public`**: pendiente y no autorizado (`state=pending`,
+  `published=false`, `authorized=false`). `stage`, `resolve` e
+  `install` con `--channel public` fallan cerrado con
+  `reason=public-channel-pending`. No hay URL pública, Release ni npm.
+
+Construir el destino de prueba (lado operador, con el tarball y su
+procedencia firmada del mismo binario y recibo; no recompila nada):
+
+```sh
+python3 scripts/sign_artifacts.py --artifact <tarball> \
+  --artifact-kind release-package-tarball --build-receipt <recibo> \
+  --key <fuera-del-repo/cosign.key> --pubkey <trust-root.pub> \
+  --pin <trust-root.json> --provenance-out <prov.json> \
+  --bundle-out <prov.json.bundle.json> --sbom-out <sbom.json>
+python3 packaging/distribution.py stage \
+  --package-dir <paquete> --tarball <tarball> --destination <destino-prueba> \
+  --provenance <prov.json> --signature <prov.json.bundle.json> \
+  --sbom <sbom.json> --build-receipt <recibo> \
+  --trust-pub <trust-root.pub> --trust-pin <trust-root.json> --channel staging
+```
+
+Consumir en la máquina Linux limpia (solo el directorio de destino;
+sin checkout):
+
+```sh
+python3 distribution.py resolve --catalog distribution-catalog.json \
+  --version <version> --platform linux/amd64 --channel staging
+python3 distribution.py install --catalog distribution-catalog.json \
+  --version <version> --platform linux/amd64 --channel staging \
+  --prefix "$HOME/.local" \
+  --expected-tarball-sha256 <sha256-del-recibo-de-entrega> \
+  --trust-pub trust-root.pub --trust-pin trust-root.json \
+  [--expected-manifest-sha256 <sha256>] [--expected-issuer <identidad>] \
+  [--expected-installer-sha256 <sha256>]
+```
+
+Material de confianza (lo aporta el consumidor, nunca se lee del
+catálogo): la huella fijada en `trust-root.json` debe coincidir con
+`trust-root.pub`; la procedencia firmada de ese tarball se verifica
+offline con `cosign verify-blob` (umbrales Rekor/TSA a 0), emisor y
+`source_sha` deben coincidir, y el SHA-256 del tarball debe igualar el
+ancla fuera de banda. Después se cruzan manifiesto, recibo y versión
+(identidad) y `install.sh` recibe `HDB421_EXPECTED_MANIFEST_SHA256`
+para activar exactamente los bytes verificados. Un tarball alterado,
+una procedencia o firma alterada, otra raíz, otra arquitectura o una
+glibc insuficiente fallan antes de tocar el prefijo y dejan intacta
+la versión activa. La vuelta a N−1 y la desinstalación son las mismas
+`rollback.sh` / `uninstall.sh` del destino de prueba, que también
+viajan en él.
+
+**Límite de arranque:** las utilidades que viajan en el destino
+(`install.sh`, `rollback.sh`, `uninstall.sh`, `distribution.py`) no
+están cubiertas por la procedencia firmada del tarball; su SHA-256 se
+registra en el catálogo y se imprime, y `--expected-installer-sha256`
+permite fijar el instalador fuera de banda. La procedencia firmada
+cubre el tarball (y con él manifiesto, recibo y binario). La raíz de
+confianza versionada en `security/signing/` es la raíz de ejercicio de
+HDB-291 (clave privada destruida): un destino nuevo debe firmarse con
+una clave de operador y fijar su propia raíz; la raíz de producción
+sigue declarada `NOT_RUN`.
+
 ## Requisitos declarados
 
 Los fija el manifiesto de cada paquete desde el recibo build-once:
@@ -179,6 +256,7 @@ firmado de candidata (HDB-296). Decisiones de esta tarea:
 
 ```sh
 python3 packaging/test_release_package.py
+python3 packaging/test_distribution.py
 python3 compat/evidence/hdb-283/run_package_exercise.py
 ```
 

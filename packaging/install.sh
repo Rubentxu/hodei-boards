@@ -34,6 +34,11 @@
 # Ganchos de prueba documentados (simulacion de plataforma ajena):
 #   HDB283_SIMULATE_TARGET  sustituye el triple detectado
 #   HDB283_SIMULATE_GLIBC   sustituye la glibc detectada (p. ej. 2.36)
+#
+# Ancla de confianza opcional (HDB-421): si HDB421_EXPECTED_MANIFEST_SHA256
+# llega en el entorno, debe coincidir con el SHA-256 de package-manifest.json
+# del paquete verificado; si no, el instalador falla antes de tocar el
+# prefijo. Asi el consumidor activa exactamente los bytes que verifico.
 set -eu
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -220,6 +225,11 @@ MANIFEST_SHA256=$(sed -n 's/^MANIFEST_SHA256=//p' "$WORK/verify.out")
 case $LABEL in
     *[!A-Za-z0-9._-]*|"") echo "HDB283-FAIL reason=bad-label detail=$LABEL" >&2; exit 1 ;;
 esac
+EXPECTED_MANIFEST_SHA256=${HDB421_EXPECTED_MANIFEST_SHA256:-}
+if [ -n "$EXPECTED_MANIFEST_SHA256" ] && [ "$MANIFEST_SHA256" != "$EXPECTED_MANIFEST_SHA256" ]; then
+    echo "HDB421-FAIL reason=trusted-anchor-mismatch detail=package-manifest.json sha256=$MANIFEST_SHA256 anchor=$EXPECTED_MANIFEST_SHA256" >&2
+    exit 1
+fi
 echo "verificado: $FILES ficheros, plataforma y recibo build-once correctos (manifest_sha256=$MANIFEST_SHA256)"
 
 # Instalacion: directorio versionado + cambio atomico de current.

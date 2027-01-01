@@ -54,13 +54,49 @@ SHA-256 por fichero y recibo build-once (HDB-279) embebidos.
 (arquitectura y glibc) **antes** de tocar el prefijo, instala en
 `<prefijo>/versions/<versión>-<rev12>/` y repunta `current`
 atómicamente. Sin root y sin red. Requisitos declarados: Linux
-x86_64 (`x86_64-unknown-linux-gnu`), glibc ≥ la del recibo y
-`python3` para la verificación. No hay firma criptográfica: la
-integridad se fija con hashes, tal como declara el
-[`packaging/README.md`](../packaging/README.md).
+x86_64 (`x86_64-unknown-linux-gnu`), glibc ≥ la del recibo,
+`python3` y `sh` para la verificación, y `cosign` para verificar
+offline la procedencia firmada en el carril de consumo (HDB-421,
+[`packaging/README.md`](../packaging/README.md)). El paquete no lleva
+firma embebida: su integridad se fija con hashes y el carril de
+distribución ancla el tarball y su procedencia firmada contra material
+de confianza.
 
-**Instalación copiable.** El tarball publicado está pendiente, así
-que hoy la ruta real es construir el paquete desde un checkout:
+**Consumo verificado sin checkout ni Rust (HDB-421).** El tarball
+público sigue pendiente y no hay canal público autorizado: `resolve` e
+`install` con `--channel public` fallan cerrado
+(`reason=public-channel-pending`). El único destino registrado es el
+destino de prueba de staging (`kind=test-destination`,
+`published=false`, `announcesAvailability=false`); una prueba de
+staging no anuncia disponibilidad pública. En el directorio del
+destino de prueba (trae `distribution.py`, `install.sh`, `rollback.sh`
+y `uninstall.sh`), sin checkout y sin toolchain Rust:
+
+```sh
+python3 distribution.py resolve --catalog distribution-catalog.json \
+    --version <versión> --platform linux/amd64 --channel staging
+python3 distribution.py install --catalog distribution-catalog.json \
+    --version <versión> --platform linux/amd64 --channel staging \
+    --prefix "$HOME/.local" \
+    --expected-tarball-sha256 <sha256-anclado-fuera-de-banda> \
+    --trust-pub trust-root.pub --trust-pin trust-root.json
+export PATH="$HOME/.local/bin:$PATH"
+hodei-boards --version
+```
+
+`install` verifica la huella de la raíz fijada, la procedencia firmada
+del tarball (offline con `cosign verify-blob`), la identidad
+(versión/revisión/plataforma de manifiesto y recibo) y el ancla
+`--expected-tarball-sha256` antes de activar; después `install.sh`
+revalida el manifiesto con `HDB421_EXPECTED_MANIFEST_SHA256`. Un
+paquete alterado, una procedencia o raíz ajena, otra arquitectura o
+glibc insuficiente fallan dejando intacta la versión activa.
+
+**Preparar el paquete y el destino de prueba (operador, no es la ruta
+del consumidor).** El tarball publicado está pendiente, así que el
+operador construye el paquete desde un checkout y firma su tarball
+para el destino de prueba (comandos completos en
+[`packaging/README.md`](../packaging/README.md)):
 
 ```sh
 python3 scripts/build_once.py --expect-sha "$(git rev-parse HEAD)"
@@ -69,9 +105,6 @@ python3 packaging/make_package.py \
     --receipt target/hdb279-receipt.json \
     --out /tmp/hodei-boards-paquete \
     --tarball /tmp/hodei-boards-paquete.tar.gz
-sh packaging/install.sh /tmp/hodei-boards-paquete.tar.gz "$HOME/.local"
-export PATH="$HOME/.local/bin:$PATH"
-hodei-boards --version
 ```
 
 Si el paso de build-once falla con `lock-cache-mismatch`, el
@@ -117,14 +150,16 @@ hodei-boards mcp config --client claude --cwd "$PWD" \
 
 ```sh
 ls "$HOME/.local/versions"
-sh packaging/rollback.sh "$HOME/.local" 0.1.0-<rev-anterior>
-sh packaging/uninstall.sh "$HOME/.local"
+sh rollback.sh "$HOME/.local" 0.1.0-<rev-anterior>   # en el destino de prueba
+sh uninstall.sh "$HOME/.local"
 ```
 
-`rollback.sh` no reinstala nada: repunta `current` a la versión ya
-instalada tras comprobar su `--version`. `uninstall.sh` retira solo
-lo que el instalador posee; tus proyectos viven fuera del prefijo y
-no se tocan. La política completa está en
+`rollback.sh` y `uninstall.sh` viajan en el destino de prueba de
+HDB-421 y en `<prefijo>/versions/<etiqueta>/share/hodei-boards/utilities/`
+del propio paquete instalado. `rollback.sh` no reinstala nada: repunta
+`current` a la versión ya instalada tras comprobar su `--version`.
+`uninstall.sh` retira solo lo que el instalador posee; tus proyectos
+viven fuera del prefijo y no se tocan. La política completa está en
 [la política N−1](politica-n-1.md).
 
 ## 2. Kubernetes privado (un escritor, acceso por túnel)

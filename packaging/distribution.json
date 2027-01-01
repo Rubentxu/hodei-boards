@@ -1,0 +1,28 @@
+{
+  "schema": "hdb421-channels/1",
+  "task": "HDB-421",
+  "description": "Channel status for consuming a verified Linux distribution without compiling. Public distribution is not authorized or published; staging is a registered test destination only and never announces availability.",
+  "public": {
+    "kind": "public",
+    "state": "pending",
+    "published": false,
+    "authorized": false,
+    "announcesAvailability": false,
+    "urls": [],
+    "reason": "publication-not-authorized",
+    "note": "No public Release, npm or download endpoint exists for Hodei Boards yet. A successful staging exercise does not authorize or announce public availability."
+  },
+  "staging": {
+    "kind": "staging",
+    "state": "test-only",
+    "published": false,
+    "authorized": false,
+    "announcesAvailability": false,
+    "testDestination": {
+      "kind": "local-directory",
+      "note": "Registered test destination: a local directory produced by packaging/distribution.py stage with a distribution-catalog.json and the verified tarball, provenance and pinned trust root. It is not a public download URL; the exercise records the concrete temporary directory used."
+    }
+  },
+  "platformsPolicy": "packaging/platforms.json",
+  "lane": "packaging/distribution.py"
+}

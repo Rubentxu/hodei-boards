@@ -20,11 +20,16 @@ anterior. Los proyectos del usuario nunca viven dentro del prefijo:
 viven en su propia raíz (`backlog/` + `.hodei-boards/`), fuera del
 alcance del instalador.
 
+Las versiones instaladas por el carril de distribución
+verificable (HDB-421) usan exactamente el mismo prefijo versionado;
+`rollback.sh` y `uninstall.sh` viajan en el destino de prueba y en
+`<prefijo>/versions/<etiqueta>/share/hodei-boards/utilities/`.
+
 **Cómo se vuelve.**
 
 ```sh
 ls "<prefijo>/versions"                                   # localiza la etiqueta N−1
-sh packaging/rollback.sh "<prefijo>" 0.1.0-<rev-anterior>
+sh rollback.sh "<prefijo>" 0.1.0-<rev-anterior>
 "<prefijo>/bin/hodei-boards" --version                    # verifica la vuelta
 ```
 
@@ -39,7 +44,7 @@ actual y pasa a apuntar a la nueva) y después decide con
 **Desinstalar sin perder proyectos.**
 
 ```sh
-sh packaging/uninstall.sh "<prefijo>"
+sh uninstall.sh "<prefijo>"
 ```
 
 Retira solo `versions/`, `current` y `bin/hodei-boards`, y lista lo
@@ -67,7 +72,11 @@ Los canales controlados de HDB-300 son punteros sobre el registro
 de staging local, no descargas públicas: `rc` apunta a la candidata
 ensayada y `stable` a la promovida, cada movimiento firmado y
 encadenado en el historial del propio manifiesto de canal
-(`scripts/promote_channel.py`, `scripts/verify_channel.py`).
+(`scripts/promote_channel.py`, `scripts/verify_channel.py`). El
+destino de prueba de distribución de HDB-421 también es solo de
+prueba (`published=false`, `announcesAvailability=false`): el canal
+público sigue pendiente y no autorizado, y ninguna prueba de staging
+anuncia disponibilidad pública.
 
 **Qué se conserva de N−1.** El puntero anterior no se destruye: el
 documento de canal es append-only y cada secuencia enlaza con la

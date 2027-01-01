@@ -18,8 +18,10 @@ sh docs/ejemplo-cinco-minutos.sh <paquete.tar.gz>
 ```
 
 El ejemplo parte de que ya tienes el paquete en la mano (el
-tarball publicado está pendiente; hoy se construye desde un
-checkout, como muestra el [perfil local](perfiles.md)). Todo ocurre
+tarball publicado está pendiente y el canal público no está
+autorizado; hoy el operador lo construye desde un checkout y lo
+publica en un destino de prueba de staging verificado, como muestra
+el [perfil local](perfiles.md)). Todo ocurre
 en un directorio de trabajo temporal: el prefijo de instalación y
 el proyecto de ejemplo no tocan tu `$HOME` ni tus proyectos. Sin
 telemetría: los tiempos se miden en local, paso a paso.
