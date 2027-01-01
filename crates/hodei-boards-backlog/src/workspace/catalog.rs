@@ -372,6 +372,26 @@ fn slugify_name(name: &str) -> String {
     slug[..end].trim_end_matches('-').to_string()
 }
 
+/// Derives the base directory slug for a display name (HDB-386):
+/// the same derivation the catalog applies when it first assigns
+/// a slug, exposed so personal-profile composition picks the slug
+/// before creating the managed directory. The catalog still owns
+/// collision policy through [`next_free_project_slug`] and
+/// rebuild; this helper only derives the base.
+#[must_use]
+pub fn derive_project_slug(name: &str) -> String {
+    slugify_name(name)
+}
+
+/// Smallest free slug for `base` given the taken set: the base
+/// itself first, then `base-2`, `base-3`, … (HDB-386). A base of
+/// `backlog` is never handed out, so such a project starts at
+/// `backlog-2`.
+#[must_use]
+pub fn next_free_project_slug(base: &str, taken: &BTreeSet<String>) -> String {
+    next_free_slug(base, taken)
+}
+
 /// Smallest free slug for `base`: the base itself first, then
 /// `base-2`, `base-3`, … A base of `backlog` is never handed out
 /// (see [`valid_slug`]), so such a project starts at `backlog-2`.
@@ -1601,6 +1621,24 @@ mod tests {
     fn seed_file(path: &Path, content: &str) {
         fs::create_dir_all(path.parent().expect("parent")).expect("seed dirs");
         fs::write(path, content).expect("seed file");
+    }
+
+    #[test]
+    fn derived_slug_helpers_match_catalog_assignment_rules() {
+        // HDB-386: personal composition derives the base slug with
+        // the catalog rule and takes the smallest free suffix; the
+        // reserved `backlog` base is never handed out.
+        assert_eq!(derive_project_slug("Demo Project"), "demo-project");
+        assert_eq!(derive_project_slug("  "), "local");
+        let taken: BTreeSet<String> = ["demo-project".to_string()].into_iter().collect();
+        assert_eq!(
+            next_free_project_slug("demo-project", &taken),
+            "demo-project-2"
+        );
+        assert_eq!(
+            next_free_project_slug("backlog", &BTreeSet::new()),
+            "backlog-2"
+        );
     }
 
     #[test]

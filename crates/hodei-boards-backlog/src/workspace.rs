@@ -30,9 +30,9 @@ pub use backlogmd_v2::{
     is_path_like_mount, read_backlogmd_v2_workspace, BacklogMd2xProject, BacklogMd2xWorkspace,
 };
 pub use catalog::{
-    personal_workspace_for, CatalogError, GroupEntry, LocalCatalog, LocalProjectEntry, PathStatus,
-    ProjectEntry, ReassignmentPolicy, RebuildReport, RefreshReport, WorkspaceEntry,
-    PERSONAL_WORKSPACE_NAME, PERSONAL_WORKSPACE_PATH,
+    derive_project_slug, next_free_project_slug, personal_workspace_for, CatalogError, GroupEntry,
+    LocalCatalog, LocalProjectEntry, PathStatus, ProjectEntry, ReassignmentPolicy, RebuildReport,
+    RefreshReport, WorkspaceEntry, PERSONAL_WORKSPACE_NAME, PERSONAL_WORKSPACE_PATH,
 };
 pub use dirs::{
     app_dirs, clear_cache, credential_account, load_instance_aliases, load_personal_preferences,
