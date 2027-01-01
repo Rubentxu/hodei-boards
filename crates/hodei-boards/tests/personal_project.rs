@@ -550,3 +550,158 @@ fn personal_selection_is_required_for_the_managed_profile() {
     );
     assert!(!plain_dir.join("backlog").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn personal_explicit_path_never_invokes_git() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = TempBase::new("personal-fake-git");
+    let home = base.path().join("home");
+    let fake_bin = base.path().join("fake-bin");
+    let elsewhere = base.path().join("elsewhere");
+    for dir in [&home, &fake_bin, &elsewhere] {
+        fs::create_dir_all(dir).expect("fixture dirs");
+    }
+    // A `git` that records every invocation and fails: any probe
+    // from the personal path would have to use it (bare name via
+    // PATH) and would leave the marker behind.
+    let script = fake_bin.join("git");
+    fs::write(
+        &script,
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/fake-git-invocations.log\"\nexit 1\n",
+    )
+    .expect("fake git script");
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("fake git executable");
+
+    let output = run_personal(
+        &elsewhere,
+        &home,
+        &fake_bin,
+        &["init", "--personal", "Demo"],
+        &[],
+    );
+    assert!(output.status.success(), "init: {}", stderr(&output));
+    let output = run_personal(
+        &elsewhere,
+        &home,
+        &fake_bin,
+        &["task", "create", "First", "--personal", "demo"],
+        &[],
+    );
+    assert!(output.status.success(), "create: {}", stderr(&output));
+    let output = run_personal(
+        &elsewhere,
+        &home,
+        &fake_bin,
+        &["task", "list", "--personal", "demo"],
+        &[],
+    );
+    assert!(output.status.success(), "list: {}", stderr(&output));
+    let output = run_personal(
+        &elsewhere,
+        &home,
+        &fake_bin,
+        &["task", "view", "TASK-1", "--personal", "demo"],
+        &[],
+    );
+    assert!(output.status.success(), "view: {}", stderr(&output));
+
+    assert!(
+        !home.join("fake-git-invocations.log").exists(),
+        "the personal path invoked git"
+    );
+}
+
+#[test]
+fn personal_unknown_selector_never_matches_legacy_ancestor() {
+    let base = TempBase::new("personal-unknown-ancestor");
+    let home = base.path().join("home");
+    let empty_bin = base.path().join("empty-bin");
+    let legacy = base.path().join("legacyproj");
+    let inside = legacy.join("sub");
+    for dir in [&home, &empty_bin, &inside] {
+        fs::create_dir_all(dir).expect("fixture dirs");
+    }
+    fs::create_dir_all(legacy.join("backlog/tasks")).expect("legacy dirs");
+    fs::write(
+        legacy.join("backlog/config.yml"),
+        "project_name: LegacyProj\nstatuses: [To Do, Done]\ntask_prefix: T\n",
+    )
+    .expect("legacy config");
+    let before = snapshot_tree(&legacy);
+
+    // The selector names the legacy ancestor's folder, but it is
+    // absent from the personal catalog: typed not-found, nothing
+    // created, legacy tree untouched, for read and write alike.
+    for args in [
+        vec!["task", "list", "--personal", "legacyproj"],
+        vec!["task", "create", "Nope", "--personal", "legacyproj"],
+    ] {
+        let output = run_personal(&inside, &home, &empty_bin, &args, &[]);
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert!(
+            stderr(&output).contains("No known project matches the explicit selection"),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(snapshot_tree(&legacy), before, "{args:?}");
+        assert!(
+            !home.join("xdg-data/hodei/boards/projects").exists(),
+            "{args:?} created a personal project"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn personal_init_rolls_back_created_directory_when_catalog_save_fails() {
+    let base = TempBase::new("personal-rollback");
+    let home = base.path().join("home");
+    let empty_bin = base.path().join("empty-bin");
+    let elsewhere = base.path().join("elsewhere");
+    for dir in [&home, &empty_bin, &elsewhere] {
+        fs::create_dir_all(dir).expect("fixture dirs");
+    }
+    let seeded = run_personal(
+        &elsewhere,
+        &home,
+        &empty_bin,
+        &["init", "--personal", "Prior", "--slug", "prior"],
+        &[],
+    );
+    assert!(seeded.status.success(), "seed init: {}", stderr(&seeded));
+    let catalog_file = home.join("xdg-config/hodei/boards/catalog.toml");
+    let prior_catalog = fs::read(&catalog_file).expect("prior catalog bytes");
+    let config_dir = catalog_file.parent().expect("catalog parent").to_path_buf();
+
+    // Freeze the config directory after seeding: the catalog
+    // still loads, the project directory is created under the
+    // data home, and only the final catalog save must fail.
+    make_readonly(&config_dir);
+    let output = run_personal(
+        &elsewhere,
+        &home,
+        &empty_bin,
+        &["init", "--personal", "Victim", "--slug", "victim"],
+        &[],
+    );
+    make_writable(&config_dir);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("catalog.toml"),
+        "{}",
+        stderr(&output)
+    );
+    let projects = home.join("xdg-data/hodei/boards/projects");
+    assert!(
+        !projects.join("victim").exists(),
+        "rolled-back project directory must be gone"
+    );
+    assert!(projects.join("prior/project.toml").is_file());
+    assert_eq!(
+        fs::read(&catalog_file).expect("catalog after failure"),
+        prior_catalog,
+        "prior catalog must stay intact"
+    );
+}

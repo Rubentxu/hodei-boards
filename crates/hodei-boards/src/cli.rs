@@ -1587,11 +1587,20 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
     // `context explain` only reports resolution (HDB-67); like the
     // other read-only entry points it stays available from a workspace
     // root or an ambiguous subdirectory instead of demanding a
-    // selection before it can explain the candidates.
+    // selection before it can explain the candidates. An explicit
+    // `task ... --personal <selector>` (HDB-386) is exempt too: the
+    // personal path resolves through the catalog only, so the legacy
+    // workspace probe below (ancestor walk plus Git probe) must not
+    // run before dispatch.
     let exempt = matches!(
         command,
         "workspace" | "init" | "browser" | "mcp" | "instructions" | "agents"
-    ) || (command == "sync" && rest.iter().any(|arg| arg == "--all"))
+    ) || ((command == "task" || command == "tasks")
+        && rest
+            .iter()
+            .take_while(|arg| arg.as_str() != "--")
+            .any(|arg| arg == "--personal" || arg.starts_with("--personal=")))
+        || (command == "sync" && rest.iter().any(|arg| arg == "--all"))
         || (command == "context"
             && rest.get(1).is_some_and(|subcommand| {
                 matches!(

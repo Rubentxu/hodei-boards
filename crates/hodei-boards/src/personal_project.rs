@@ -9,20 +9,31 @@
 //! registered in the personal catalog (HDB-382) under the implicit
 //! personal workspace, and reopening from any directory resolves
 //! the selector (catalog HRN, local alias or directory slug)
-//! through the active-project resolution (HDB-384). Writes pass
-//! the `require_writable_active_project` gate, so a catalogued
-//! project whose directory is `Missing`, an ambiguous intention
-//! or a session conflict blocks the write before anything is
-//! written; reads and explanations are never blocked by the gate.
+//! through the catalog-only personal variant of the
+//! active-project resolution (HDB-384). Writes pass the
+//! `require_writable_personal_project` gate, so a catalogued
+//! project whose directory is `Missing` or a session conflict
+//! blocks the write before anything is written; reads are never
+//! blocked by the gate.
 //!
 //! Isolation from the legacy Backlog.md profile is by explicit
 //! selection only: this module is reached solely through
 //! `init --personal` and `task <op> --personal <selector>`. The
 //! personal path never opens a `ProjectContext`, never creates a
 //! `backlog/` layout, a `.board` file or a configuration inside
-//! the managed directory or the caller's checkout, and never
-//! invokes Git: confirmation is `ServiceManaged`, advanced by
-//! Boards itself in the project journal. Without the explicit
+//! the managed directory or the caller's checkout. Its journal
+//! confirmation is `ServiceManaged`, advanced by Boards itself,
+//! and never invokes Git or the network. Explicit personal
+//! resolution resolves the selector through the personal catalog
+//! only, plus the session-conflict and `Missing` write-gate
+//! rules: it does not walk the caller's ancestors, does not run
+//! the linked-worktree rung and does not execute the
+//! `git rev-parse` probe, so an unknown selector is a typed
+//! not-found that never matches a legacy ancestor root by folder
+//! name and creates nothing. Beyond the catalog, the only reads
+//! are the session binding file and, for a present managed
+//! directory, that directory's own local files when deriving
+//! the display name; neither invokes Git. Without the explicit
 //! selection the legacy profile keeps its exact previous
 //! behaviour, including its Git integration when selected.
 
@@ -31,9 +42,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use hodei_boards_backlog::workspace::{
-    app_dirs, derive_project_slug, next_free_project_slug, require_writable_active_project,
-    resolve_active_project, ActiveProjectRequest, BoardsDirs, LocalCatalog, ReassignmentPolicy,
-    ACTIVE_SESSION_ENV,
+    app_dirs, derive_project_slug, next_free_project_slug, require_writable_personal_project,
+    resolve_personal_project, BoardsDirs, LocalCatalog, ReassignmentPolicy, ACTIVE_SESSION_ENV,
 };
 use hodei_boards_core::{Project, SourceId};
 use hodei_boards_store::local_project::{
@@ -258,29 +268,31 @@ pub fn init_personal_project(
     })
 }
 
-fn active_request(selector: &str) -> ActiveProjectRequest {
-    let start = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let mut request = ActiveProjectRequest::new(start).with_explicit_name(selector.to_string());
-    if let Ok(session) = std::env::var(ACTIVE_SESSION_ENV) {
-        let session = session.trim();
-        if !session.is_empty() {
-            request = request.with_session(session.to_string());
-        }
-    }
-    request
+/// Session named by `HODEI_BOARDS_SESSION`, when set and
+/// non-empty; its binding participates in personal resolution
+/// only through the catalog-only variant (no ancestor walk, no
+/// Git probe).
+fn personal_session() -> Option<String> {
+    let session = std::env::var(ACTIVE_SESSION_ENV).ok()?;
+    let session = session.trim();
+    (!session.is_empty()).then(|| session.to_string())
 }
 
 /// Opens the personal project named by `selector` for reading.
 ///
-/// Resolution is the active-project resolution (HDB-384) over the
-/// personal catalog: canonical HRN, then local alias, then
-/// directory slug. Reading is never blocked by the write gate; a
-/// `Missing` directory surfaces as the store's typed
-/// not-found error instead of being recreated.
+/// Resolution is the catalog-only personal variant (HDB-384):
+/// canonical HRN, then local alias, then directory slug, plus
+/// the session-conflict rule. It never walks the caller's
+/// ancestors and never probes Git, so an unknown selector is a
+/// typed not-found even when a legacy ancestor shares its folder
+/// name. Reading is never blocked by the write gate; a
+/// `Missing` directory surfaces as the store's typed not-found
+/// error instead of being recreated.
 pub fn open_personal_read(selector: &str) -> Result<LocalProject, String> {
     let dirs = dirs()?;
     let catalog = load_catalog(&dirs)?;
-    let identity = resolve_active_project(&dirs, &catalog, &active_request(selector))
+    let session = personal_session();
+    let identity = resolve_personal_project(&dirs, &catalog, selector, session.as_deref())
         .map_err(|error| error.to_string())?;
     let root = identity
         .root
@@ -295,7 +307,8 @@ pub fn open_personal_read(selector: &str) -> Result<LocalProject, String> {
 pub fn open_personal_write(selector: &str) -> Result<LocalProject, String> {
     let dirs = dirs()?;
     let catalog = load_catalog(&dirs)?;
-    let identity = require_writable_active_project(&dirs, &catalog, &active_request(selector))
+    let session = personal_session();
+    let identity = require_writable_personal_project(&dirs, &catalog, selector, session.as_deref())
         .map_err(|error| error.to_string())?;
     let root = identity
         .root
