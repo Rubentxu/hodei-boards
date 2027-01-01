@@ -1,12 +1,15 @@
 {
   "task": "HDB-376",
   "title": "Compatibilidad verificada con Backlog.md 2.x y su espacio multiproyecto",
-  "generatedAt": "2027-01-01T21:45:17.286697+00:00",
-  "head": "c1a655e19490dae09581270b281afc1b2be252dd",
-  "treeDirtyAtGeneration": true,
+  "generatedAt": "2027-01-01T22:04:46.132271+00:00",
+  "head": "34e6ed6eca3f49194741deb728e608a59f4cafb8",
+  "treeDirtyAtGeneration": false,
   "candidateBin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-376/target/debug/hodei-boards",
+  "candidateBinSha256": "8a5f58d578e0323c07e3fb4666085e05c50505be81fc9c1a8545dac00a76bb76",
   "oracleBin1x": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+  "oracleBin1xSha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
   "oracleBin2x": "/tmp/hdb376-npm/node_modules/backlog.md-linux-x64/backlog",
+  "oracleBin2xSha256": "bbfb0070e9b4ca32a8d041b776c8b2d5ac713d2155b451cb6a6994508dd8a674",
   "commands": [
     "cargo test -p hodei-boards-backlog --lib",
     "cargo test -p hodei-boards-backlog --test decisions_journey",
@@ -35,7 +38,7 @@
     {
       "id": "suite_backlog_lib",
       "ac": "AC1/AC2/AC3/AC4",
-      "title": "unit tests of the backlog crate, including the 2.x workspace reader and mount inventory (195 tests parsed)",
+      "title": "unit tests of the backlog crate, including the 2.x workspace reader and mount inventory (213 tests parsed)",
       "status": "PASS"
     },
     {
@@ -319,7 +322,7 @@
           "mcp",
           "start",
           "--cwd",
-          "/tmp/hdb376-mcp-6xloytci/hdb376-backlogmd-2x"
+          "/tmp/hdb376-mcp-ohly167_/hdb376-backlogmd-2x"
         ]
       }
     },
@@ -344,6 +347,12 @@
       }
     },
     {
+      "id": "backlogmd_v2_reader_unit_contracts",
+      "ac": "AC1/AC2",
+      "title": "2.x reader unit contracts: categories, bare directory mounts, nested mounts single inventory, fixture",
+      "status": "PASS"
+    },
+    {
       "id": "fmt_owned_files_check",
       "ac": "DoD2",
       "title": "rustfmt --check clean on the Rust files touched by HDB-376",
@@ -355,7 +364,7 @@
       "title": "matrix cases resolve, divergences and NOT_RUN are documented",
       "status": "PASS",
       "detail": {
-        "cases": 30,
+        "cases": 31,
         "divergences": 12,
         "notRun": [
           "backlogmd_2x_cli_json_schema_v2",
@@ -381,6 +390,11 @@
           },
           {
             "id": "suite_backlog_lib",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "backlogmd_v2_reader_unit_contracts",
             "expect": "PASS",
             "actual": "PASS"
           },
@@ -536,7 +550,7 @@
     {
       "id": "DIV-01",
       "title": "projects: mounts 2.x frente a categorias 1.57.4",
-      "detail": "En 1.57.4 projects lista categorias de tareas; en 2.x lista rutas de proyectos montados. Hodei solo interpreta projects como mounts cuando alguna entrada es path-like o nombra un directorio existente; una lista de categorias 1.57.4 nunca se reinterpreta como workspace."
+      "detail": "En 1.57.4 projects lista categorias de tareas; en 2.x lista rutas montadas. Una entrada es path-like si empieza por ./ o ../, contiene un separador o es absoluta; una entrada sin separadores solo cuenta como mount si nombra un directorio existente con configuracion Backlog legible. Si alguna entrada es path-like, todas se resuelven como mounts y las sueltas no-proyecto quedan como error por entrada. Una lista de categorias 1.57.4 se conserva como categorias aunque existan directorios con esos nombres sin configuracion Backlog."
     },
     {
       "id": "DIV-02",
@@ -561,7 +575,7 @@
     {
       "id": "DIV-06",
       "title": "updated_date y metadatos 2.x",
-      "detail": "Hodei anade updated_date al editar conforme a 1.57.4; no mantiene field_updated_at ni workflow_history (opacos preservados) y no inventa campos nuevos de 2.x."
+      "detail": "Al editar, Hodei sella updated_date con el instante actual como hace 1.57.4 aunque el fichero 2.x no lo tuviera. Los campos 2.x field_updated_at y workflow_history no se recalculan ni se amplian: se conservan tal cual como bloques desconocidos (DIV-05), de modo que field_updated_at puede quedar desfasado respecto a updated_date."
     },
     {
       "id": "DIV-07",
