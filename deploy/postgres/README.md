@@ -5,7 +5,9 @@ journal/PostgreSQL, y cómo se opera la instancia externa: TLS
 verificado, migrador exclusivo, roles separados, versionado de
 esquema y comportamiento ante fallos. La implementación vive en
 `crates/hodei-boards-store` (feature `hosted-postgres`, módulos
-`postgres::migrate` y `postgres::connection`).
+`postgres::migrate` y `postgres::connection`) y se invoca desde el
+paso operativo común `hodei-boards postgres plan|migrate|observe|ready`
+(`crates/hodei-boards/src/postgres_cycle.rs`).
 
 ## Qué reside dónde
 
@@ -17,7 +19,7 @@ esquema y comportamiento ante fallos. La implementación vive en
 | Coordinación de escritor único | PostgreSQL: `writer_leases` (generaciones con fencing `SELECT ... FOR UPDATE`) | PostgreSQL |
 | Cabezas confirmadas y proyecciones reconstruibles | PostgreSQL: `confirmed_heads`, `projection_heads`, `projection_entries` | PostgreSQL (derivadas; se reconstruyen desde el journal) |
 | Outbox de auditoría | PostgreSQL: `audit_outbox` | PostgreSQL (deduplicado por identidad) |
-| Versión de esquema y checksums | PostgreSQL: `schema_migrations` | PostgreSQL (escrita solo por el migrador) |
+| Versión de esquema y checksums | PostgreSQL: `schema_migrations` | PostgreSQL (escrita solo por el migrador; runtime y observer solo lectura) |
 | Registro de equipo del proceso `serve-team` (proyectos/fuentes/vistas por cuenta) | Memoria del proceso, sembrada desde la configuración al arrancar | Volátil por diseño declarado en HDB-281; su persistencia externa es trabajo posterior y no se disimula aquí |
 | Secretos (contraseñas, certificados, tokens) | Solo en el despliegue (variables de entorno / almacén de secretos) | Nunca en Git ni en el journal |
 
@@ -27,24 +29,43 @@ contra el árbol, sin atomicidad Git+SQL fingida. Borrar el
 journal no borra tareas; reconstruir proyecciones no repite
 ejecuciones (la deduplicación por identidad se conserva).
 
-## Roles separados
+## Roles separados: migración, aplicación y observación
 
-Dos roles de login, sin superuser:
+Tres roles de login, sin superuser, cada uno con su variable de
+entorno y su paso operativo:
 
-- `hodei_migrator`: único con `CREATE` sobre el esquema. Ejecuta
-  las migraciones versionadas (DDL + fila en `schema_migrations`,
-  en la misma transacción) bajo lock advisory exclusivo.
-- `hodei_runtime`: `SELECT/INSERT/UPDATE/DELETE` sobre las tablas
-  del journal y `USAGE` sobre sus secuencias. Sin `CREATE` en el
-  esquema: el servidor rechaza su DDL (SQLSTATE 42501).
+- `hodei_migrator` (identidad de migración): único con `CREATE`
+  sobre el esquema. Ejecuta las migraciones versionadas (DDL + fila
+  en `schema_migrations`, en la misma transacción) bajo lock
+  advisory exclusivo. Variable: `HODEI_BOARDS_PG_MIGRATOR_URL`.
+- `hodei_runtime` (identidad de aplicación): `SELECT/INSERT/UPDATE/DELETE`
+  sobre las tablas del journal y `USAGE` sobre sus secuencias. Sin
+  `CREATE` en el esquema: el servidor rechaza su DDL (SQLSTATE 42501).
+  Tampoco tiene DML sobre `schema_migrations` (solo `SELECT`): el
+  historial de esquema lo escribe exclusivamente el migrador.
+  Variable: `HODEI_BOARDS_PG_APP_URL`.
+- `hodei_observer` (identidad de observación): solo `SELECT` sobre
+  las tablas del journal, sin DDL ni DML. Alimenta `plan` y
+  `observe`. Variable: `HODEI_BOARDS_PG_OBSERVER_URL`.
 
 Alta y grants: [`roles.sql`](roles.sql), ejecutado como
-superusuario con las contraseñas por variable de psql. Orden:
-roles → migrar con el rol migrador → grants DML (el script ya los
-incluye y los privilegios por defecto cubren migraciones futuras;
-re-ejecutarlo tras migrar es seguro).
+superusuario con las tres contraseñas por variable de psql
+(`hb_migrator_password`, `hb_runtime_password`,
+`hb_observer_password`). Orden: roles → migrar con el rol migrador →
+servir con el rol runtime y observar con el rol observer. El script
+es re-ejecutable: los privilegios por defecto cubren las tablas que
+cree el migrador en migraciones futuras, salvo `schema_migrations`,
+que es la excepción: `roles.sql` revoca explícitamente su DML a
+`hodei_runtime` cuando la tabla existe y el paso `postgres migrate`
+repite la revocación al crearla o al ejecutarse sobre un historial ya
+al día; el observer conserva solo `SELECT`.
 
-La separación se hace cumplir también en código: la apertura en
+La separación se hace cumplir también en código y en el paso
+operativo: `postgres migrate` exige `CREATE` (rechaza runtime y
+observer antes de cualquier DDL); `postgres ready` exige la
+identidad de aplicación sin `CREATE` y con DML (rechaza migrador y
+observer); `postgres plan`/`observe` exigen una identidad de solo
+lectura (rechazan migrador por DDL y runtime por DML). La apertura en
 modo runtime (`connect_runtime_tls` / `from_pool_runtime`) no emite
 ningún DDL y falla cerrada si el esquema no está a la versión
 requerida, si una migración está en curso, si un checksum no
@@ -77,14 +98,22 @@ histórica de migrador para llamantes existentes.
   (`version`, `name`, SHA-256 de las sentencias, `applied_at`).
   Versión actual: **2** (v1 = tablas base del journal, incluidas
   las columnas reparadoras históricas; v2 = índices de consulta).
-- El migrador toma `pg_advisory_lock` de sesión: un solo proceso
-  ejecuta DDL a la vez; los demás esperan. Cada migración confirma
-  su DDL y su fila de versión en una sola transacción: una
-  migración interrumpida no deja fila, y el runtime sigue
-  rechazando escrituras.
+- El paso operativo común es `hodei-boards postgres migrate`: toma
+  el lock advisory de sesión, calcula el plan sin DDL, **emite el
+  plan antes de ejecutar** (versión actual, objetivo, versiones y
+  checksums aplicados y pendientes) y aplica solo las pendientes.
+  Cada migración confirma su DDL y su fila de versión en una sola
+  transacción: una migración interrumpida no deja fila, y el
+  runtime sigue rechazando escrituras.
+- Dos procesos de arranque pueden invocar `postgres migrate` a la
+  vez: el lock serializa, el primero aplica cada versión una sola
+  vez y el segundo observa un plan ya al día. Con base nueva se
+  aplican v1 y v2; con versión anterior solo las pendientes,
+  registrando versión y checksums.
 - Los checksums aplicados se verifican en cada ejecución de
-  migración y en cada probe de readiness. Una divergencia (código
-  distinto o edición manual) rechaza migrar y escribir.
+  migración, en cada plan/observación y en cada probe de readiness.
+  Una divergencia (código distinto o edición manual) bloquea
+  migración, aplicación y observación con salida recuperable.
 - Instalación limpia: base vacía → v1 → v2.
 - Upgrade desde bases sin versionar (tablas del perfil anterior,
   sin `schema_migrations`): adopción de v1 (las sentencias
@@ -104,13 +133,17 @@ histórica de migrador para llamantes existentes.
 
 ## Readiness y escritura fail-closed
 
-`PgOperationStore::check_ready` resume el estado del esquema:
-`Ready` (versión correcta, checksums válidos, sin migración en
-curso), `Migrating`, `SchemaBehind { found, expected }`,
-`SchemaCorrupt` o `Unreachable`. Un único escritor de DDL y el
-lease de escritor del journal son las dos únicas vías de escritura
-concurrente, y ambas están serializadas (lock advisory y
-`SELECT ... FOR UPDATE` con generación).
+`PgOperationStore::check_ready` y `hodei-boards postgres observe` /
+`ready` resumen el estado del esquema: `Ready` (versión correcta,
+checksums válidos, sin migración en curso), `Migrating`,
+`SchemaBehind { found, expected }`, `SchemaCorrupt` o
+`Unreachable`. `observe` y `ready` salen con código 1 cuando la
+readiness está bloqueada e imprimen el paso recuperable (esperar al
+migrador, ejecutar `postgres migrate`, restaurar el binario/dump o
+revisar credenciales/TLS). Un único escritor de DDL y el lease de
+escritor del journal son las dos únicas vías de escritura concurrente,
+y ambas están serializadas (lock advisory y `SELECT ... FOR UPDATE`
+con generación).
 
 Ante pérdida de conexión o migración incompleta la escritura se
 bloquea siempre: el error se propaga como error del store, nunca
@@ -134,14 +167,36 @@ efectos observables.
 psql -X -v ON_ERROR_STOP=1 -v hb_db=hodei_boards \
   -v hb_migrator_password="$HODEI_PG_MIGRATOR_PASSWORD" \
   -v hb_runtime_password="$HODEI_PG_RUNTIME_PASSWORD" \
+  -v hb_observer_password="$HODEI_PG_OBSERVER_PASSWORD" \
   -d "$ADMIN_DATABASE_URL" -f deploy/postgres/roles.sql
 
-# 2. Migrar (rol migrador, TLS verificado; proceso único/one-shot)
-#    PgOperationStore::connect_migrator_tls(&migrator_url)
+# 2. Plan y observación (identidad observer, solo lectura)
+export HODEI_BOARDS_PG_OBSERVER_URL="postgres://hodei_observer:<secreto>@db.interno:5432/hodei_boards?sslmode=verify-full&sslrootcert=/etc/pki/tls/certs/hodei-ca.crt"
+hodei-boards postgres plan
+hodei-boards postgres observe
 
-# 3. Servir (rol runtime, TLS verificado; sin DDL jamás)
-#    PgOperationStore::connect_runtime_tls(&runtime_url)
+# 3. Migrar (identidad migrador, TLS verificado; emite plan y aplica
+#    exactamente una vez; dos procesos de arranque pueden competir)
+export HODEI_BOARDS_PG_MIGRATOR_URL="postgres://hodei_migrator:<secreto>@db.interno:5432/hodei_boards?sslmode=verify-full&sslrootcert=/etc/pki/tls/certs/hodei-ca.crt"
+hodei-boards postgres migrate
+
+# 4. Servir y comprobar readiness de aplicación (identidad runtime,
+#    TLS verificado; sin DDL jamás)
+export HODEI_BOARDS_PG_APP_URL="postgres://hodei_runtime:<secreto>@db.interno:5432/hodei_boards?sslmode=verify-full&sslrootcert=/etc/pki/tls/certs/hodei-ca.crt"
+hodei-boards postgres ready
 ```
+
+Los comandos aceptan `--plain` (por defecto) y `--json` (objetos
+versionados; en `migrate` se emite primero el evento `plan` y después
+el `result`). Las credenciales solo viajan por las variables de
+entorno anteriores: nunca por argumentos, informes ni logs. Un host
+no loopback exige `sslmode=verify-full`; loopback admite texto claro
+solo para instancias efímeras de prueba o despliegues locales, nunca
+como objetivo externo. Salida recuperable: código 1 con `recovery:`
+cuando faltan credenciales, el rol no corresponde, la política TLS
+rechaza la URL, hay deriva de esquema, el esquema está atrás, una
+migración está en curso o la base no responde; el esquema y la
+readiness quedan bloqueados hasta corregir la causa.
 
 ## Punto de corte común y PITR (HDB-292 / KUBE-21)
 
@@ -246,6 +301,13 @@ se pierden.
 ```sh
 python3 compat/runner/hdb286_receipt.py
 python3 compat/runner/hdb292_receipt.py
+# HDB-426: fases reales de plan, instalación limpia, upgrade v1->v2,
+# dos sesiones concurrentes, deriva, credenciales/roles e interrupción
+HDB426_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:<puerto>/postgres" \
+cargo test --offline -p hodei-boards-store --features hosted-postgres \
+  --lib postgres_migration_cycle_phases -- --nocapture
+cargo test --offline -p hodei-boards --features hosted-postgres --lib \
+  postgres_cycle -- --nocapture
 ```
 
 El runner levanta un PostgreSQL efímero (`initdb`/`pg_ctl` bajo
@@ -267,10 +329,19 @@ cargo test --offline -p hodei-boards-store --features hosted-postgres \
 
 - El proceso `serve-team` (HDB-281) sigue sembrando su registro
   en memoria al arrancar; cablearlo a este journal externo es
-  composición posterior. Esta entrega fija la capa de datos, sus
-  roles, su TLS y su verificación.
+  composición posterior (HDB-425). Esta entrega fija la capa de
+  datos, el paso operativo de migración, sus tres roles, su TLS y
+  su verificación.
 - La verificación de hostname exige que el certificado de la
   instancia nombre el host de la URL (idealmente el nombre DNS
   interno, no una IP efímera de malla).
 - `sslmode=verify-ca` se rechaza a propósito: sin comprobación de
   nombre no hay identidad del servidor.
+- `postgres migrate` no admite destino distinto de la versión que
+  conoce el binario ni migraciones «down»: la vuelta atrás es
+  `pg_dump`/restauración con el binario anterior.
+- La detección de deriva se apoya en la versión y los checksums de
+  `schema_migrations`; no introspecciona cada columna o índice para
+  detectar ediciones manuales que no toquen el historial registrado.
+- En loopback, `postgres` admite texto claro para instancias
+  efímeras; cualquier host externo exige `verify-full`.
