@@ -682,3 +682,41 @@ fn workspace_and_group_records_round_trip_and_reject_tampering() {
         .replace("ProjectGroup/g", "Workspace/g");
     assert!(serde_json::from_str::<ProjectGroup>(&tampered_group).is_err());
 }
+
+#[test]
+fn project_record_with_foreign_workspace_hrn_is_rejected_on_read() {
+    // A record pointing at another account's workspace must not
+    // read back: deserialization enforces the same account rule
+    // as `Project::with_workspace`.
+    let workspace = workspace_in("acme", "main");
+    let foreign = workspace_in("other", "main");
+    let project = project_in_workspace("acme", "HDB", &workspace);
+    let serialized = serde_json::to_string(&project).expect("serialize");
+    let tampered = serialized.replace(&workspace.hrn().canonical(), &foreign.hrn().canonical());
+    assert_ne!(tampered, serialized);
+    assert!(serde_json::from_str::<Project>(&tampered).is_err());
+}
+
+#[test]
+fn workspace_record_with_project_type_hrn_is_rejected_on_read() {
+    // A workspace record whose HRN type was rewritten to Project
+    // must not silently change identity on the way back in.
+    let workspace = workspace_in("acme", "main");
+    let serialized = serde_json::to_string(&workspace).expect("serialize");
+    let tampered = serialized.replace("Workspace/main", "Project/main");
+    assert_ne!(tampered, serialized);
+    assert!(serde_json::from_str::<Workspace>(&tampered).is_err());
+}
+
+#[test]
+fn with_workspace_twice_keeps_the_last_assignment() {
+    // Documented reassignment semantics: the last assignment wins.
+    let first = workspace_in("acme", "main");
+    let second = workspace_in("acme", "other");
+    let first_assigned = project_with(vec![])
+        .with_workspace(&first)
+        .expect("assign first");
+    assert_eq!(first_assigned.workspace_hrn(), Some(first.hrn()));
+    let reassigned = first_assigned.with_workspace(&second).expect("reassign");
+    assert_eq!(reassigned.workspace_hrn(), Some(second.hrn()));
+}

@@ -486,6 +486,13 @@ impl Project {
     /// The workspace must belong to the project account; a workspace
     /// from another account is an account mismatch and the copy is
     /// never produced.
+    ///
+    /// Reassigning replaces the previous assignment: calling this
+    /// twice with different workspaces of the same account keeps
+    /// the last one, silently. Downstream, a store's
+    /// `insert_project` detects the reassignment as a conflict by
+    /// value equality with the stored record, while
+    /// `replace_project` accepts it as a plain replacement.
     pub fn with_workspace(&self, workspace: &Workspace) -> Result<Project, RegistryError> {
         if workspace.account() != self.account()
             || workspace.hrn().service() != HRN_SERVICE
@@ -809,6 +816,19 @@ impl ProjectGroup {
     ///
     /// The workspace and every member must belong to `account`;
     /// members must be project HRNs of this service and appear once.
+    ///
+    /// The members arrive as bare HRNs, so this constructor cannot
+    /// verify that a member project actually belongs to
+    /// `workspace_hrn`: it only checks the account, the project
+    /// type and that members appear once, and a member of another
+    /// workspace of the same account is admitted. The "only
+    /// projects of the workspace" invariant is enforced by
+    /// [`Self::with_project`] over loaded projects, whose assigned
+    /// workspace is known. Callers building a group from catalogs
+    /// (HDB-382) must therefore validate membership themselves —
+    /// resolve each HRN to its `Project` and check its assigned
+    /// workspace before grouping — or construct the group empty
+    /// and attach each project with `with_project`.
     pub fn new(
         partition: &str,
         region: &str,
