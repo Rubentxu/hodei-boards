@@ -133,7 +133,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] Diagnose and repair the corpus without losing records; --support prints a redacted bundle\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] Diagnose and repair the corpus without losing records; --support prints a redacted bundle\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -2541,7 +2541,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  board-cards [options]     Read one cursor page of board cards (shared query core)\n  history-tasks [options]   Read one cursor page of finished work (shared query core)\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  next [options]    Show the next eligible task, or reserve it with --claim --actor <name>\n  why <id> [options] Explain why a task is or is not the next eligible work\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  execution <op> <id>         Emit execution requests and delivery receipts (request|deliver|reconcile|state|demo)\n  fabric <op> <id>            Associate Fabric runs/publications with execution requests (register|link|start|observe|status|custody|show)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  board-cards [options]     Read one cursor page of board cards (shared query core)\n  history-tasks [options]   Read one cursor page of finished work (shared query core)\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  next [options]    Show the next eligible task, or reserve it with --claim --actor <name>\n  why <id> [options] Explain why a task is or is not the next eligible work\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  run <id> [options]          Execute a verification command and record a run receipt plus criterion evidence\n  execution <op> <id>         Emit execution requests and delivery receipts (request|deliver|reconcile|state|demo)\n  fabric <op> <id>            Associate Fabric runs/publications with execution requests (register|link|start|observe|status|custody|show)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_RESTORE_HELP: &str = "Usage: hodei-boards task restore <taskId>\n\nMove an archived task back to the board, keeping its ID and status.\nArchived tasks are read-only, so restore a task before editing it.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -3502,6 +3502,7 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "next"
                 | "why"
                 | "evidence"
+                | "run"
                 | "change"
                 | "execution"
                 | "fabric"
@@ -3546,6 +3547,7 @@ fn run_task(args: &[String]) -> ExitCode {
                     | "next"
                     | "why"
                     | "evidence"
+                    | "run"
                     | "change"
                     | "execution"
                     | "fabric"
@@ -3555,8 +3557,9 @@ fn run_task(args: &[String]) -> ExitCode {
         }
         if json {
             match subcommand {
-                "list" | "board-cards" | "history-tasks" | "view" | "explain" | "semantic-explain" | "claim" | "renew"
-                | "release" | "next" | "why" | "evidence" | "change" | "execution" | "fabric" => {
+                "list" | "board-cards" | "history-tasks" | "view" | "explain"
+                | "semantic-explain" | "claim" | "renew" | "release" | "next" | "why"
+                | "evidence" | "run" | "change" | "execution" | "fabric" => {
                     rest.push("--json".to_string())
                 }
                 "create" => return create_usage_error("error: unknown option '--json'"),
@@ -3588,6 +3591,7 @@ fn run_task(args: &[String]) -> ExitCode {
             "next" => task_next_cmd(&rest),
             "why" => task_why_cmd(&rest),
             "evidence" => task_evidence_cmd(&rest),
+            "run" => task_run_cmd(&rest),
             "change" => task_change_cmd(&rest),
             "execution" => task_execution_cmd(&rest),
             "fabric" => task_fabric_cmd(&rest),
@@ -5888,6 +5892,273 @@ fn task_evidence_cmd(args: &[String]) -> ExitCode {
                 Err(error) => evidence_fail(&error),
             }
         }
+    }
+}
+
+const TASK_RUN_HELP: &str = r#"Usage: hodei-boards task run <id> --criterion <n|hash:<sha256>> --command <command> --authorize-local [options]
+
+Execute one verification command in the project root, record a durable run
+receipt and attach observed evidence to the selected acceptance criterion.
+The criterion selector is the same as `task evidence`: a 1-based current
+number or hash:<sha256>. The command runs only with explicit local
+authorization (`--authorize-local`); commands may come from synced task
+data and are treated as untrusted. Recording never changes the task status
+and never closes the task; acceptance remains explicit (`task evidence
+accept --accept-by <actor>`). No network is opened and no remote executor
+is created. The receipt lives in the durable outbox journal; the evidence
+record carries the same receipt fields and is readable through
+`task evidence list`, the dossier, the local API and MCP.
+
+Options:
+  --criterion <n|hash:<sha256>>  Criterion by current number or text hash (required)
+  --command <command>            Command to execute in the project root (required)
+  --authorize-local              Explicit local authorization to execute (required)
+  --key <key>                    Idempotency key; the same key replays the stored
+                                 receipt and evidence without executing again
+                                 (default: derived from task, criterion, code
+                                 revision and command)
+  --code-revision <rev>          Code revision the run speaks about (default: the
+                                 project git HEAD, or `unknown` without one)
+  --producer <name>              Producer recorded with receipt and evidence
+                                 (default: local-run)
+  --method <text>                Method recorded with receipt and evidence
+                                 (default: command)
+  --artifact <locator>           Artifact path or URL (repeatable; never copied)
+  --note <text>                  Optional producer note
+  --timeout-ms <n>               Time limit in milliseconds (default 30000, max 300000)
+  --max-output-bytes <n>         Output byte limit (default and max 65536)
+  --plain | --json               Output format
+  -h, --help                     Display this help
+
+Declared limits fail closed: a timeout exits 124 and excessive output exits
+125 (both kill the process group and record a failed receipt); a spawn
+failure exits 126. Otherwise the exit code is the command exit code.
+Refusals and validation errors exit 1 without executing.
+"#;
+
+#[derive(Default)]
+struct TaskRunArgs {
+    id: String,
+    criterion: Option<String>,
+    command: Option<String>,
+    key: Option<String>,
+    code_revision: Option<String>,
+    producer: Option<String>,
+    method: Option<String>,
+    timeout_ms: Option<String>,
+    max_output_bytes: Option<String>,
+    artifacts: Vec<String>,
+    note: Option<String>,
+    authorize_local: bool,
+    plain: bool,
+    json: bool,
+}
+
+fn parse_task_run_args(args: &[String]) -> Result<TaskRunArgs, ExitCode> {
+    let mut parsed = TaskRunArgs::default();
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let raw = args[index].clone();
+        let (name, inline) = match raw.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => {
+                (name.to_string(), Some(value.to_string()))
+            }
+            _ => (raw.clone(), None),
+        };
+        let mut take_value = |label: &str| -> Result<String, ExitCode> {
+            if let Some(value) = inline.clone() {
+                return Ok(value);
+            }
+            index += 1;
+            args.get(index).cloned().ok_or_else(|| {
+                task_usage_error(&format!("error: option '{label}' argument missing"))
+            })
+        };
+        // Boolean flags take no value: an inline value such as
+        // `--authorize-local=false` fails closed instead of being
+        // silently ignored and authorizing execution.
+        let reject_inline_value = |name: &str| -> Result<(), ExitCode> {
+            if inline.is_some() {
+                return Err(task_usage_error(&format!(
+                    "error: option '{name}' does not take a value"
+                )));
+            }
+            Ok(())
+        };
+        match name.as_str() {
+            "-h" | "--help" => {
+                reject_inline_value(&name)?;
+                return Err(print_help(TASK_RUN_HELP));
+            }
+            "--plain" => {
+                reject_inline_value(&name)?;
+                parsed.plain = true;
+            }
+            "--json" => {
+                reject_inline_value(&name)?;
+                parsed.json = true;
+            }
+            "--authorize-local" => {
+                reject_inline_value(&name)?;
+                parsed.authorize_local = true;
+            }
+            "--criterion" => parsed.criterion = Some(take_value("--criterion <n|hash:<sha256>>")?),
+            "--command" | "--run" => parsed.command = Some(take_value("--command <command>")?),
+            "--key" | "--idempotency-key" => parsed.key = Some(take_value("--key <key>")?),
+            "--code-revision" => parsed.code_revision = Some(take_value("--code-revision <rev>")?),
+            "--producer" => parsed.producer = Some(take_value("--producer <name>")?),
+            "--method" => parsed.method = Some(take_value("--method <text>")?),
+            "--timeout-ms" => parsed.timeout_ms = Some(take_value("--timeout-ms <n>")?),
+            "--max-output-bytes" => {
+                parsed.max_output_bytes = Some(take_value("--max-output-bytes <n>")?)
+            }
+            "--artifact" => parsed.artifacts.push(take_value("--artifact <locator>")?),
+            "--note" => parsed.note = Some(take_value("--note <text>")?),
+            other if other.starts_with('-') => {
+                return Err(task_usage_error(&format!(
+                    "error: unknown option '{other}'"
+                )));
+            }
+            _ => positionals.push(raw),
+        }
+        index += 1;
+    }
+    if parsed.json && parsed.plain {
+        return Err(fail("--json cannot be combined with --plain."));
+    }
+    if positionals.is_empty() {
+        return Err(task_usage_error(
+            "error: missing required argument 'taskId'",
+        ));
+    }
+    if positionals.len() > 1 {
+        return Err(task_usage_error(&format!(
+            "error: too many arguments: {}",
+            positionals.join(", ")
+        )));
+    }
+    parsed.id = positionals.remove(0);
+    Ok(parsed)
+}
+
+fn parse_run_limit(
+    raw: Option<&str>,
+    default_value: u64,
+    max_value: u64,
+    option: &str,
+) -> Result<u64, ExitCode> {
+    let Some(raw) = raw else {
+        return Ok(default_value);
+    };
+    match raw.trim().parse::<u64>() {
+        Ok(value) if (1..=max_value).contains(&value) => Ok(value),
+        _ => Err(fail(&format!(
+            "error: {option} must be between 1 and {max_value}"
+        ))),
+    }
+}
+
+fn task_run_cmd(args: &[String]) -> ExitCode {
+    let parsed = match parse_task_run_args(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    if !parsed.authorize_local {
+        return fail(
+            "error: local execution is not authorized: pass --authorize-local to run the command",
+        );
+    }
+    let Some(command) = parsed
+        .command
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return fail("error: --command is required");
+    };
+    let selector = match parse_criterion_selector(parsed.criterion.as_deref()) {
+        Ok(selector) => selector,
+        Err(code) => return code,
+    };
+    let timeout_ms = match parse_run_limit(
+        parsed.timeout_ms.as_deref(),
+        crate::task_run::RUN_DEFAULT_TIMEOUT_MS,
+        crate::task_run::RUN_TIMEOUT_LIMIT_MS,
+        "--timeout-ms",
+    ) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let max_output_bytes = match parse_run_limit(
+        parsed.max_output_bytes.as_deref(),
+        crate::task_run::RUN_OUTPUT_LIMIT_BYTES as u64,
+        crate::task_run::RUN_OUTPUT_LIMIT_BYTES as u64,
+        "--max-output-bytes",
+    ) {
+        Ok(value) => value as usize,
+        Err(code) => return code,
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let task = match resolve_task_for_claim(&project, &parsed.id) {
+        Ok(task) => task,
+        Err(code) => return code,
+    };
+    let input = crate::task_run::RunInput {
+        key: parsed.key.clone(),
+        criterion: selector,
+        command: command.to_string(),
+        code_revision: parsed.code_revision.clone(),
+        producer: parsed
+            .producer
+            .clone()
+            .unwrap_or_else(|| crate::task_run::RUN_DEFAULT_PRODUCER.to_string()),
+        method: parsed
+            .method
+            .clone()
+            .unwrap_or_else(|| crate::task_run::RUN_DEFAULT_METHOD.to_string()),
+        timeout_ms,
+        max_output_bytes,
+        artifacts: parsed.artifacts.clone(),
+        note: parsed.note.clone(),
+        authorize_local: parsed.authorize_local,
+        recorded_at: crate::task_claims::claim_now(),
+    };
+    match crate::task_run::run_verification(&project, &task, input) {
+        Ok(outcome) => {
+            if parsed.json {
+                let value = serde_json::to_value(&outcome).unwrap_or(serde_json::Value::Null);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+                );
+            } else {
+                let receipt = &outcome.receipt;
+                println!(
+                    "Run receipt {} key={} command={} exit={} result={} termination={} durationMs={} codeRevision={} outputDigest={} evidence={} criterion=[{}] replayed={} (task status unchanged)",
+                    receipt.receipt_id,
+                    receipt.idempotency_key,
+                    receipt.command,
+                    receipt.exit_code,
+                    receipt.result.as_str(),
+                    receipt.termination.as_str(),
+                    receipt.duration_ms,
+                    receipt.code_revision,
+                    receipt.output_digest,
+                    outcome.evidence.id,
+                    receipt.criterion_hash,
+                    outcome.replayed
+                );
+            }
+            ExitCode::from(crate::task_run::run_cli_exit_code(
+                outcome.receipt.exit_code,
+                outcome.receipt.result,
+            ))
+        }
+        Err(error) => fail(&format!("error: {error}")),
     }
 }
 

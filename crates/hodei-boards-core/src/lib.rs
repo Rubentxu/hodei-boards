@@ -92,8 +92,8 @@ pub use evidence::{
     AcceptanceConfirmation, AcceptanceView, ArtifactState, CriterionGroup, CurrentCriterion,
     EvaluationVerdict, EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport,
     EvidenceRewriteStatus, ExecutionResult, FreshnessRequirement, KnowledgeClass, RecordKind,
-    RecordOrigin, RewritePair, RewritePairsParse, SupportDerivedState, SupportFreshness,
-    SupportView, EVIDENCE_SCHEMA_VERSION,
+    RecordOrigin, RewritePair, RewritePairsParse, RunTermination, SupportDerivedState,
+    SupportFreshness, SupportView, EVIDENCE_SCHEMA_VERSION,
 };
 pub use execution::{
     derive_delivery_state, evaluate_receipt, latest_result_receipt, ConsumedRequest,

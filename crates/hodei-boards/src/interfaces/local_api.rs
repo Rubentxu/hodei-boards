@@ -2050,6 +2050,7 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/tasks/{id}/evidence/export",
             get(get_task_evidence_export),
         )
+        .route("/api/tasks/{id}/runs", get(get_task_run_receipts))
         .route(
             "/api/tasks/{id}/context",
             get(get_task_context).post(post_task_context),
@@ -5224,6 +5225,63 @@ async fn get_task_evidence(
         StatusCode::OK,
         serde_json::to_value(&report).unwrap_or(Value::Null),
     )
+}
+
+/// Run receipts read (R12-RUN): the same evidence-plane record
+/// fields the evidence endpoint exposes, filtered to observed
+/// supports carrying a receipt identity. Visibility and confinement
+/// mirror `get_task_evidence`.
+async fn get_task_run_receipts(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    if state.hosted_is_gated()
+        && !state.hosted_dir_confined(&project, &project.backlog_path.join(".evidence"))
+    {
+        state.hosted_audit(&context, "task.runs.read", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+    // Same record-file defense as `get_task_evidence`: in the gated
+    // profile an existing record file that fails the shared canonical
+    // criterion (symlink final, or canonical file or containing
+    // directory outside the canonical root / `.evidence/`) answers
+    // the same uniform 404 as an escaped `.evidence` directory, with
+    // audit and never a server path. A missing record file is not an
+    // escape: it lists as no receipts below.
+    if state.hosted_is_gated() {
+        let record_path = store.record_path(&task.id);
+        if std::fs::symlink_metadata(&record_path).is_ok()
+            && !crate::hosted_isolation::file_confined_to_root(
+                &project.root,
+                &record_path,
+                &[store.evidence_dir_path()],
+            )
+        {
+            state.hosted_audit(&context, "task.runs.read", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+    }
+    match crate::task_run::list_run_receipts(&project, &task) {
+        Ok(receipts) => json_response(
+            StatusCode::OK,
+            serde_json::json!({"taskId": task.id, "receipts": receipts}),
+        ),
+        Err(error) => {
+            if state.hosted_is_gated() {
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "evidence store unavailable",
+                );
+            }
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string())
+        }
+    }
 }
 
 /// Portable evidence export read (HDB-320): the same

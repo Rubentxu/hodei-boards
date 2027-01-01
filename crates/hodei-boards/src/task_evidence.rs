@@ -19,7 +19,7 @@ use hodei_boards_backlog::task::Task;
 use hodei_boards_core::{
     criterion_identity, EvaluationVerdict, EvidenceError, EvidenceExport, EvidenceRecord,
     EvidenceReport, ExecutionResult, FreshnessRequirement, KnowledgeClass, RecordKind,
-    RecordOrigin, VerifiedPrincipal, EVIDENCE_SCHEMA_VERSION,
+    RecordOrigin, RunTermination, VerifiedPrincipal, EVIDENCE_SCHEMA_VERSION,
 };
 
 /// Selector for the criterion a record binds to: by current
@@ -34,7 +34,7 @@ pub enum CriterionSelector {
     Hash(String),
 }
 
-fn resolve_criterion(
+pub(crate) fn resolve_criterion(
     task: &Task,
     selector: &CriterionSelector,
 ) -> Result<(String, String, u32), EvidenceStoreError> {
@@ -90,6 +90,10 @@ fn base_record(
         verdict: None,
         command: None,
         exit_code: None,
+        duration_ms: None,
+        output_digest: None,
+        receipt_id: None,
+        termination: None,
         artifacts: Vec::new(),
         references: Vec::new(),
         scope: None,
@@ -181,6 +185,113 @@ pub fn add_support(
     record.code_revision = input.code_revision;
     record.artifacts = input.artifacts;
     record.note = input.note;
+    finish(project, record)
+}
+
+/// Inputs for one observed run-backed support (the `task run` path):
+/// the command already executed locally, its termination and the
+/// idempotent receipt identity that binds it to a durable run receipt.
+#[derive(Debug, Clone)]
+pub struct ObservedRunSupport {
+    /// Criterion selector resolved against the current text.
+    pub criterion: CriterionSelector,
+    /// Producer identity string.
+    pub producer: String,
+    /// How the support was produced.
+    pub method: String,
+    /// Redacted command actually executed.
+    pub command: String,
+    /// Process exit code observed (or the declared fail-closed code).
+    pub exit_code: i32,
+    /// Wall-clock duration of the execution in milliseconds.
+    pub duration_ms: u64,
+    /// SHA-256 hex of the captured output.
+    pub output_digest: String,
+    /// Idempotent receipt identity of the run.
+    pub receipt_id: String,
+    /// Code revision the run speaks about, when known.
+    pub code_revision: Option<String>,
+    /// Execution outcome derived from the exit and termination.
+    pub result: ExecutionResult,
+    /// How the command terminated.
+    pub termination: RunTermination,
+    /// Artifact locators the support points at (never copied).
+    pub artifacts: Vec<String>,
+    /// Optional producer note.
+    pub note: Option<String>,
+    /// Recording instant, Unix seconds.
+    pub recorded_at: i64,
+}
+
+/// Returns the support record already recorded for `receipt_id`, when
+/// one exists. Used to make a repeated run key idempotent without
+/// duplicating the evidence record.
+pub fn support_by_receipt(
+    project: &ProjectContext,
+    task: &Task,
+    receipt_id: &str,
+) -> Result<Option<EvidenceRecord>, EvidenceStoreError> {
+    let store = FileEvidenceStore::for_project(project);
+    Ok(store
+        .load(&task.id)?
+        .into_iter()
+        .find(|record| record.receipt_id.as_deref() == Some(receipt_id)))
+}
+
+/// Builds the observed support record a run would append, without
+/// persisting it or minting its store identity.
+fn observed_run_record(
+    task: &Task,
+    support: &ObservedRunSupport,
+) -> Result<EvidenceRecord, EvidenceStoreError> {
+    let mut record = base_record(
+        task,
+        RecordKind::Support,
+        &support.criterion,
+        &support.producer,
+        &support.method,
+        KnowledgeClass::Observed,
+        support.recorded_at,
+    )?;
+    record.result = Some(support.result);
+    record.command = Some(support.command.clone());
+    record.exit_code = Some(support.exit_code);
+    record.duration_ms = Some(support.duration_ms);
+    record.output_digest = Some(support.output_digest.clone());
+    record.receipt_id = Some(support.receipt_id.clone());
+    record.termination = Some(support.termination);
+    record.code_revision = support.code_revision.clone();
+    record.artifacts = support.artifacts.clone();
+    record.note = support.note.clone();
+    Ok(record)
+}
+
+/// Preflights the evidence record of a run support with the same
+/// hygiene rules the evidence store enforces, without persisting
+/// anything. Callers use it before the command executes and before a
+/// durable receipt is written, so an invalid note, artifact locator or
+/// command fails closed with no receipt and no evidence left behind.
+pub fn validate_observed_run_support(
+    task: &Task,
+    support: &ObservedRunSupport,
+) -> Result<(), EvidenceStoreError> {
+    let mut record = observed_run_record(task, support)?;
+    record.id = "preflight".to_string();
+    record.validate().map_err(EvidenceStoreError::from)
+}
+
+/// Adds one observed run-backed support bound to `receipt_id`.
+/// Repeating the same receipt identity returns the existing record
+/// instead of appending a duplicate.
+pub fn add_observed_run(
+    project: &ProjectContext,
+    task: &Task,
+    support: ObservedRunSupport,
+) -> Result<EvidenceRecord, EvidenceStoreError> {
+    if let Some(existing) = support_by_receipt(project, task, &support.receipt_id)? {
+        return Ok(existing);
+    }
+    let record = observed_run_record(task, &support)?;
     finish(project, record)
 }
 
