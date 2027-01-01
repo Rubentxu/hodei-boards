@@ -1472,17 +1472,19 @@ fn coordination_unknown_tool_and_workspace_scope_stay_preserved() {
 ///   status confirms and agrees with an independent CLI read.
 #[tokio::test(flavor = "multi_thread")]
 async fn webmcp_registration_and_status_verification_hdb231() {
-    // AC1: 3 rejections -> availability 0 + accessible diagnostic.
+    // AC1: 5 rejections -> availability 0 + accessible diagnostic.
     let aliases = webmcp_announced_aliases();
     assert_eq!(
         aliases,
-        ["create_task", "search_tasks", "update_task_status"]
+        ["board_cards", "create_task", "history_tasks", "search_tasks", "update_task_status"]
     );
     let all_rejected = evaluate_webmcp_registration(
         &aliases,
         &[
             ("create_task", Err("refused")),
             ("search_tasks", Err("refused")),
+            ("board_cards", Err("refused")),
+            ("history_tasks", Err("refused")),
             ("update_task_status", Err("refused")),
         ],
     );
@@ -1492,7 +1494,7 @@ async fn webmcp_registration_and_status_verification_hdb231() {
     assert!(all_rejected
         .diagnostic
         .as_deref()
-        .is_some_and(|d| d.contains("0 of 3")));
+        .is_some_and(|d| d.contains("0 of 5")));
 
     // AC1: partial rejection preserves two aliases without leaking secrets.
     let partial = evaluate_webmcp_registration(
@@ -1669,10 +1671,10 @@ fn hdb235_catalog_reports_version_fields_effects_why_id_and_registry_verdicts() 
 }
 
 /// HDB-263 (S24) AC1 & AC2:
-/// - Reconciles all 52 catalog capabilities by profile (local, local read-only,
+/// - Reconciles all 54 catalog capabilities by profile (local, local read-only,
 ///   hosted fail-closed) and 4 uncatalogued gaps, matching exact capability ID
 ///   sets against independent in-process discovery.
-/// - Checks the embedded Studio web bundle manifest (170 patches, all_match,
+/// - Checks the embedded Studio web bundle manifest (171 patches, all_match,
 ///   byte-identical core assets verified by real on-disk SHA-256 and size).
 /// - Registers a real claim with an agent identity, mutates a task through the
 ///   real CLI binary, and independently re-reads scope, revision, Markdown and
@@ -1697,14 +1699,14 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
             .collect()
     };
 
-    // AC1: 52 catalog entries across profiles + 4 uncatalogued gaps.
+    // AC1: 54 catalog entries across profiles + 4 uncatalogued gaps.
     let local_out = run_cli(&root, &["capabilities", "discover", "--json"]);
     assert!(local_out.status.success(), "{}", stderr(&local_out));
     let local_doc: Value = serde_json::from_str(&stdout(&local_out)).expect("local discover json");
     assert_eq!(local_doc["profile"], json!("local"));
     assert_eq!(local_doc["schemaVersion"], json!(CATALOG_SCHEMA_VERSION));
     let local_caps = local_doc["capabilities"].as_array().expect("local caps");
-    assert_eq!(local_caps.len(), 52, "expected 52 catalogued capabilities");
+    assert_eq!(local_caps.len(), 54, "expected 54 catalogued capabilities");
     assert_eq!(
         local_doc["uncataloguedGaps"].as_array().expect("gaps").len(),
         4
@@ -1723,7 +1725,7 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
     assert!(read_out.status.success(), "{}", stderr(&read_out));
     let read_doc: Value = serde_json::from_str(&stdout(&read_out)).expect("read discover json");
     let read_caps = read_doc["capabilities"].as_array().expect("read caps");
-    assert_eq!(read_caps.len(), 22, "expected 22 read-only capabilities");
+    assert_eq!(read_caps.len(), 24, "expected 24 read-only capabilities");
     assert!(read_caps.len() < local_caps.len());
 
     let hosted_out = binary()
@@ -1768,7 +1770,7 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
     let in_proc_hosted = discover_with_registry(&hosted_req, &registry);
     assert_eq!(cap_id_set(&in_proc_hosted), cap_id_set(&hosted_doc));
 
-    // AC1: Studio web bundle manifest verification (170 patches, real SHA-256 + size).
+    // AC1: Studio web bundle manifest verification (171 patches, real SHA-256 + size).
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/web");
     let manifest_raw = fs::read_to_string(web_dir.join("manifest.json")).expect("read manifest");
     let manifest: Value = serde_json::from_str(&manifest_raw).expect("parse manifest json");
@@ -1777,8 +1779,8 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
         json!("hodei-boards/web-bundle-manifest@1")
     );
     assert_eq!(manifest["all_match"], json!(true));
-    assert_eq!(manifest["patches_count"], json!(170));
-    assert_eq!(manifest["patches"].as_array().expect("patches").len(), 170);
+    assert_eq!(manifest["patches_count"], json!(171));
+    assert_eq!(manifest["patches"].as_array().expect("patches").len(), 171);
     for (asset_name, meta) in manifest["assets"].as_object().expect("assets map") {
         assert_eq!(
             meta["byte_identical"],

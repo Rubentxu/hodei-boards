@@ -1084,6 +1084,20 @@ const MCP_MAPPINGS: &[McpMapping] = &[
         "search_tasks",
     ),
     mcp(
+        "board_cards",
+        "task.board-cards",
+        "task board-cards [options]",
+        &["task", "board-cards"],
+        "board_cards",
+    ),
+    mcp(
+        "history_tasks",
+        "task.history-tasks",
+        "task history-tasks [options]",
+        &["task", "history-tasks"],
+        "history_tasks",
+    ),
+    mcp(
         "task_view",
         "task.view",
         "task view <id> [options]",
@@ -1419,6 +1433,7 @@ fn dynamic_input_override(
                 "documentation",
                 "dueDate",
                 "finalSummary",
+                "intentKey",
                 "labels",
                 "milestone",
                 "modifiedFiles",
@@ -1429,6 +1444,23 @@ fn dynamic_input_override(
                 "status",
                 "title",
                 "type",
+            ],
+        )),
+        "board_cards" => Some((&[], &["after", "limit", "statusId"])),
+        "history_tasks" => Some((
+            &[],
+            &[
+                "after",
+                "assignee",
+                "from",
+                "limit",
+                "milestone",
+                "q",
+                "scope",
+                "tag",
+                "tzOffsetMinutes",
+                "unknownDate",
+                "until",
             ],
         )),
         "task_search" => Some((
@@ -2459,7 +2491,16 @@ mod tests {
         let mut request = local_request();
         request.surface = Some(Surface::WebMcp);
         let ids = listed_ids(&discover(&request));
-        assert_eq!(ids, ["task.create", "task.edit", "task.search"]);
+        assert_eq!(
+            ids,
+            [
+                "task.board-cards",
+                "task.create",
+                "task.edit",
+                "task.history-tasks",
+                "task.search"
+            ]
+        );
     }
 
     #[test]
@@ -3084,11 +3125,19 @@ mod tests {
         let aliases = webmcp_announced_aliases();
         assert_eq!(
             aliases,
-            ["create_task", "search_tasks", "update_task_status"]
+            [
+                "board_cards",
+                "create_task",
+                "history_tasks",
+                "search_tasks",
+                "update_task_status"
+            ]
         );
         let outcomes = [
             ("create_task", Err("modelContext denied")),
             ("search_tasks", Err("modelContext denied")),
+            ("board_cards", Err("modelContext denied")),
+            ("history_tasks", Err("modelContext denied")),
             ("update_task_status", Err("modelContext denied")),
         ];
         let report = evaluate_webmcp_registration(&aliases, &outcomes);
@@ -3096,12 +3145,12 @@ mod tests {
         assert_eq!(report.available_count, 0);
         assert!(!report.is_available());
         assert!(report.registered.is_empty());
-        assert_eq!(report.rejected.len(), 3);
+        assert_eq!(report.rejected.len(), 5);
         let diagnostic = report
             .diagnostic
             .as_deref()
             .expect("accessible diagnostic required");
-        assert!(diagnostic.contains("0 of 3"), "{diagnostic}");
+        assert!(diagnostic.contains("0 of 5"), "{diagnostic}");
         for alias in aliases {
             assert!(diagnostic.contains(alias), "{alias} missing in {diagnostic}");
         }
@@ -3118,18 +3167,28 @@ mod tests {
                 "create_task",
                 Err("Authorization: Bearer super-secret-token-999 api_key=abc123\nfailed"),
             ),
+            ("board_cards", Ok(())),
+            ("history_tasks", Ok(())),
             ("search_tasks", Ok(())),
             ("update_task_status", Ok(())),
         ];
         let report = evaluate_webmcp_registration(&aliases, &outcomes);
         assert_eq!(report.availability, WebMcpAvailability::Partial);
-        assert_eq!(report.available_count, 2);
+        assert_eq!(report.available_count, 4);
         assert!(report.is_available());
-        assert_eq!(report.registered, ["search_tasks", "update_task_status"]);
+        assert_eq!(
+            report.registered,
+            [
+                "board_cards",
+                "history_tasks",
+                "search_tasks",
+                "update_task_status"
+            ]
+        );
         assert_eq!(report.rejected.len(), 1);
         assert_eq!(report.rejected[0].alias, "create_task");
         let diagnostic = report.diagnostic.expect("partial diagnostic required");
-        assert!(diagnostic.contains("2 of 3"), "{diagnostic}");
+        assert!(diagnostic.contains("4 of 5"), "{diagnostic}");
         assert!(diagnostic.contains("search_tasks"), "{diagnostic}");
         assert!(diagnostic.contains("update_task_status"), "{diagnostic}");
         assert!(!diagnostic.contains("super-secret-token-999"), "{diagnostic}");

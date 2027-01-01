@@ -53,6 +53,24 @@
    }
   },
   {
+   "name": "board_cards",
+   "description": "Read one cursor page of board cards through the shared query core (HDB-362): same ID sequence and nextCursor as GET /api/board/cards for the same query and snapshot. Omit statusId for the global manual order; name the terminal status for completion recency.",
+   "annotations": {
+    "title": "Board Cards",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   }
+  },
+  {
+   "name": "history_tasks",
+   "description": "Read one cursor page of finished work through the shared query core (HDB-362): same ID sequence and nextCursor as GET /api/history/tasks for the same query and snapshot, with combined text, assignee, tag, milestone, date-range and unknown-date filters.",
+   "annotations": {
+    "title": "History Tasks",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   }
+  },
+  {
    "name": "task_edit",
    "description": "Edit a Backlog.md task, including metadata (status, priority, type, project), implementation plan/notes, dependencies, acceptance criteria, and task-specific Definition of Done items",
    "annotations": {

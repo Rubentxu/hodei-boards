@@ -523,6 +523,73 @@ export interface TaskListDocument {
   [key: string]: unknown;
 }
 
+
+/** One light card of a board/history page (HDB-362), exactly as
+ * the shared query core renders it over the CLI: IDs, order and
+ * cursor match the GUI HTTP page contract for the same query and
+ * snapshot. `claimSummary` is null on this surface (declared in
+ * the query-core contract); a light card is never a full record. */
+export interface CardPageItem {
+  taskRef: { project: string; source: string; id: string };
+  title?: string;
+  status?: string;
+  assignee?: string[];
+  tags?: string[];
+  milestone?: string | null;
+  checklistCounts?: { done: number; total: number };
+  claimSummary?: unknown;
+  eventTime?: string | null;
+  [key: string]: unknown;
+}
+
+/** JSON page document of `task board-cards` / `task history-tasks`
+ * (HDB-362): one cursor page plus its snapshot coordinates. */
+export interface CardPageDocument {
+  items: CardPageItem[];
+  totalVisible: number;
+  nextCursor: string | null;
+  snapshotRevision: string;
+  reanchored: boolean;
+  [key: string]: unknown;
+}
+
+/** Board query (HDB-362): omit `statusId` for the global manual
+ * order; name a column for that column only (the terminal column
+ * reads by completion recency). The variant is part of query
+ * identity: cursors never port across variants. */
+export interface BoardCardsQuery {
+  statusId?: string;
+}
+
+/** History query (HDB-362): the combined filters of the shared
+ * core. `unknownDate` cannot combine with `from`/`until` (the
+ * server answers 400 and so does this client surface by parity). */
+export interface HistoryTasksQuery {
+  scope?: "all" | "completed" | "archived";
+  from?: string;
+  until?: string;
+  q?: string;
+  assignee?: string;
+  tag?: string;
+  milestone?: string;
+  unknownDate?: boolean;
+  tzOffsetMinutes?: number;
+}
+
+/** Page options of the parity reads (HDB-362): `limit` is the
+ * page size (1..100, core default 20 when omitted server-side);
+ * `after` is the opaque `nextCursor` of the previous page. */
+export interface CardPageOptions extends BoardsCallOptions {
+  limit?: number;
+  after?: string;
+}
+
+/** Options of the explicit page iterators (HDB-362). */
+export interface CardPageIterationOptions extends BoardsCallOptions {
+  /** Page size requested on every fetch (1..100, default 20). */
+  pageSize?: number;
+}
+
 const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 
 const CODES_BY_SPECIFICITY: ReadonlyArray<string> = [...BOARDS_ERROR_CODES].sort(
@@ -1039,6 +1106,59 @@ function buildTaskListCliArgs(
   return args;
 }
 
+
+/** Fails fast on a page size the shared core would reject,
+ * before any process is spawned (HDB-362). */
+function assertValidCardPageLimit(limit: unknown): void {
+  if (
+    limit !== undefined &&
+    !(typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 1 && limit <= 100)
+  ) {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      `limit must be an integer between 1 and 100, got ${String(limit)}`,
+    );
+  }
+}
+
+function buildBoardCardsCliArgs(
+  query: BoardCardsQuery,
+  limit: unknown,
+  after: unknown,
+): string[] {
+  assertValidCardPageLimit(limit);
+  const args = ["task", "board-cards"];
+  pushStringFlag(args, "--status-id", query.statusId);
+  if (typeof limit === "number") args.push("--limit", String(limit));
+  pushStringFlag(args, "--after", after);
+  args.push("--json");
+  return args;
+}
+
+function buildHistoryTasksCliArgs(
+  query: HistoryTasksQuery,
+  limit: unknown,
+  after: unknown,
+): string[] {
+  assertValidCardPageLimit(limit);
+  const args = ["task", "history-tasks"];
+  pushStringFlag(args, "--scope", query.scope);
+  pushStringFlag(args, "--from", query.from);
+  pushStringFlag(args, "--until", query.until);
+  pushStringFlag(args, "--q", query.q);
+  pushStringFlag(args, "--assignee", query.assignee);
+  pushStringFlag(args, "--tag", query.tag);
+  pushStringFlag(args, "--milestone", query.milestone);
+  if (query.unknownDate === true) args.push("--unknown-date");
+  if (query.tzOffsetMinutes !== undefined) {
+    args.push("--tz-offset-minutes", String(query.tzOffsetMinutes));
+  }
+  if (typeof limit === "number") args.push("--limit", String(limit));
+  pushStringFlag(args, "--after", after);
+  args.push("--json");
+  return args;
+}
+
 function buildDeclarativeCliArgs(
   op: string,
   payload: Record<string, unknown>,
@@ -1446,6 +1566,150 @@ export class BoardsClient {
       options.skip,
     );
     return this.runJsonAsync<TaskListDocument>(args, undefined, options);
+  }
+
+
+  /**
+   * Reads one board-cards page through the shared query core
+   * (HDB-362): `task board-cards --json`. Same ID sequence and
+   * `nextCursor` as `GET /api/board/cards` for the same query and
+   * snapshot. Invalid page sizes fail with `INVALID_INPUT`
+   * before the CLI is invoked.
+   */
+  boardCards(
+    query: BoardCardsQuery = {},
+    options: CardPageOptions = {},
+  ): CardPageDocument {
+    throwIfAborted(options.signal);
+    const args = buildBoardCardsCliArgs(query, options.limit, options.after);
+    return this.runJson<CardPageDocument>(args, undefined, options);
+  }
+
+  /** Asynchronous twin of {@link boardCards} (HDB-362). */
+  async boardCardsAsync(
+    query: BoardCardsQuery = {},
+    options: CardPageOptions = {},
+  ): Promise<CardPageDocument> {
+    throwIfAborted(options.signal);
+    const args = buildBoardCardsCliArgs(query, options.limit, options.after);
+    return this.runJsonAsync<CardPageDocument>(args, undefined, options);
+  }
+
+  /**
+   * Reads one history-tasks page through the shared query core
+   * (HDB-362): `task history-tasks --json`. Same sequence and
+   * cursor as `GET /api/history/tasks` for the same query and
+   * snapshot.
+   */
+  historyTasks(
+    query: HistoryTasksQuery = {},
+    options: CardPageOptions = {},
+  ): CardPageDocument {
+    throwIfAborted(options.signal);
+    const args = buildHistoryTasksCliArgs(query, options.limit, options.after);
+    return this.runJson<CardPageDocument>(args, undefined, options);
+  }
+
+  /** Asynchronous twin of {@link historyTasks} (HDB-362). */
+  async historyTasksAsync(
+    query: HistoryTasksQuery = {},
+    options: CardPageOptions = {},
+  ): Promise<CardPageDocument> {
+    throwIfAborted(options.signal);
+    const args = buildHistoryTasksCliArgs(query, options.limit, options.after);
+    return this.runJsonAsync<CardPageDocument>(args, undefined, options);
+  }
+
+  /**
+   * Iterates board-cards pages explicitly, one fetch per page
+   * pulled by the consumer (HDB-362). The generator retains only
+   * the current page: the corpus is never materialized in memory,
+   * and no fetch happens before the first `next()`. When a page
+   * answers `reanchored: true` mid-walk the traversal restarts
+   * from the first page (the core contract obligation), so the
+   * consumer observes one consistent snapshot walk; restarts are
+   * capped and surface as `STALE_CURSOR` instead of looping.
+   */
+  async *iterateBoardCards(
+    query: BoardCardsQuery = {},
+    options: CardPageIterationOptions = {},
+  ): AsyncGenerator<CardPageDocument> {
+    yield* this.iterateCardPages(
+      (after) => this.boardCardsAsync(query, { ...options, limit: options.pageSize, after }),
+      options,
+    );
+  }
+
+  /** History twin of {@link iterateBoardCards} (HDB-362). */
+  async *iterateHistoryTasks(
+    query: HistoryTasksQuery = {},
+    options: CardPageIterationOptions = {},
+  ): AsyncGenerator<CardPageDocument> {
+    yield* this.iterateCardPages(
+      (after) =>
+        this.historyTasksAsync(query, { ...options, limit: options.pageSize, after }),
+      options,
+    );
+  }
+
+  /**
+   * Yields board card IDs page by page (HDB-362): at most one
+   * page is retained at a time, however large the corpus is.
+   */
+  async *iterateBoardCardIds(
+    query: BoardCardsQuery = {},
+    options: CardPageIterationOptions = {},
+  ): AsyncGenerator<string> {
+    for await (const page of this.iterateBoardCards(query, options)) {
+      for (const item of page.items) yield item.taskRef.id;
+    }
+  }
+
+  /** History twin of {@link iterateBoardCardIds} (HDB-362). */
+  async *iterateHistoryTaskIds(
+    query: HistoryTasksQuery = {},
+    options: CardPageIterationOptions = {},
+  ): AsyncGenerator<string> {
+    for await (const page of this.iterateHistoryTasks(query, options)) {
+      for (const item of page.items) yield item.taskRef.id;
+    }
+  }
+
+  /** Shared page-walk driver of the parity iterators (HDB-362). */
+  private async *iterateCardPages(
+    fetch: (after: string | undefined) => Promise<CardPageDocument>,
+    options: CardPageIterationOptions,
+  ): AsyncGenerator<CardPageDocument> {
+    assertValidCardPageLimit(options.pageSize);
+    let after: string | undefined;
+    let yielded = 0;
+    let restarts = 0;
+    for (;;) {
+      throwIfAborted(options.signal);
+      const page = await fetch(after);
+      if (page.reanchored === true && yielded > 0) {
+        restarts += 1;
+        if (restarts > 8) {
+          throw new BoardsError(
+            "STALE_CURSOR",
+            "snapshot kept changing during pagination; restart the iteration",
+          );
+        }
+        // Contract obligation: restart the traversal in the current
+        // snapshot instead of walking across the seam. Pages already
+        // yielded belong to the previous snapshot; the consumer
+        // sees the walk restart from its first page.
+        after = undefined;
+        yielded = 0;
+        continue;
+      }
+      yield page;
+      yielded += page.items.length;
+      if (page.nextCursor === null || page.nextCursor === undefined || page.nextCursor === "") {
+        return;
+      }
+      after = page.nextCursor;
+    }
   }
 
   /** Mints a preview token bound to the current revisions; the

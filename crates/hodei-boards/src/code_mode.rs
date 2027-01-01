@@ -1154,8 +1154,15 @@ pub fn build_code_mode_input(
     corpus: &HostedCorpus,
 ) -> Value {
     let filtered = filter_owned(authorizer, context, scope, corpus);
-    let tasks: Vec<Value> = filtered
-        .tasks
+    // Parity (HDB-362): the sandbox input lists the visible tasks in
+    // the shared core's global manual board order, so a recipe that
+    // reads the input in order observes the same ID sequence as the
+    // GUI global board page walk. Code Mode stays a full-snapshot
+    // surface: no cursor is ported here.
+    let configured = crate::query_core::configured_statuses(&corpus.config);
+    let mut ordered: Vec<Task> = filtered.tasks.clone();
+    crate::query_core::sort_board_tasks(&mut ordered, &configured);
+    let tasks: Vec<Value> = ordered
         .iter()
         .map(|task| {
             let readiness = crate::hosted::hosted_readiness(task, &filtered.tasks, &corpus.config);

@@ -2536,7 +2536,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  next [options]    Show the next eligible task, or reserve it with --claim --actor <name>\n  why <id> [options] Explain why a task is or is not the next eligible work\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  execution <op> <id>         Emit execution requests and delivery receipts (request|deliver|reconcile|state|demo)\n  fabric <op> <id>            Associate Fabric runs/publications with execution requests (register|link|start|observe|status|custody|show)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  board-cards [options]     Read one cursor page of board cards (shared query core)\n  history-tasks [options]   Read one cursor page of finished work (shared query core)\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  next [options]    Show the next eligible task, or reserve it with --claim --actor <name>\n  why <id> [options] Explain why a task is or is not the next eligible work\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  execution <op> <id>         Emit execution requests and delivery receipts (request|deliver|reconcile|state|demo)\n  fabric <op> <id>            Associate Fabric runs/publications with execution requests (register|link|start|observe|status|custody|show)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_RESTORE_HELP: &str = "Usage: hodei-boards task restore <taskId>\n\nMove an archived task back to the board, keeping its ID and status.\nArchived tasks are read-only, so restore a task before editing it.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -3476,6 +3476,8 @@ fn run_task(args: &[String]) -> ExitCode {
         && matches!(
             args[cursor].as_str(),
             "list"
+                | "board-cards"
+                | "history-tasks"
                 | "view"
                 | "create"
                 | "edit"
@@ -3523,6 +3525,8 @@ fn run_task(args: &[String]) -> ExitCode {
             && matches!(
                 subcommand,
                 "list"
+                    | "board-cards"
+                    | "history-tasks"
                     | "view"
                     | "create"
                     | "edit"
@@ -3546,7 +3550,7 @@ fn run_task(args: &[String]) -> ExitCode {
         }
         if json {
             match subcommand {
-                "list" | "view" | "explain" | "semantic-explain" | "claim" | "renew"
+                "list" | "board-cards" | "history-tasks" | "view" | "explain" | "semantic-explain" | "claim" | "renew"
                 | "release" | "next" | "why" | "evidence" | "change" | "execution" | "fabric" => {
                     rest.push("--json".to_string())
                 }
@@ -3560,6 +3564,8 @@ fn run_task(args: &[String]) -> ExitCode {
         command_args.extend(args.iter().cloned());
         return match subcommand {
             "list" => task_list(&rest, &command_args),
+            "board-cards" => task_board_cards_cmd(&rest),
+            "history-tasks" => task_history_tasks_cmd(&rest),
             "view" => task_view(&rest),
             "create" => task_create(&rest),
             "edit" => task_edit(&rest),
@@ -3895,6 +3901,323 @@ struct TaskListSelection {
 ///
 /// The watch reuses this selection on every pass, so the emitted documents
 /// apply the same filters, sorting and limits as the one-shot listing.
+const TASK_BOARD_CARDS_HELP: &str = "Usage: hodei-boards task board-cards [--status-id <status>] [--limit <n>] [--after <cursor>] [--plain | --json]\n\nRead one cursor page of board cards through the shared query core (HDB-362): manual board order, or completion recency for the terminal column, with the same nextCursor the GUI HTTP route issues for the same query and snapshot. Claim summaries are not enriched on this local surface (null).\n\nOptions:\n  --status-id <status>  Only this column; omit for every column in manual order\n  --limit <n>           Page size, 1 to 100 (default 20)\n  --after <cursor>      Opaque cursor from a previous page of the same query\n  --plain               Plain text output (default)\n  --json                Machine-readable page document\n  -h, --help            Display this help\n";
+const TASK_HISTORY_TASKS_HELP: &str = "Usage: hodei-boards task history-tasks [--scope all|completed|archived] [--from <date>] [--until <date>] [--q <text>] [--assignee <name>] [--tag <label>] [--milestone <name>] [--unknown-date] [--tz-offset-minutes <n>] [--limit <n>] [--after <cursor>] [--plain | --json]\n\nRead one cursor page of finished work through the shared query core (HDB-362): newest event first, combined filters, unknown dates selectable and never combinable with a date range. Same sequence and nextCursor as GET /api/history/tasks for the same query and snapshot.\n\nOptions:\n  --scope <scope>              all (default), completed or archived\n  --from <date>                Inclusive bound: ISO date or instant\n  --until <date>               Date expands to the whole natural day; instant is inclusive\n  --q <text>                   Case-insensitive substring over id and title\n  --assignee <name>            Exact assignee (leading @ ignored)\n  --tag <label>                Exact label match\n  --milestone <name>           Exact milestone match\n  --unknown-date               Only rows without a lifecycle stamp\n  --tz-offset-minutes <n>      Fixed zone offset for date-only bounds, -840 to 840 (default 0)\n  --limit <n>                  Page size, 1 to 100 (default 20)\n  --after <cursor>             Opaque cursor from a previous page of the same query\n  --plain                      Plain text output (default)\n  --json                       Machine-readable page document\n  -h, --help                   Display this help\n";
+
+/// Shared identity of the local CLI surface for cursor binding:
+/// canonical root and the local principal, exactly like the local
+/// HTTP route, so local cursors port between GUI, CLI and MCP.
+fn local_query_identity(project: &ProjectContext) -> crate::query_core::QueryIdentity {
+    let root = std::fs::canonicalize(&project.root)
+        .unwrap_or_else(|_| project.root.clone())
+        .to_string_lossy()
+        .into_owned();
+    crate::query_core::QueryIdentity {
+        project_id: String::new(),
+        root,
+        source: "local".to_string(),
+        principal: "local".to_string(),
+    }
+}
+
+/// Renders one core page as the shared JSON page document. The CLI
+/// is a local surface: claim summaries stay null (declared in the
+/// query-core contract); IDs, order and cursor match the GUI.
+fn render_core_page_json(page: &crate::query_core::CorePage, project_name: &str) -> String {
+    let items: Vec<serde_json::Value> = page
+        .items
+        .iter()
+        .map(|card| {
+            let task = &card.task;
+            let (done, total) = crate::query_core::checklist_counts(task);
+            serde_json::json!({
+                "taskRef": {
+                    "project": project_name,
+                    "source": if task.archived { "archived" } else { "local" },
+                    "id": task.id,
+                },
+                "title": task.title,
+                "status": task.status,
+                "assignee": task.assignee,
+                "tags": task.labels,
+                "milestone": task.milestone.as_deref().map(str::trim).filter(|v| !v.is_empty()),
+                "checklistCounts": { "done": done, "total": total },
+                "claimSummary": serde_json::Value::Null,
+                "eventTime": card.event_time,
+            })
+        })
+        .collect();
+    serde_json::to_string(&serde_json::json!({
+        "items": items,
+        "totalVisible": page.total_visible,
+        "nextCursor": page.next_cursor,
+        "snapshotRevision": page.snapshot_revision,
+        "reanchored": page.reanchored,
+    }))
+    .unwrap_or_default()
+}
+
+fn task_board_cards_cmd(args: &[String]) -> ExitCode {
+    let mut status_id: Option<String> = None;
+    let mut limit_raw: Option<String> = None;
+    let mut after: Option<String> = None;
+    let mut json = false;
+    let mut plain = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let mut take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!(
+                    "error: option '{label}' argument missing\nRun with --help to see accepted fields and examples."
+                )),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(TASK_BOARD_CARDS_HELP),
+            "--json" => json = true,
+            "--plain" => plain = true,
+            "--status-id" => match take_value("--status-id <status>", &mut index) {
+                Ok(value) => status_id = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--limit" => match take_value("--limit <number>", &mut index) {
+                Ok(value) => limit_raw = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--after" => match take_value("--after <cursor>", &mut index) {
+                Ok(value) => after = Some(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            other => {
+                return task_usage_error(&format!(
+                    "error: too many arguments for 'board-cards'. Unexpected argument: {other}."
+                ));
+            }
+        }
+        index += 1;
+    }
+    if json && plain {
+        return fail("--json cannot be combined with --plain.");
+    }
+    if status_id.as_deref().is_some_and(|v| v.trim().is_empty()) {
+        return fail("invalid statusId");
+    }
+    let limit = match crate::query_core::parse_limit_value(limit_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return fail(error.message()),
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let configured = crate::query_core::configured_statuses(&project.config);
+    let identity = local_query_identity(&project);
+    let loaded = match hodei_boards_backlog::task::load_tasks_card_light(&project) {
+        Ok((tasks, _)) => tasks,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let request = crate::query_core::BoardCardsRequest {
+        status_id: status_id.filter(|v| !v.trim().is_empty()),
+        limit,
+        after,
+    };
+    let page = match crate::query_core::board_cards_page(
+        loaded,
+        &configured,
+        &project.config,
+        &identity,
+        &request,
+    ) {
+        Ok(page) => page,
+        Err(error) => return fail(error.message()),
+    };
+    if json {
+        println!("{}", render_core_page_json(&page, &identity.root));
+    } else {
+        for card in &page.items {
+            println!("{}\t{}", card.task.id, card.task.title);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn task_history_tasks_cmd(args: &[String]) -> ExitCode {
+    let mut scope_raw: Option<String> = None;
+    let mut from: Option<String> = None;
+    let mut until: Option<String> = None;
+    let mut q: Option<String> = None;
+    let mut assignee: Option<String> = None;
+    let mut tag: Option<String> = None;
+    let mut milestone: Option<String> = None;
+    let mut unknown_date = false;
+    let mut tz_raw: Option<String> = None;
+    let mut limit_raw: Option<String> = None;
+    let mut after: Option<String> = None;
+    let mut json = false;
+    let mut plain = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let mut take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!(
+                    "error: option '{label}' argument missing\nRun with --help to see accepted fields and examples."
+                )),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(TASK_HISTORY_TASKS_HELP),
+            "--json" => json = true,
+            "--plain" => plain = true,
+            "--unknown-date" => unknown_date = true,
+            "--scope" => match take_value("--scope <scope>", &mut index) {
+                Ok(value) => scope_raw = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--from" => match take_value("--from <date>", &mut index) {
+                Ok(value) => from = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--until" => match take_value("--until <date>", &mut index) {
+                Ok(value) => until = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--q" => match take_value("--q <text>", &mut index) {
+                Ok(value) => q = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--assignee" => match take_value("--assignee <name>", &mut index) {
+                Ok(value) => assignee = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--tag" => match take_value("--tag <label>", &mut index) {
+                Ok(value) => tag = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--milestone" => match take_value("--milestone <name>", &mut index) {
+                Ok(value) => milestone = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--tz-offset-minutes" => match take_value("--tz-offset-minutes <n>", &mut index) {
+                Ok(value) => tz_raw = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--limit" => match take_value("--limit <number>", &mut index) {
+                Ok(value) => limit_raw = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--after" => match take_value("--after <cursor>", &mut index) {
+                Ok(value) => after = Some(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            other => {
+                return task_usage_error(&format!(
+                    "error: too many arguments for 'history-tasks'. Unexpected argument: {other}."
+                ));
+            }
+        }
+        index += 1;
+    }
+    if json && plain {
+        return fail("--json cannot be combined with --plain.");
+    }
+    let scope = match crate::query_core::parse_history_scope(scope_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return fail(error.message()),
+    };
+    let tz_offset_minutes = match crate::query_core::parse_tz_offset_minutes(tz_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return fail(error.message()),
+    };
+    let limit = match crate::query_core::parse_limit_value(limit_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return fail(error.message()),
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let configured = crate::query_core::configured_statuses(&project.config);
+    let identity = local_query_identity(&project);
+    let mut active_visible: Vec<Task> = Vec::new();
+    if matches!(
+        scope,
+        crate::query_core::HistoryScope::Completed | crate::query_core::HistoryScope::All
+    ) {
+        match hodei_boards_backlog::task::load_tasks_card_light(&project) {
+            Ok((tasks, _)) => active_visible = tasks,
+            Err(error) => return fail(&error.to_string()),
+        }
+    }
+    let mut archived_visible: Vec<Task> = Vec::new();
+    if matches!(
+        scope,
+        crate::query_core::HistoryScope::Archived | crate::query_core::HistoryScope::All
+    ) {
+        match hodei_boards_backlog::task::load_archived_tasks_card_light(&project) {
+            Ok((tasks, _)) => archived_visible = tasks,
+            Err(error) => return fail(&error.to_string()),
+        }
+    }
+    let request = crate::query_core::HistoryTasksRequest {
+        scope,
+        from: from.filter(|v| !v.trim().is_empty()),
+        until: until.filter(|v| !v.trim().is_empty()),
+        q: q.filter(|v| !v.trim().is_empty()),
+        assignee: assignee.filter(|v| !v.trim().is_empty()),
+        tag: tag.filter(|v| !v.trim().is_empty()),
+        milestone: milestone.filter(|v| !v.trim().is_empty()),
+        unknown_date,
+        tz_offset_minutes,
+        limit,
+        after,
+    };
+    let page = match crate::query_core::history_tasks_page(
+        active_visible,
+        archived_visible,
+        &configured,
+        &project.config,
+        &identity,
+        &request,
+    ) {
+        Ok(page) => page,
+        Err(error) => return fail(error.message()),
+    };
+    if json {
+        println!("{}", render_core_page_json(&page, &identity.root));
+    } else {
+        for card in &page.items {
+            println!("{}\t{}", card.task.id, card.task.title);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode> {
     let perf_start = Instant::now();
     let perf_load_before = perf_load_split_ms();

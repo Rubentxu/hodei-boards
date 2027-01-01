@@ -1,0 +1,543 @@
+From 69d77af4c02a86660be9e4d0f063de3082aadc86 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Fri, 1 Jan 2027 00:45:09 +0100
+Subject: [PATCH] fix(web): paridad del snapshot estatico con el nucleo de
+ consulta (HDB-362)
+
+---
+ src/test/web-query-parity.test.tsx | 111 +++++++++++++
+ src/web/lib/api.ts                 | 245 ++++++++++++++++++++++++++---
+ src/web/lib/webmcp.ts              |  64 +++++++-
+ 3 files changed, 393 insertions(+), 27 deletions(-)
+ create mode 100644 src/test/web-query-parity.test.tsx
+
+diff --git a/src/test/web-query-parity.test.tsx b/src/test/web-query-parity.test.tsx
+new file mode 100644
+index 0000000..973e548
+--- /dev/null
++++ b/src/test/web-query-parity.test.tsx
+@@ -0,0 +1,111 @@
++import { describe, expect, it } from "bun:test";
++import type { BacklogConfig, Task } from "../types/index.ts";
++import { ApiClient, ApiError } from "../web/lib/api.ts";
++import type { BrowserSnapshot } from "../web/lib/browser-snapshot.ts";
++
++function task(overrides: Record<string, unknown>): Task {
++	return {
++		id: "TASK-1",
++		title: "Fixture",
++		status: "To Do",
++		assignee: [],
++		labels: [],
++		acceptanceCriteriaItems: [],
++		definitionOfDoneItems: [],
++		...overrides,
++	} as unknown as Task;
++}
++
++function clientWith(tasks: Task[], statuses: string[]): ApiClient {
++	const config = {
++		projectName: "Parity Snap",
++		statuses,
++		labels: [],
++		milestones: [],
++		dateFormat: "YYYY-MM-DD",
++		remoteOperations: false,
++	} as unknown as BacklogConfig;
++	const snapshot: BrowserSnapshot = { version: "test", config, tasks };
++	return new ApiClient({}, snapshot);
++}
++
++const idsOf = (page: { items: { taskRef: { id: string } }[] }) => page.items.map((item) => item.taskRef.id);
++
++describe("static snapshot parity with the server query core (HDB-362)", () => {
++	it("treats only the last configured status as terminal, even when it is blank", async () => {
++		const client = clientWith(
++			[
++				task({ id: "TASK-1", title: "older completion, lower ordinal", status: "Done", ordinal: 1, completedAt: "2026-01-01T00:00:00Z" }),
++				task({ id: "TASK-2", title: "newer completion, higher ordinal", status: "Done", ordinal: 5, completedAt: "2026-02-01T00:00:00Z" }),
++			],
++			["To Do", "Done", ""],
++		);
++		// Blank last status means no terminal status (server rule):
++		// the Done column is manual order, not recency, and the
++		// completed history scope is empty.
++		const board = await client.fetchBoardCards({ statusId: "Done", limit: 10 });
++		expect(idsOf(board)).toEqual(["TASK-1", "TASK-2"]);
++		const history = await client.fetchHistoryTasks({ scope: "completed", limit: 10 });
++		expect(history.totalVisible).toBe(0);
++	});
++
++	it("breaks identity ties with the oracle numeric id order, not localeCompare", async () => {
++		const client = clientWith(
++			[
++				task({ id: "TASK-10", title: "ten", status: "Done", completedAt: "2026-01-15T10:00:00Z", filePath: "/snap/backlog/tasks/task-10.md" }),
++				task({ id: "TASK-2", title: "two", status: "Done", completedAt: "2026-01-15T10:00:00Z", filePath: "/snap/backlog/tasks/task-2.md" }),
++			],
++			["To Do", "Done"],
++		);
++		const history = await client.fetchHistoryTasks({ scope: "completed", limit: 10 });
++		expect(idsOf(history)).toEqual(["TASK-2", "TASK-10"]);
++		const board = await client.fetchBoardCards({ statusId: "Done", limit: 10 });
++		expect(idsOf(board)).toEqual(["TASK-2", "TASK-10"]);
++	});
++
++	it("rejects unknownDate combined with a range, like the server 400", async () => {
++		const client = clientWith([task({ id: "TASK-1", status: "Done" })], ["To Do", "Done"]);
++		const error = await client
++			.fetchHistoryTasks({ unknownDate: true, from: "2026-01-01", limit: 10 })
++			.then(() => null, (caught: unknown) => caught);
++		expect(error).toBeInstanceOf(ApiError);
++		expect((error as ApiError).status).toBe(400);
++	});
++
++	it("rejects impossible calendar dates instead of rolling them over", async () => {
++		const client = clientWith([task({ id: "TASK-1", status: "Done" })], ["To Do", "Done"]);
++		const error = await client
++			.fetchHistoryTasks({ from: "2026-02-31", limit: 10 })
++			.then(() => null, (caught: unknown) => caught);
++		expect(error).toBeInstanceOf(ApiError);
++		expect((error as ApiError).status).toBe(400);
++	});
++
++	it("dates archived rows by the archive stamp only; legacy rows without it are Unknown", async () => {
++		const client = clientWith(
++			[
++				task({ id: "TASK-1", title: "legacy completion only", status: "Done", source: "archived", completedAt: "2026-01-20T00:00:00Z", filePath: "/snap/backlog/archive/tasks/task-1.md" }),
++				task({ id: "TASK-2", title: "stamped archive", status: "Done", source: "archived", archivedAt: "2026-01-10T00:00:00Z", filePath: "/snap/backlog/archive/tasks/task-2.md" }),
++			],
++			["To Do", "Done"],
++		);
++		const history = await client.fetchHistoryTasks({ scope: "archived", limit: 10 });
++		expect(idsOf(history)).toEqual(["TASK-2", "TASK-1"]);
++		expect(history.items[1].eventTime).toBeNull();
++		const unknown = await client.fetchHistoryTasks({ scope: "archived", unknownDate: true, limit: 10 });
++		expect(idsOf(unknown)).toEqual(["TASK-1"]);
++	});
++
++	it("keeps archived-source tasks out of the board pages, like the server", async () => {
++		const client = clientWith(
++			[
++				task({ id: "TASK-1", title: "active done", status: "Done", source: "local", completedAt: "2026-01-01T00:00:00Z" }),
++				task({ id: "TASK-2", title: "archived done", status: "Done", source: "archived", archivedAt: "2026-01-02T00:00:00Z" }),
++			],
++			["To Do", "Done"],
++		);
++		const board = await client.fetchBoardCards({ statusId: "Done", limit: 10 });
++		expect(idsOf(board)).toEqual(["TASK-1"]);
++		expect(board.totalVisible).toBe(1);
++	});
++});
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index db8c0bf..f794108 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -1125,6 +1125,180 @@ export class BoardCardsUnavailableError extends Error {
+ 	}
+ }
+ 
++
++/**
++ * Strict instant parser mirroring the server's `parse_instant_micros`
++ * (HDB-362 parity): calendar dates roundtrip or the value is
++ * invalid, instead of `Date.parse` silently rolling 2026-02-31
++ * into March. Returns epoch microseconds, or null when invalid.
++ * A missing zone reads as UTC, exactly like the server.
++ */
++function strictInstantMicros(raw: string): number | null {
++	const text = raw.trim();
++	const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(text);
++	if (!match) return null;
++	const year = Number(match[1]);
++	const month = Number(match[2]);
++	const day = Number(match[3]);
++	if (month < 1 || month > 12) return null;
++	const base = new Date(0);
++	base.setUTCFullYear(year, month - 1, day);
++	base.setUTCHours(0, 0, 0, 0);
++	if (base.getUTCFullYear() !== year || base.getUTCMonth() !== month - 1 || base.getUTCDate() !== day) return null;
++	let micros = base.getTime() * 1000;
++	if (match[4] !== undefined) {
++		const hour = Number(match[4]);
++		const minute = Number(match[5]);
++		const second = match[6] !== undefined ? Number(match[6]) : 0;
++		if (hour > 23 || minute > 59 || second > 60) return null;
++		let fractionMicros = 0;
++		if (match[7] !== undefined) {
++			const taken = match[7].slice(0, 6).padEnd(6, "0");
++			fractionMicros = Number(taken);
++		}
++		micros += (hour * 3600 + minute * 60 + second) * 1_000_000 + fractionMicros;
++		const zone = match[8];
++		if (zone !== undefined && zone !== "Z") {
++			const sign = zone.startsWith("-") ? -1 : 1;
++			const oh = Number(zone.slice(1, 3));
++			const om = Number(zone.slice(4, 6));
++			if (oh > 23 || om > 59) return null;
++			micros -= sign * (oh * 3600 + om * 60) * 1_000_000;
++		}
++	}
++	return micros;
++}
++
++function parseJsIntegerLocal(text: string): number | null {
++	const trimmed = text.trimStart();
++	const match = /^[+-]?\d+/.exec(trimmed);
++	if (!match) return null;
++	if (trimmed.slice(match[0].length).trim() !== "") return null;
++	return Number(match[0]);
++}
++
++function stripTaskPrefixLocal(value: string): string {
++	const match = /^[A-Za-z]+-/.exec(value);
++	return match ? value.slice(match[0].length) : value;
++}
++
++function parseTaskIdNumbersLocal(value: string): number[] {
++	const body = stripTaskPrefixLocal(value);
++	const parts = body.split(".");
++	const numbers: number[] = [];
++	let allNumeric = true;
++	for (const part of parts) {
++		const parsed = parseJsIntegerLocal(part);
++		if (parsed === null) {
++			allNumeric = false;
++			break;
++		}
++		numbers.push(parsed);
++	}
++	if (allNumeric) return numbers;
++	const digits = /(\d+)$/.exec(body)?.[1] ?? "";
++	return digits ? [Number(digits)] : [0];
++}
++
++const LOCAL_COLLATION_PUNCTUATION = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
++
++function collationWeightLocal(character: string): number {
++	const at = LOCAL_COLLATION_PUNCTUATION.indexOf(character);
++	if (at >= 0) return at;
++	const code = character.codePointAt(0) ?? 0;
++	if (character >= "0" && character <= "9") return 100 + (code - 48);
++	if (character >= "a" && character <= "z") return 200 + (code - 97);
++	return 300 + code;
++}
++
++function foldForCollationLocal(value: string): string[] {
++	return [...value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")].flatMap((character) =>
++		[...character.toLowerCase()],
++	);
++}
++
++function comparePlainLocal(left: string, right: string): number {
++	return left < right ? -1 : left > right ? 1 : 0;
++}
++
++/**
++ * Snapshot twin of the server's `compare_task_ids` (HDB-362):
++ * numeric id parts first, then root collation with numeric runs.
++ * Latin folding uses Unicode decomposition, which covers the
++ * Latin-1 repertoire of task ids; exotic foldings beyond that
++ * remain a declared residual of the static surface.
++ */
++function compareTaskIdsLocal(left: string, right: string): number {
++	const leftParts = parseTaskIdNumbersLocal(left);
++	const rightParts = parseTaskIdNumbersLocal(right);
++	const length = Math.max(leftParts.length, rightParts.length);
++	for (let index = 0; index < length; index++) {
++		const a = leftParts[index] ?? 0;
++		const b = rightParts[index] ?? 0;
++		if (a !== b) return a < b ? -1 : 1;
++	}
++	const aFolded = foldForCollationLocal(left);
++	const bFolded = foldForCollationLocal(right);
++	let aIndex = 0;
++	let bIndex = 0;
++	while (aIndex < aFolded.length && bIndex < bFolded.length) {
++		const aChar = aFolded[aIndex];
++		const bChar = bFolded[bIndex];
++		if (aChar >= "0" && aChar <= "9" && bChar >= "0" && bChar <= "9") {
++			let aEnd = aIndex;
++			while (aEnd < aFolded.length && aFolded[aEnd] >= "0" && aFolded[aEnd] <= "9") aEnd++;
++			let bEnd = bIndex;
++			while (bEnd < bFolded.length && bFolded[bEnd] >= "0" && bFolded[bEnd] <= "9") bEnd++;
++			const aDigits = aFolded.slice(aIndex, aEnd).join("").replace(/^0+/, "");
++			const bDigits = bFolded.slice(bIndex, bEnd).join("").replace(/^0+/, "");
++			const ordering = aDigits.length - bDigits.length || comparePlainLocal(aDigits, bDigits);
++			if (ordering !== 0) return ordering;
++			aIndex = aEnd;
++			bIndex = bEnd;
++			continue;
++		}
++		const weight = collationWeightLocal(aChar) - collationWeightLocal(bChar);
++		if (weight !== 0) return weight;
++		aIndex++;
++		bIndex++;
++	}
++	if (aIndex === aFolded.length && bIndex === bFolded.length) return 0;
++	return aIndex === aFolded.length ? -1 : 1;
++}
++
++/** Origin directory of a snapshot task, mirroring the server's
++ * origin labels so duplicate ids keep the server's tiebreak. */
++function snapshotOriginOf(task: Task): string {
++	const path = String(task.filePath ?? "").replace(/\\/g, "/");
++	if (path.includes("/archive/tasks/") || path.startsWith("archive/tasks/")) return "archive";
++	if (path.includes("/completed/") || path.startsWith("completed/")) return "legacy";
++	return "local";
++}
++
++function snapshotFileNameOf(task: Task): string {
++	const path = String(task.filePath ?? "").replace(/\\/g, "/");
++	const at = path.lastIndexOf("/");
++	return at >= 0 ? path.slice(at + 1) : path;
++}
++
++/** Identity tiebreak of the server: oracle id order, then origin
++ * directory, then file name (HDB-362 parity). */
++function bySnapshotIdentity(left: Task, right: Task): number {
++	return (
++		compareTaskIdsLocal(String(left.id), String(right.id)) ||
++		comparePlainLocal(snapshotOriginOf(left), snapshotOriginOf(right)) ||
++		comparePlainLocal(snapshotFileNameOf(left), snapshotFileNameOf(right))
++	);
++}
++
++/** Server terminal rule (HDB-362 parity): the LAST configured
++ * status only, and only when it is not blank — never the last
++ * non-empty one. */
++function snapshotTerminalStatus(configured: string[]): string | undefined {
++	const last = configured[configured.length - 1];
++	return last !== undefined && last.trim() ? last.trim().toLowerCase() : undefined;
++}
++
+ /**
+  * Static-export counterpart of `GET /api/board/cards` (HDB-360):
+  * local pagination over the published snapshot. The whole snapshot
+@@ -1139,7 +1313,7 @@ function snapshotBoardCards(
+ 	request: { statusId?: string; limit: number; after?: string | null },
+ ): BoardCardPage {
+ 	const configured = publishedStatuses(snapshot.config);
+-	const terminalStatus = [...configured].reverse().find((status) => status.trim())?.trim().toLowerCase();
++	const terminalStatus = snapshotTerminalStatus(configured);
+ 	const wanted = request.statusId?.trim().toLowerCase();
+ 	const isTerminalRequest = wanted !== undefined && wanted === terminalStatus;
+ 	const completionOf = (task: Task): string | null => {
+@@ -1147,29 +1321,33 @@ function snapshotBoardCards(
+ 		const value = typeof stamped.completedAt === "string" ? stamped.completedAt
+ 			: typeof stamped.completed_at === "string" ? stamped.completed_at
+ 			: null;
+-		return value && !Number.isNaN(Date.parse(value)) ? value : null;
++		return value && strictInstantMicros(value) !== null ? value : null;
+ 	};
+ 	const universe = (snapshot.tasks ?? []).filter(
+-		(task) => !wanted || String(task.status ?? "").trim().toLowerCase() === wanted,
++		(task) =>
++			(task.source ?? "local") !== "archived" &&
++			(!wanted || String(task.status ?? "").trim().toLowerCase() === wanted),
+ 	);
+-	const byIdentity = (left: Task, right: Task) =>
+-		String(left.id).localeCompare(String(right.id)) || String(left.filePath ?? "").localeCompare(String(right.filePath ?? ""));
++	const byIdentity = bySnapshotIdentity;
+ 	const sorted = [...universe].sort((left, right) => {
+ 		if (isTerminalRequest) {
+ 			const a = completionOf(left);
+ 			const b = completionOf(right);
+-			if (a && b) return Date.parse(b) - Date.parse(a) || byIdentity(left, right);
++			if (a && b) return (strictInstantMicros(b) ?? 0) - (strictInstantMicros(a) ?? 0) || byIdentity(left, right);
+ 			if (a) return -1;
+ 			if (b) return 1;
+ 			return byIdentity(left, right);
+ 		}
+-		const statusRank = (task: Task) => {
++		const statusKey = (task: Task): [number, string] => {
++			const raw = String(task.status ?? "").trim();
+ 			const at = configured.findIndex(
+-				(status) => status.trim().toLowerCase() === String(task.status ?? "").trim().toLowerCase(),
++				(status) => status.trim().toLowerCase() === raw.toLowerCase(),
+ 			);
+-			return at === -1 ? configured.length : at;
++			return at === -1 ? [configured.length, raw.toLowerCase()] : [at, ""];
+ 		};
+-		const byStatus = statusRank(left) - statusRank(right);
++		const leftKey = statusKey(left);
++		const rightKey = statusKey(right);
++		const byStatus = leftKey[0] - rightKey[0] || comparePlainLocal(leftKey[1], rightKey[1]);
+ 		if (byStatus !== 0) return byStatus;
+ 		if (left.ordinal !== undefined && right.ordinal !== undefined) {
+ 			if (left.ordinal !== right.ordinal) return left.ordinal - right.ordinal;
+@@ -1255,17 +1433,11 @@ const HISTORY_DAY_MICROS = 86_400_000_000;
+  */
+ function historyBoundMicros(raw: string, tzOffsetMinutes: number): number | null {
+ 	const text = raw.trim();
+-	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+-	if (dateOnly) {
+-		const year = Number(dateOnly[1]);
+-		const month = Number(dateOnly[2]);
+-		const day = Number(dateOnly[3]);
+-		const utcMidnight = Date.UTC(year, month - 1, day);
+-		if (Number.isNaN(utcMidnight)) return null;
+-		return utcMidnight * 1000 - tzOffsetMinutes * 60_000_000;
++	if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
++		const dayMicros = strictInstantMicros(text);
++		return dayMicros === null ? null : dayMicros - tzOffsetMinutes * 60_000_000;
+ 	}
+-	const parsed = Date.parse(text);
+-	return Number.isNaN(parsed) ? null : parsed * 1000;
++	return strictInstantMicros(text);
+ }
+ 
+ function historyBoundIsDateOnly(raw: string): boolean {
+@@ -1289,13 +1461,13 @@ function normalizedHistoryExact(value: string, stripAt: boolean): string {
+  */
+ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageRequest): BoardCardPage {
+ 	const configured = publishedStatuses(snapshot.config);
+-	const terminalStatus = [...configured].reverse().find((status) => status.trim())?.trim().toLowerCase();
++	const terminalStatus = snapshotTerminalStatus(configured);
+ 	const scope = request.scope ?? "all";
+ 	const tzOffsetMinutes = request.tzOffsetMinutes ?? 0;
+ 	const stampOf = (task: Task, field: string): string | null => {
+ 		const stamped = task as unknown as Record<string, unknown>;
+ 		const value = stamped[field];
+-		return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
++		return typeof value === "string" && strictInstantMicros(value) !== null ? value : null;
+ 	};
+ 	interface LocalRow {
+ 		task: Task;
+@@ -1315,9 +1487,25 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
+ 		rows.push({
+ 			task,
+ 			group,
+-			eventTime: group === "archived" ? stampOf(task, "archivedAt") ?? stampOf(task, "archived_at") : stampOf(task, "completedAt") ?? stampOf(task, "completed_at"),
++			// Server parity: archived rows date by the archive stamp
++			// only (no fallback to any other spelling or stamp);
++			// an absent or invalid archive stamp is Unknown.
++			eventTime: group === "archived" ? stampOf(task, "archivedAt") : stampOf(task, "completedAt") ?? stampOf(task, "completed_at"),
+ 		});
+ 	}
++	// Server parity (HDB-362): invalid bounds and contradictory
++	// combinations are 400 here too, never silently ignored.
++	const fromRaw = request.from?.trim() || null;
++	const untilRawEarly = request.until?.trim() || null;
++	if (request.unknownDate && (fromRaw !== null || untilRawEarly !== null)) {
++		throw new ApiError("unknownDate cannot be combined with from/until", 400);
++	}
++	if (fromRaw !== null && historyBoundMicros(fromRaw, tzOffsetMinutes) === null) {
++		throw new ApiError("invalid from date", 400);
++	}
++	if (untilRawEarly !== null && historyBoundMicros(untilRawEarly, tzOffsetMinutes) === null) {
++		throw new ApiError("invalid until date", 400);
++	}
+ 	const query = request.q?.trim().toLowerCase() || null;
+ 	const assignee = request.assignee ? normalizedHistoryExact(request.assignee, true) : null;
+ 	const tag = request.tag ? normalizedHistoryExact(request.tag, false) : null;
+@@ -1326,8 +1514,14 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
+ 	const untilRaw = request.until?.trim() || null;
+ 	const untilMicros = untilRaw ? historyBoundMicros(untilRaw, tzOffsetMinutes) : null;
+ 	const untilExclusive = untilRaw !== null && historyBoundIsDateOnly(untilRaw);
++	if (fromMicros !== null && untilMicros !== null) {
++		const hiRaw = untilExclusive ? untilMicros + HISTORY_DAY_MICROS : untilMicros;
++		if (fromMicros > hiRaw || (untilExclusive && fromMicros === hiRaw)) {
++			throw new ApiError("invalid date range: from is after until", 400);
++		}
++	}
+ 	const microsOf = (row: LocalRow): number | null =>
+-		row.eventTime === null ? null : Date.parse(row.eventTime) * 1000;
++		row.eventTime === null ? null : strictInstantMicros(row.eventTime);
+ 	const filtered = rows.filter((row) => {
+ 		const task = row.task;
+ 		if (query && !String(task.id).toLowerCase().includes(query) && !String(task.title ?? "").toLowerCase().includes(query)) {
+@@ -1349,8 +1543,7 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
+ 		}
+ 		return true;
+ 	});
+-	const byIdentity = (left: LocalRow, right: LocalRow) =>
+-		String(left.task.id).localeCompare(String(right.task.id)) || String(left.task.filePath ?? "").localeCompare(String(right.task.filePath ?? ""));
++	const byIdentity = (left: LocalRow, right: LocalRow) => bySnapshotIdentity(left.task, right.task);
+ 	const sorted = [...filtered].sort((left, right) => {
+ 		const a = microsOf(left);
+ 		const b = microsOf(right);
+diff --git a/src/web/lib/webmcp.ts b/src/web/lib/webmcp.ts
+index c601f40..3cc3116 100644
+--- a/src/web/lib/webmcp.ts
++++ b/src/web/lib/webmcp.ts
+@@ -50,7 +50,7 @@ function stringList(input: WebMcpToolInput, field: string): string[] {
+ 	return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+ }
+ 
+-/** The three tools offered to a WebMCP browser agent, each backed by the ApiClient the GUI uses. */
++/** The five tools offered to a WebMCP browser agent, each backed by the ApiClient the GUI uses. The two page reads (HDB-362) delegate to the same paged endpoints as the board and history views, so a browser agent walks the same cursor sequence as every other surface. */
+ export function webMcpTools(apiClient: ApiClient): WebMcpTool[] {
+ 	return [
+ 		{
+@@ -98,6 +98,68 @@ export function webMcpTools(apiClient: ApiClient): WebMcpTool[] {
+ 				return textResult(results);
+ 			},
+ 		},
++		{
++			name: "board_cards",
++			description: "Read one cursor page of board cards in the current project.",
++			inputSchema: {
++				type: "object",
++				properties: {
++					statusId: { type: "string" },
++					limit: { type: "number" },
++					after: { type: "string" },
++				},
++			},
++			execute: async (input) => {
++				const rawLimit = typeof input.limit === "number" ? input.limit : 20;
++				const limit = Math.min(100, Math.max(1, Math.trunc(rawLimit) || 20));
++				const page = await apiClient.fetchBoardCards({
++					statusId: typeof input.statusId === "string" && input.statusId.trim() ? input.statusId : undefined,
++					limit,
++					after: typeof input.after === "string" && input.after.trim() ? input.after : undefined,
++				});
++				return textResult(page);
++			},
++		},
++		{
++			name: "history_tasks",
++			description: "Read one cursor page of finished work in the current project.",
++			inputSchema: {
++				type: "object",
++				properties: {
++					scope: { type: "string" },
++					from: { type: "string" },
++					until: { type: "string" },
++					q: { type: "string" },
++					assignee: { type: "string" },
++					tag: { type: "string" },
++					milestone: { type: "string" },
++					unknownDate: { type: "boolean" },
++					tzOffsetMinutes: { type: "number" },
++					limit: { type: "number" },
++					after: { type: "string" },
++				},
++			},
++			execute: async (input) => {
++				const rawLimit = typeof input.limit === "number" ? input.limit : 20;
++				const limit = Math.min(100, Math.max(1, Math.trunc(rawLimit) || 20));
++				const text = (field: string) =>
++					typeof input[field] === "string" && (input[field] as string).trim() ? (input[field] as string) : undefined;
++				const page = await apiClient.fetchHistoryTasks({
++					scope: (text("scope") as "all" | "completed" | "archived" | undefined) ?? "all",
++					from: text("from"),
++					until: text("until"),
++					q: text("q"),
++					assignee: text("assignee"),
++					tag: text("tag"),
++					milestone: text("milestone"),
++					unknownDate: input.unknownDate === true,
++					tzOffsetMinutes: typeof input.tzOffsetMinutes === "number" ? Math.trunc(input.tzOffsetMinutes) : undefined,
++					limit,
++					after: text("after"),
++				});
++				return textResult(page);
++			},
++		},
+ 		{
+ 			name: "update_task_status",
+ 			description: "Change the status of a task by id.",
+-- 
+2.56.1
+

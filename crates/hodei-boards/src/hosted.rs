@@ -381,6 +381,16 @@ impl HostedQueryService {
         self.loader.load_corpus(scope)
     }
 
+    /// Configuration of the scoped corpus (HDB-362): the parity
+    /// queries rank statuses and detect the terminal status from
+    /// the same config the corpus was loaded with.
+    pub fn corpus_config(
+        &self,
+        scope: &TrustedScope,
+    ) -> Result<hodei_boards_backlog::config::BacklogConfig, HostedError> {
+        Ok(self.load(scope)?.config)
+    }
+
     /// Visible tasks with hosted readiness, or `NotFound` when the
     /// source itself does not belong to the principal's account.
     pub fn list_tasks(

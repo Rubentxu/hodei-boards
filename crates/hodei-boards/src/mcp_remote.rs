@@ -1167,6 +1167,8 @@ fn hosted_tools() -> Value {
     };
     json!({"tools": [
         tool("task_search", "Search tasks in the scoped project corpus.", json!({"query": {"type": "string"}})),
+        tool("board_cards", "Read one cursor page of board cards in the scoped corpus through the shared query core (HDB-362); same sequence as the GUI board for the same query and snapshot.", json!({"statusId": {"type": "string"}, "limit": {"type": "integer"}, "after": {"type": "string"}})),
+        tool("history_tasks", "Read one cursor page of finished work in the scoped corpus through the shared query core (HDB-362); same sequence as the GUI history for the same query and snapshot.", json!({"scope": {"type": "string"}, "from": {"type": "string"}, "until": {"type": "string"}, "q": {"type": "string"}, "assignee": {"type": "string"}, "tag": {"type": "string"}, "milestone": {"type": "string"}, "unknownDate": {"type": "boolean"}, "tzOffsetMinutes": {"type": "integer"}, "limit": {"type": "integer"}, "after": {"type": "string"}})),
         tool("document_search", "Search documents and decisions in the scoped corpus.", json!({"query": {"type": "string"}})),
         tool("get_task", "Read one visible task by id.", json!({"taskId": {"type": "string"}})),
         tool("task_evidence_list", "List evidence records of one visible task.", json!({"taskId": {"type": "string"}})),
