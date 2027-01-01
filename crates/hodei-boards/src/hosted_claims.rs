@@ -761,7 +761,8 @@ impl HostedClaimService {
                 "provisional scope",
             )));
         }
-        self.verify_claim_authority(context, scope, &intent.task_id, now_unix, &None).await?;
+        self.verify_claim_authority(context, scope, &intent.task_id, now_unix, &None)
+            .await?;
         let observed = self
             .current_record(scope, &intent.task_id, now_unix)
             .await?;
@@ -855,7 +856,8 @@ impl HostedClaimService {
     ) -> Result<ClaimOperationOutcome, HostedClaimError> {
         Self::check_operation_key(operation_key)?;
         let principal = claim_principal(context)?;
-        self.verify_claim_authority(context, scope, task_id, now_unix, &delegation).await?;
+        self.verify_claim_authority(context, scope, task_id, now_unix, &delegation)
+            .await?;
         let source_key = scope.source_hrn().canonical();
         // Consult first (DIST-SYN2): an existing operation under
         // this key is the recovered result, never a re-emission.
@@ -1247,7 +1249,16 @@ impl HostedClaimService {
         now_unix: i64,
     ) -> Result<ClaimRecord, HostedClaimError> {
         Ok(self
-            .renew_authorized(context, scope, task_id, token, None, None, lease_ttl_secs, now_unix)
+            .renew_authorized(
+                context,
+                scope,
+                task_id,
+                token,
+                None,
+                None,
+                lease_ttl_secs,
+                now_unix,
+            )
             .await?
             .0)
     }

@@ -31,9 +31,9 @@ pub use claims::{
     provider_supports_verified_delegation, replace_executor_session,
     replace_executor_session_authorized, verify_delegation, verify_delegation_current,
     with_unresolved, Assignment, ClaimError, ClaimRecord, ClaimRequest, ClaimToken,
-    DelegationAuditRecord, DelegationGrant, OperationAuthorization, VerifiedPrincipal,
-    WorkSession, PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER,
-    PROVIDER_COMPATIBLE_FILE, PROVIDER_HOSTED_SQL,
+    DelegationAuditRecord, DelegationGrant, OperationAuthorization, VerifiedPrincipal, WorkSession,
+    PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE,
+    PROVIDER_HOSTED_SQL,
 };
 pub use context::{
     approx_tokens_for_bytes, build_bootstrap, build_capsule, context_hrn, AgentBootstrap,

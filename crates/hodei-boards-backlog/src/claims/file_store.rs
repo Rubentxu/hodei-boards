@@ -825,7 +825,10 @@ mod tests {
             "local evidence survives the refusal"
         );
         let stored = store.current("TASK-1").expect("current").expect("record");
-        assert_eq!(stored.lease_expires_at_unix, 1_000, "refusals wrote nothing");
+        assert_eq!(
+            stored.lease_expires_at_unix, 1_000,
+            "refusals wrote nothing"
+        );
         assert_eq!(stored.session_id.as_deref(), Some("sess-a"));
 
         // Inside the window the same session renews and confirms.
@@ -880,23 +883,16 @@ mod tests {
             ),
             "{error:?}"
         );
-        let mallory_token = ClaimToken::new(
-            "TASK-1",
-            PROVIDER_COMPATIBLE_FILE,
-            &local("mallory"),
-            1,
-        )
-        .with_session_id("sess-a");
+        let mallory_token =
+            ClaimToken::new("TASK-1", PROVIDER_COMPATIBLE_FILE, &local("mallory"), 1)
+                .with_session_id("sess-a");
         let error = store
             .confirm_mutation_with_session(&mallory_token, Some(&sess), 150, None, || {
                 fs::write(&marker, "must-not-run").expect("write");
             })
             .expect_err("foreign holder refused");
         assert!(
-            matches!(
-                error,
-                ClaimStoreError::Claim(CoreClaimError::WrongHolder)
-            ),
+            matches!(error, ClaimStoreError::Claim(CoreClaimError::WrongHolder)),
             "{error:?}"
         );
         assert!(!marker.exists(), "no refused path ran a mutation");
@@ -926,7 +922,10 @@ mod tests {
             })
             .expect("confirm without git");
         assert_eq!(fs::read_to_string(&marker).expect("marker"), "boards-only");
-        assert!(!root.join(".git").exists(), "claim flow created no repository");
+        assert!(
+            !root.join(".git").exists(),
+            "claim flow created no repository"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

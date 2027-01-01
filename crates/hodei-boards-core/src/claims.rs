@@ -763,9 +763,7 @@ pub struct OperationAuthorization<'a> {
 pub fn authorize_operation(
     authorization: &OperationAuthorization<'_>,
 ) -> Result<DelegationAuditRecord, ClaimError> {
-    authorization
-        .principal
-        .validate(authorization.provider)?;
+    authorization.principal.validate(authorization.provider)?;
     if let Some(author) = authorization.review_author {
         if authorization.principal == author {
             return Err(denied("self-review requires an independent reviewer"));
@@ -2221,7 +2219,10 @@ mod tests {
         let revoked: HashSet<String> = ["grant-1".to_string()].into_iter().collect();
         let error = authorize_operation(&operation_auth(&executor, Some(&grant), &revoked))
             .expect_err("revoked grant must deny the operation");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
         // No renewal record is produced from the denied operation:
         // the stored lease still ends where the last grant left it.
         assert_eq!(bound.lease_expires_at_unix, 1_000);
@@ -2239,13 +2240,19 @@ mod tests {
         expired.expires_at_unix = 500;
         let error = authorize_operation(&operation_auth(&executor, Some(&expired), &empty))
             .expect_err("expired at operation time");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
 
         let grant = write_grant();
         let mut auth = operation_auth(&executor, Some(&grant), &empty);
         auth.resource_scope = "TASK-9";
         let error = authorize_operation(&auth).expect_err("resource outside the grant");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
 
         let foreign = VerifiedPrincipal {
             subject: "hrn:example:agent".to_string(),
@@ -2254,7 +2261,10 @@ mod tests {
         };
         let error = authorize_operation(&operation_auth(&foreign, Some(&write_grant()), &empty))
             .expect_err("account outside the grant");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
     }
 
     #[test]
@@ -2275,8 +2285,7 @@ mod tests {
         assert_eq!(record.resource_scope, "TASK-1");
         assert_eq!(record.session_id.as_deref(), Some("sess-a"));
         let serialized = serde_json::to_string(&record).expect("serialize audit");
-        let value: serde_json::Value =
-            serde_json::from_str(&serialized).expect("audit as json");
+        let value: serde_json::Value = serde_json::from_str(&serialized).expect("audit as json");
         let keys: Vec<&str> = value
             .as_object()
             .expect("object")
@@ -2285,10 +2294,15 @@ mod tests {
             .collect();
         for forbidden in ["token", "secret", "credential", "password"] {
             assert!(
-                !keys.iter().any(|key| key.to_lowercase().contains(forbidden)),
+                !keys
+                    .iter()
+                    .any(|key| key.to_lowercase().contains(forbidden)),
                 "audit must carry no {forbidden} field: {keys:?}"
             );
-            assert!(!serialized.to_lowercase().contains(forbidden), "{serialized}");
+            assert!(
+                !serialized.to_lowercase().contains(forbidden),
+                "{serialized}"
+            );
         }
     }
 
@@ -2334,15 +2348,24 @@ mod tests {
             .expect("granted resource");
         let mut auth = operation_auth(&executor, Some(&grant), &empty);
         auth.resource_scope = "TASK-2";
-        assert!(authorize_operation(&auth).is_err(), "other resource refused");
+        assert!(
+            authorize_operation(&auth).is_err(),
+            "other resource refused"
+        );
 
         let mut auth = operation_auth(&executor, Some(&grant), &empty);
         auth.delegator_may = false;
-        assert!(authorize_operation(&auth).is_err(), "lapsed delegator refused");
+        assert!(
+            authorize_operation(&auth).is_err(),
+            "lapsed delegator refused"
+        );
 
         let mut direct = operation_auth(&executor, None, &empty);
         direct.direct_may = false;
-        assert!(authorize_operation(&direct).is_err(), "no direct authority refused");
+        assert!(
+            authorize_operation(&direct).is_err(),
+            "no direct authority refused"
+        );
         direct.direct_may = true;
         let record = authorize_operation(&direct).expect("direct authority");
         assert_eq!(record.grant_id, None);
@@ -2398,8 +2421,14 @@ mod tests {
         // Legacy plane: unbound record + unbound token renew exactly
         // as before, and decide_renew refuses presented sessions
         // there just as check_confirmation_with_session does.
-        let renewed = decide_renew_with_session(Some(&record), &record.token().expect("legacy token"), None, 60, 150)
-            .expect("legacy renewal unchanged");
+        let renewed = decide_renew_with_session(
+            Some(&record),
+            &record.token().expect("legacy token"),
+            None,
+            60,
+            150,
+        )
+        .expect("legacy renewal unchanged");
         assert_eq!(renewed.lease_expires_at_unix, 210);
         assert_eq!(renewed.generation, 1);
     }
@@ -2438,7 +2467,10 @@ mod tests {
             &empty,
         )
         .expect_err("stranger cannot substitute the executor");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
 
         let replaced = replace_executor_session_authorized(
             &assignment,
@@ -2451,7 +2483,10 @@ mod tests {
             &empty,
         )
         .expect("responsible replaces directly");
-        assert_eq!(replaced.holder_subject.as_deref(), Some("hrn:example:agent-2"));
+        assert_eq!(
+            replaced.holder_subject.as_deref(),
+            Some("hrn:example:agent-2")
+        );
         assert!(assignment.is_responsible(&maria()));
 
         // Delegated replacement: caller is the new executor's
@@ -2495,6 +2530,9 @@ mod tests {
             &revoked,
         )
         .expect_err("revoked delegation cannot replace");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
     }
 }
