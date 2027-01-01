@@ -2,23 +2,23 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 120574,
+      "built_bytes": 121124,
       "built_name": "NOTICE.md",
-      "built_sha256": "dcbf97a33ae733e94676cc02ed8335fa5cfe0ac8ef6adfab9d86f0c4d1d27f6b",
+      "built_sha256": "a4e43c60462d1d5b0db99947a78950d5fa673bc38579690bbcf209f08a5880e5",
       "byte_identical": true,
-      "embedded_bytes": 120574,
-      "embedded_sha256": "dcbf97a33ae733e94676cc02ed8335fa5cfe0ac8ef6adfab9d86f0c4d1d27f6b",
+      "embedded_bytes": 121124,
+      "embedded_sha256": "a4e43c60462d1d5b0db99947a78950d5fa673bc38579690bbcf209f08a5880e5",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7886892,
-      "built_name": "chunk-n3447we8.js",
-      "built_sha256": "cfe9d5812746cf1de3efbd3c4b3864d684612bfbad2c36c836ba4bb12da54806",
+      "built_bytes": 7887376,
+      "built_name": "chunk-ek6jatja.js",
+      "built_sha256": "8669a3a823fb80f394788647f43c6ab80d1b0507e13927360bd0b5756766bc30",
       "byte_identical": true,
-      "embedded_bytes": 7886892,
-      "embedded_sha256": "cfe9d5812746cf1de3efbd3c4b3864d684612bfbad2c36c836ba4bb12da54806",
+      "embedded_bytes": 7887376,
+      "embedded_sha256": "8669a3a823fb80f394788647f43c6ab80d1b0507e13927360bd0b5756766bc30",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 510637,
+      "oracle_ref_delta_bytes": 511121,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1879,9 +1879,9 @@
       "sha256": "e3a5b6bee994b0b55044fe4015854b9eb63f347c48b47ba6d5ffe81129aabdd2"
     },
     {
-      "bytes": 23738,
+      "bytes": 30329,
       "file": "0171-fix-web-paridad-del-snapshot-estatico-con-el-nucleo-de-consulta-HDB-362.patch",
-      "sha256": "0d0aa063b327382e0d69d1ccbbd5719999e314e47febc8a10197717e126ad800"
+      "sha256": "95998f4a819068943379ee812413ccb2a826c044fcbc65b3d2f92e69dd59ccdb"
     }
   ],
   "patches_count": 171,
