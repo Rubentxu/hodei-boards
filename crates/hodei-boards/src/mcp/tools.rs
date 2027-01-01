@@ -1435,13 +1435,16 @@ fn task_search(project: &ProjectContext, args: &Map<String, Value>) -> Value {
 
 /// Builds the shared local identity for cursor binding (HDB-362):
 /// canonical root and the local principal, like CLI and HTTP local.
+/// The project slot is the workspace manifest key when this
+/// project is listed in an enclosing workspace (the key the GUI
+/// workspace mode marks), empty otherwise.
 fn local_query_identity(project: &ProjectContext) -> crate::query_core::QueryIdentity {
     let root = std::fs::canonicalize(&project.root)
         .unwrap_or_else(|_| project.root.clone())
         .to_string_lossy()
         .into_owned();
     crate::query_core::QueryIdentity {
-        project_id: String::new(),
+        project_id: crate::query_core::workspace_project_id_for_root(&project.root),
         root,
         source: "local".to_string(),
         principal: "local".to_string(),

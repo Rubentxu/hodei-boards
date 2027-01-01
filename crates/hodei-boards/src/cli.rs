@@ -3907,13 +3907,16 @@ const TASK_HISTORY_TASKS_HELP: &str = "Usage: hodei-boards task history-tasks [-
 /// Shared identity of the local CLI surface for cursor binding:
 /// canonical root and the local principal, exactly like the local
 /// HTTP route, so local cursors port between GUI, CLI and MCP.
+/// The project slot is the workspace manifest key when this
+/// project is listed in an enclosing workspace (the key the GUI
+/// workspace mode marks), empty otherwise.
 fn local_query_identity(project: &ProjectContext) -> crate::query_core::QueryIdentity {
     let root = std::fs::canonicalize(&project.root)
         .unwrap_or_else(|_| project.root.clone())
         .to_string_lossy()
         .into_owned();
     crate::query_core::QueryIdentity {
-        project_id: String::new(),
+        project_id: crate::query_core::workspace_project_id_for_root(&project.root),
         root,
         source: "local".to_string(),
         principal: "local".to_string(),
