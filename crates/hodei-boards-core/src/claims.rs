@@ -992,8 +992,10 @@ impl WorkSession {
         check_scope(&self.scope)?;
         self.executor.validate(provider)?;
         check_declared_name(&self.declared_name)?;
-        let ttl = self.expires_at_unix - self.started_at_unix;
-        if self.started_at_unix < 0 || ttl <= 0 || ttl > MAX_LEASE_TTL_SECS {
+        let ttl = self.expires_at_unix.checked_sub(self.started_at_unix);
+        if self.started_at_unix < 0
+            || ttl.is_none_or(|ttl| ttl <= 0 || ttl > MAX_LEASE_TTL_SECS)
+        {
             return Err(invalid("session window"));
         }
         Ok(())
@@ -1578,6 +1580,51 @@ mod tests {
         assert!(assignment.is_current_at(300));
         assert!(assignment.is_responsible(&maria()));
         assert_eq!(task_status, "In Progress");
+    }
+
+    #[test]
+    fn extreme_session_window_is_rejected_without_overflow() {
+        // Regression (goldfish, HDB-405): expires - started overflowed
+        // in debug for started = -1, expires = i64::MAX, panicking
+        // instead of returning the typed validation error.
+        let error = WorkSession::new(
+            "sess-extreme",
+            "TASK-1",
+            agent("hrn:example:agent-1"),
+            None,
+            -1,
+            i64::MAX,
+            PROVIDER_HOSTED_SQL,
+        )
+        .expect_err("overflowing window rejected");
+        assert!(
+            matches!(error, ClaimError::InvalidInput("session window")),
+            "{error:?}"
+        );
+        // The reversed extreme underflows the same way.
+        let error = WorkSession::new(
+            "sess-extreme-reversed",
+            "TASK-1",
+            agent("hrn:example:agent-1"),
+            None,
+            i64::MAX,
+            i64::MIN,
+            PROVIDER_HOSTED_SQL,
+        )
+        .expect_err("underflowing window rejected");
+        assert!(
+            matches!(error, ClaimError::InvalidInput("session window")),
+            "{error:?}"
+        );
+        // The normal window still validates.
+        session(
+            "sess-ok",
+            "TASK-1",
+            agent("hrn:example:agent-1"),
+            PROVIDER_HOSTED_SQL,
+            100,
+            1_000,
+        );
     }
 
     #[test]
