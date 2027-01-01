@@ -5,12 +5,15 @@
 //!
 //! - GUI HTTP (`/api/board/cards`, `/api/history/tasks`),
 //! - CLI (`task board-cards`, `task history-tasks --json`),
+//! - local MCP stdio (`board_cards`, `history_tasks` tools/call),
+//!   including in workspace mode (manifest project slot),
 //! - WebMCP read tools (`board_cards`, `history_tasks` execute),
 //! - hosted MCP (`call_hosted_tool` board/history tools over the
 //!   hosted visible corpus),
 //! - Code Mode snapshot order (`build_code_mode_input`, no cursor
-//!   by design: the input lists visible tasks in global manual
-//!   board order).
+//!   by design: the input lists the GLOBAL visible tasks in manual
+//!   board order, archived rows included and marked `archived`;
+//!   filtering the marks out yields the GUI global sequence).
 //!
 //! Local surfaces (GUI/CLI/WebMCP over one state) must agree on
 //! ID sequence AND `nextCursor` page by page. The hosted surfaces
@@ -23,10 +26,11 @@
 //! lives in `sdk/client.test.mjs`.
 
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
 use hodei_authz::{
@@ -193,6 +197,12 @@ fn fixture_root() -> PathBuf {
             .map(|d| d.as_nanos())
             .unwrap_or_default()
     ));
+    fixture_at(&root)
+}
+
+/// Writes the shared fixture corpus with its project root at `root`.
+fn fixture_at(root: &Path) -> PathBuf {
+    let root = root.to_path_buf();
     let backlog = root.join("backlog");
     for dir in ["tasks", "drafts", "archive/tasks", ".locks"] {
         std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
@@ -226,6 +236,29 @@ fn fixture_root() -> PathBuf {
         std::fs::write(file, front).expect("task file");
     }
     root
+}
+
+/// GUI state of one workspace project: the per-project state the
+/// workspace mode builds in `browser.rs`, marked with the manifest
+/// entry key via `mark_workspace_project`.
+async fn start_server_workspace(
+    root: &Path,
+    workspace_file: &Path,
+    entry_id: &str,
+) -> SocketAddr {
+    let project = ProjectContext::open(root).expect("project");
+    let mut state =
+        LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    state.mark_workspace_project(entry_id.to_string(), workspace_file.to_path_buf());
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    let app = router(state);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    address
 }
 
 async fn start_server(root: &Path) -> SocketAddr {
@@ -378,6 +411,136 @@ fn webmcp_walk(address: SocketAddr, tool: &str, fixed: Value) -> PageWalk {
     }
 }
 
+/// Minimal local MCP stdio session, as in the discovery tests.
+struct McpSession {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    lines: Receiver<String>,
+    next_id: u64,
+}
+
+impl McpSession {
+    fn start(cwd: &Path) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_hodei-boards"));
+        command
+            .env_remove("BACKLOG_CWD")
+            .env_remove("HODEI_BOARDS_WORKSPACE_FILE")
+            .args(["mcp", "start"])
+            .current_dir(cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = command.spawn().expect("spawn the MCP server");
+        let stdin = child.stdin.take().expect("stdin");
+        let stdout = child.stdout.take().expect("stdout");
+        let (sender, lines) = channel();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines() {
+                let Ok(line) = line else { break };
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            stdin: Some(stdin),
+            lines,
+            next_id: 0,
+        }
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        self.next_id += 1;
+        let id = self.next_id;
+        let payload = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let stdin = self.stdin.as_mut().expect("an open session");
+        writeln!(stdin, "{payload}").expect("write request");
+        stdin.flush().expect("flush request");
+        loop {
+            let line = self.lines.recv().expect("a server message");
+            let Ok(message) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if message.get("method").is_some() {
+                if let Some(request_id) = message.get("id").cloned() {
+                    self.request_raw(&json!({
+                        "jsonrpc": "2.0",
+                        "id": request_id,
+                        "result": {"roots": []}
+                    }));
+                }
+                continue;
+            }
+            if message.get("id").and_then(Value::as_u64) == Some(id) {
+                return message;
+            }
+        }
+    }
+
+    fn request_raw(&mut self, payload: &Value) {
+        let stdin = self.stdin.as_mut().expect("an open session");
+        writeln!(stdin, "{payload}").expect("write raw message");
+        stdin.flush().expect("flush raw message");
+    }
+
+    fn initialize(&mut self) {
+        let _ = self.request(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "hdb362-parity", "version": "1"}
+            }),
+        );
+        self.request_raw(&json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized"
+        }));
+    }
+
+    fn call(&mut self, tool: &str, arguments: Value) -> Value {
+        let message = self.request(
+            "tools/call",
+            json!({"name": tool, "arguments": arguments}),
+        );
+        message["result"]["structuredContent"].clone()
+    }
+}
+
+impl Drop for McpSession {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn mcp_local_walk(root: &Path, tool: &str, fixed: Value) -> PageWalk {
+    let mut session = McpSession::start(root);
+    session.initialize();
+    let mut pages = Vec::new();
+    let mut after: Option<String> = None;
+    loop {
+        let mut arguments = fixed.clone();
+        if let Some(cursor) = &after {
+            arguments["after"] = json!(cursor);
+        }
+        let page = session.call(tool, arguments);
+        assert!(
+            !page.is_null(),
+            "local MCP {tool} returned no structured page: {page}"
+        );
+        let total = page["totalVisible"].as_u64().expect("totalVisible") as usize;
+        let cursor = next_cursor(&page);
+        pages.push((page_ids(&page), cursor.clone(), total));
+        match cursor {
+            Some(cursor) => after = Some(cursor),
+            None => return pages,
+        }
+    }
+}
+
 // ---------- Hosted harness (remote MCP + Code Mode) ----------
 
 struct TestAuthenticator;
@@ -479,6 +642,7 @@ async fn build_hosted() -> (
     hodei_boards::hosted::TrustedScope,
     Arc<HostedAuthorizer>,
     HostedCorpus,
+    Arc<InMemoryCorpusLoader>,
 ) {
     let registry = Arc::new(RegistryService::new(
         Arc::new(InMemoryRegistryStore::new()),
@@ -529,12 +693,12 @@ async fn build_hosted() -> (
     let service = Arc::new(HostedQueryService::new(
         authorizer.clone(),
         registry,
-        loader,
+        loader.clone(),
     ));
     let scope = service
         .scope_for_source(&alice, &source_hrn())
         .expect("scope");
-    (service, alice, bob, scope, authorizer, corpus)
+    (service, alice, bob, scope, authorizer, corpus, loader)
 }
 
 async fn remote_walk(
@@ -719,7 +883,7 @@ async fn webmcp_board_and_history_cursor_parity() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn remote_mcp_sequence_parity_and_denials() {
-    let (service, alice, bob, scope, authorizer, corpus) = build_hosted().await;
+    let (service, alice, bob, scope, authorizer, corpus, loader) = build_hosted().await;
 
     // Alice sees the whole fixture: same sequences as the GUI.
     let remote_global = remote_walk(&service, "alice", "board_cards", json!({ "limit": 3 }))
@@ -768,22 +932,163 @@ async fn remote_mcp_sequence_parity_and_denials() {
         "{denied:?}"
     );
 
-    // Code Mode snapshot: visible tasks in global manual board
-    // order (archived rows ride along in the snapshot; the board
-    // sequence is the non-archived subsequence).
+    // Code Mode snapshot: the GLOBAL visible list in manual board
+    // order, archived rows included and marked `archived` on each
+    // record. Filtering by that mark (never by an external list)
+    // yields the GUI global board sequence of active tasks.
     let input = build_code_mode_input(&authorizer, &alice, &scope, &corpus);
-    let archived_ids: Vec<&str> = SPECS.iter().filter(|s| s.archived).map(|s| s.id).collect();
-    let sequence: Vec<String> = input["tasks"]
-        .as_array()
-        .expect("tasks")
+    let entries = input["tasks"].as_array().expect("tasks");
+    for entry in entries {
+        assert!(
+            entry["archived"].is_boolean(),
+            "every snapshot record must carry its archived mark: {entry}"
+        );
+    }
+    let sequence: Vec<String> = entries
         .iter()
-        .filter_map(|task| task["id"].as_str())
-        .filter(|id| !archived_ids.contains(id))
-        .map(str::to_string)
+        .filter(|task| task["archived"] == false)
+        .map(|task| task["id"].as_str().expect("id").to_string())
         .collect();
     assert_eq!(
         sequence, BOARD_GLOBAL,
-        "Code Mode input order must reproduce the GUI global board sequence"
+        "filtering the archived marks out of the Code Mode input must reproduce the GUI global board sequence"
+    );
+    let archived_sequence: Vec<String> = entries
+        .iter()
+        .filter(|task| task["archived"] == true)
+        .map(|task| task["id"].as_str().expect("id").to_string())
+        .collect();
+    let expected_archived: Vec<String> = SPECS
+        .iter()
+        .filter(|spec| spec.archived)
+        .map(|spec| {
+            entries
+                .iter()
+                .position(|task| task["id"].as_str() == Some(spec.id))
+                .expect("archived spec present in snapshot");
+            spec.id.to_string()
+        })
+        .collect();
+    assert!(
+        archived_sequence
+            .iter()
+            .all(|id| expected_archived.contains(id)),
+        "every archived-marked record must be an archived spec: {archived_sequence:?}"
+    );
+    assert_eq!(
+        archived_sequence.len(),
+        expected_archived.len(),
+        "archived marks must cover exactly the archived specs: {archived_sequence:?}"
+    );
+
+    // Taxonomy (HDB-362 correction): blank statusId is invalid
+    // arguments with its message on the remote surface too, and
+    // a core 400 keeps its validation message instead of
+    // collapsing to the generic wording.
+    let blank = remote_walk(
+        &service,
+        "alice",
+        "board_cards",
+        json!({ "statusId": "  ", "limit": 3 }),
+    )
+    .await;
+    assert!(
+        matches!(blank, Err(HostedToolError::InvalidArguments(ref message)) if message == "invalid statusId"),
+        "blank statusId must be invalid arguments with message: {blank:?}"
+    );
+    let bad_limit =
+        remote_walk(&service, "alice", "board_cards", json!({ "limit": 0 })).await;
+    assert!(
+        matches!(bad_limit, Err(HostedToolError::InvalidArguments(ref message)) if message.contains("limit")),
+        "a core 400 must keep its message: {bad_limit:?}"
+    );
+
+    // A cursor whose anchor left the snapshot between pages is
+    // the distinguishable stale-cursor failure (409), not
+    // invalid arguments. The first global page anchors on
+    // TASK-2; removing it from the corpus orphans the cursor.
+    let anchor_cursor = remote_global[0].1.clone().expect("first page cursor");
+    let mut shrunk = corpus.clone();
+    shrunk.tasks.retain(|task| task.id != "TASK-2");
+    loader.insert(&source_hrn(), shrunk);
+    let stale = call_hosted_tool(
+        &TestAuthenticator,
+        &Credentials::bearer("alice"),
+        &service,
+        HostedToolCall {
+            source_hrn: source_hrn().canonical(),
+            name: "board_cards".to_string(),
+            arguments: json!({ "limit": 3, "after": anchor_cursor }),
+        },
+    )
+    .await;
+    assert!(
+        matches!(stale, Err(HostedToolError::StaleCursor(ref message)) if message.starts_with("stale cursor")),
+        "orphaned anchor must be a distinguishable stale cursor: {stale:?}"
     );
     let _ = bob;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn workspace_mode_gui_cli_local_mcp_cursor_parity() {
+    // Workspace fixture: the project lives under a folder holding
+    // the manifest that lists it, as in the GUI workspace mode.
+    let base = std::env::temp_dir().join(format!(
+        "hodei-boards-hdb362-workspace-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let root = fixture_at(&base.join("proj"));
+    let manifest = base.join("backlog-workspace.yml");
+    std::fs::write(&manifest, "projects:\n  parity-proj: {path: proj}\n").expect("manifest");
+
+    // The GUI workspace entry key, read from the manifest exactly
+    // as `browser.rs` reads it before marking the project state.
+    let parsed =
+        hodei_boards_backlog::workspace::read_workspace_file(&manifest).expect("manifest");
+    let canonical_root =
+        std::fs::canonicalize(&root).expect("canonical project root");
+    let entry = parsed
+        .projects
+        .iter()
+        .find(|entry| {
+            entry.error.is_none()
+                && std::fs::canonicalize(&entry.path).expect("entry path") == canonical_root
+        })
+        .expect("workspace entry for the fixture project")
+        .clone();
+    assert_eq!(entry.id, "parity-proj");
+
+    let address = start_server_workspace(&root, &manifest, &entry.id).await;
+
+    let http_global = http_walk(address, "/api/board/cards", "limit=3");
+    assert_eq!(flatten(&http_global), BOARD_GLOBAL);
+    let cli_global = cli_walk(&root, "board-cards", &["--limit", "3"]);
+    assert_eq!(
+        cli_global, http_global,
+        "workspace board: CLI cursor must match GUI page by page, byte for byte"
+    );
+    let mcp_global = mcp_local_walk(&root, "board_cards", json!({ "limit": 3 }));
+    assert_eq!(
+        mcp_global, http_global,
+        "workspace board: local MCP cursor must match GUI page by page, byte for byte"
+    );
+
+    let http_history = http_walk(address, "/api/history/tasks", "limit=4");
+    assert_eq!(flatten(&http_history), HISTORY_ALL);
+    let cli_history = cli_walk(&root, "history-tasks", &["--limit", "4"]);
+    assert_eq!(
+        cli_history, http_history,
+        "workspace history: CLI cursor must match GUI page by page, byte for byte"
+    );
+    let mcp_history = mcp_local_walk(&root, "history_tasks", json!({ "limit": 4 }));
+    assert_eq!(
+        mcp_history, http_history,
+        "workspace history: local MCP cursor must match GUI page by page, byte for byte"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
 }

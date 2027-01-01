@@ -23,18 +23,37 @@
 //!
 //! - GUI HTTP, CLI, local MCP, WebMCP: server cursor v3, portable
 //!   between local surfaces (identity = project id slot, canonical
-//!   root, source, principal, filters, order).
+//!   root, source, principal, filters, order). The project slot is
+//!   the workspace manifest key when the project is listed in an
+//!   enclosing workspace — the same key the GUI workspace mode
+//!   marks on its per-project state — and empty for a standalone
+//!   project; CLI and local MCP derive it from the manifest found
+//!   upwards from the project root (see
+//!   `workspace_project_id_for_root`), so every local surface mints
+//!   byte-identical cursors in workspace mode too.
 //! - Hosted MCP: same sequences over the hosted visible corpus;
 //!   the cursor binds the verified principal and source HRN, so it
 //!   is not interchangeable with a local cursor.
 //! - Code Mode: full-snapshot surface by design. The sandbox input
 //!   lists the visible tasks in global manual board order (this
-//!   core's sort), so a recipe reading the input in order observes
-//!   the GUI global sequence; it carries no cursor.
+//!   core's sort) as the GLOBAL list: archived tasks ride along,
+//!   each marked `archived: true`, so filtering those marks out
+//!   yields the GUI global sequence of active tasks while the
+//!   unfiltered input also observes archived rows; it carries no
+//!   cursor.
 //! - Static browser export: surface-specific local pagination
 //!   (`local:<offset>` cursor, no filter binding) implemented in
 //!   the web bundle to mirror this core; see HDB-362 web patch
-//!   0171 for the aligned rules and any residual divergence.
+//!   0171 for the aligned rules. The parity proven for this
+//!   surface is ALGORITHM parity over fixtures carrying the
+//!   stamps, source and file paths the algorithm reads. The
+//!   real static export as currently emitted degrades against
+//!   that proof, as a declared limitation: its serializer
+//!   carries no completion/archive stamps, no source and no
+//!   file paths, and the exporter publishes active tasks only
+//!   (no archived), so over a real export terminal recency and
+//!   history dating fall back to Unknown/identity order and
+//!   the archived scope is empty.
 //! - SDK (TypeScript over the CLI): pages through the CLI commands
 //!   above; iteration is explicit per page and never materializes
 //!   the corpus (see `sdk/client.ts`).
@@ -110,6 +129,38 @@ pub(crate) struct QueryIdentity {
     pub(crate) root: String,
     pub(crate) source: String,
     pub(crate) principal: String,
+}
+
+/// Workspace project key of the project living exactly at `root`:
+/// the manifest found upwards from `root` (the discovery the
+/// workspace surfaces already use), matched against the readable
+/// entry whose checkout `read_workspace_file` resolved to this
+/// root. This is the same source the GUI workspace mode marks on
+/// its per-project state (`entry.id` in `browser.rs`), so local
+/// CLI/MCP cursors bind the same project slot as the GUI workspace
+/// route. A standalone project no enclosing manifest lists gets
+/// the empty slot, exactly like a single-project GUI state.
+pub(crate) fn workspace_project_id_for_root(root: &std::path::Path) -> String {
+    let Some(file) = hodei_boards_backlog::workspace::find_workspace_file_upwards(root)
+        .ok()
+        .flatten()
+    else {
+        return String::new();
+    };
+    let Ok(parsed) = hodei_boards_backlog::workspace::read_workspace_file(&file) else {
+        return String::new();
+    };
+    let canonical_root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    parsed
+        .projects
+        .iter()
+        .find(|entry| {
+            entry.error.is_none()
+                && std::fs::canonicalize(&entry.path).unwrap_or_else(|_| entry.path.clone())
+                    == canonical_root
+        })
+        .map(|entry| entry.id.clone())
+        .unwrap_or_default()
 }
 
 impl QueryIdentity {

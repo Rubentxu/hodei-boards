@@ -1435,13 +1435,16 @@ fn task_search(project: &ProjectContext, args: &Map<String, Value>) -> Value {
 
 /// Builds the shared local identity for cursor binding (HDB-362):
 /// canonical root and the local principal, like CLI and HTTP local.
+/// The project slot is the workspace manifest key when this
+/// project is listed in an enclosing workspace (the key the GUI
+/// workspace mode marks), empty otherwise.
 fn local_query_identity(project: &ProjectContext) -> crate::query_core::QueryIdentity {
     let root = std::fs::canonicalize(&project.root)
         .unwrap_or_else(|_| project.root.clone())
         .to_string_lossy()
         .into_owned();
     crate::query_core::QueryIdentity {
-        project_id: String::new(),
+        project_id: crate::query_core::workspace_project_id_for_root(&project.root),
         root,
         source: "local".to_string(),
         principal: "local".to_string(),
@@ -1483,7 +1486,15 @@ fn board_cards(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         Ok(value) => value,
         Err(error) => return query_tool_error(&error),
     };
-    let status_id = str_arg(args, "statusId").filter(|v| !v.trim().is_empty());
+    // Blank statusId is a validation error on every surface
+    // (HTTP, CLI, WebMCP give 400); never a silent global read.
+    let status_id = str_arg(args, "statusId");
+    if status_id
+        .as_deref()
+        .is_some_and(|value| value.trim().is_empty())
+    {
+        return error_result("VALIDATION_ERROR", "invalid statusId", None);
+    }
     let (loaded, _) = match task::load_tasks_card_light(project) {
         Ok(pair) => pair,
         Err(error) => {
@@ -3378,5 +3389,20 @@ mod parity_tests {
             &args(json!({ "scope": "archived", "limit": 2, "after": cursor })),
         );
         assert_eq!(foreign["isError"], true);
+
+        // Blank statusId is a validation error here too (400 on
+        // HTTP/CLI/WebMCP), never a silent global read.
+        for blank in ["", "   "] {
+            let blank_result = board_cards(&project, &args(json!({ "statusId": blank })));
+            assert_eq!(blank_result["isError"], true, "{blank_result}");
+            assert_eq!(
+                blank_result["structuredContent"]["code"], "VALIDATION_ERROR",
+                "{blank_result}"
+            );
+            assert_eq!(
+                blank_result["content"][0]["text"], "invalid statusId",
+                "{blank_result}"
+            );
+        }
     }
 }

@@ -1,25 +1,26 @@
-From 69d77af4c02a86660be9e4d0f063de3082aadc86 Mon Sep 17 00:00:00 2001
+From 32d7808480db864f55b477218d04f234d54115b9 Mon Sep 17 00:00:00 2001
 From: t <t@t>
 Date: Fri, 1 Jan 2027 00:45:09 +0100
 Subject: [PATCH] fix(web): paridad del snapshot estatico con el nucleo de
  consulta (HDB-362)
 
 ---
- src/test/web-query-parity.test.tsx | 111 +++++++++++++
- src/web/lib/api.ts                 | 245 ++++++++++++++++++++++++++---
- src/web/lib/webmcp.ts              |  64 +++++++-
- 3 files changed, 393 insertions(+), 27 deletions(-)
+ src/test/web-query-parity.test.tsx | 162 ++++++++++++++++
+ src/web/lib/api.ts                 | 287 +++++++++++++++++++++++++----
+ src/web/lib/webmcp.ts              | 112 ++++++++++-
+ 3 files changed, 522 insertions(+), 39 deletions(-)
  create mode 100644 src/test/web-query-parity.test.tsx
 
 diff --git a/src/test/web-query-parity.test.tsx b/src/test/web-query-parity.test.tsx
 new file mode 100644
-index 0000000..973e548
+index 0000000..1832fab
 --- /dev/null
 +++ b/src/test/web-query-parity.test.tsx
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,162 @@
 +import { describe, expect, it } from "bun:test";
 +import type { BacklogConfig, Task } from "../types/index.ts";
 +import { ApiClient, ApiError } from "../web/lib/api.ts";
++import { webMcpTools } from "../web/lib/webmcp.ts";
 +import type { BrowserSnapshot } from "../web/lib/browser-snapshot.ts";
 +
 +function task(overrides: Record<string, unknown>): Task {
@@ -127,12 +128,62 @@ index 0000000..973e548
 +		expect(idsOf(board)).toEqual(["TASK-1"]);
 +		expect(board.totalVisible).toBe(1);
 +	});
++
++	it("rejects a local cursor past the end instead of a mute empty page", async () => {
++		const client = clientWith(
++			[task({ id: "TASK-1", title: "done", status: "Done", completedAt: "2026-01-01T00:00:00Z" })],
++			["To Do", "Done"],
++		);
++		const boardError = await client
++			.fetchBoardCards({ limit: 10, after: "local:99" })
++			.then(() => null, (caught: unknown) => caught);
++		expect(boardError).toBeInstanceOf(ApiError);
++		expect((boardError as ApiError).status).toBe(400);
++		const historyError = await client
++			.fetchHistoryTasks({ scope: "completed", limit: 10, after: "local:99" })
++			.then(() => null, (caught: unknown) => caught);
++		expect(historyError).toBeInstanceOf(ApiError);
++		expect((historyError as ApiError).status).toBe(400);
++		// Offset exactly at the end stays the legitimate terminal
++		// page (the UI restarts at no cursor when filters change).
++		const end = await client.fetchBoardCards({ limit: 10, after: "local:1" });
++		expect(idsOf(end)).toEqual([]);
++		expect(end.nextCursor).toBeNull();
++	});
++
++	it("validates WebMCP page arguments instead of clamping or truncating them", async () => {
++		const calls: unknown[] = [];
++		const page = { items: [], totalVisible: 0, nextCursor: null, snapshotRevision: "x", reanchored: false };
++		const fakeClient = {
++			fetchBoardCards: async (request: unknown) => {
++				calls.push(request);
++				return page;
++			},
++			fetchHistoryTasks: async (request: unknown) => {
++				calls.push(request);
++				return page;
++			},
++		} as unknown as ApiClient;
++		const tools = webMcpTools(fakeClient);
++		const boardCards = tools.find((tool) => tool.name === "board_cards");
++		const historyTasks = tools.find((tool) => tool.name === "history_tasks");
++		if (!boardCards || !historyTasks) throw new Error("page tools missing");
++		await expect(boardCards.execute({ limit: 0 })).rejects.toThrow("invalid limit");
++		await expect(boardCards.execute({ limit: 101 })).rejects.toThrow("invalid limit");
++		await expect(boardCards.execute({ limit: 2.5 })).rejects.toThrow("invalid limit");
++		await expect(boardCards.execute({ statusId: "  " })).rejects.toThrow("invalid statusId");
++		await expect(historyTasks.execute({ tzOffsetMinutes: 1.5 })).rejects.toThrow("invalid tzOffsetMinutes");
++		await expect(historyTasks.execute({ tzOffsetMinutes: 900 })).rejects.toThrow("invalid tzOffsetMinutes");
++		expect(calls).toEqual([]);
++		await boardCards.execute({ limit: 7 });
++		expect(calls).toEqual([expect.objectContaining({ limit: 7 })]);
++	});
 +});
 diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
-index db8c0bf..f794108 100644
+index db8c0bf..d64e5ae 100644
 --- a/src/web/lib/api.ts
 +++ b/src/web/lib/api.ts
-@@ -1125,6 +1125,180 @@ export class BoardCardsUnavailableError extends Error {
+@@ -1125,6 +1125,208 @@ export class BoardCardsUnavailableError extends Error {
  	}
  }
  
@@ -310,10 +361,38 @@ index db8c0bf..f794108 100644
 +	return last !== undefined && last.trim() ? last.trim().toLowerCase() : undefined;
 +}
 +
++/**
++ * Offset carried by a static `local:<offset>` cursor (HDB-362
++ * correction of the HDB-360/361 parse). The offset is a BARE
++ * position: it binds no filters, no order variant and no
++ * snapshot revision, so reusing a cursor minted under other
++ * filters silently shifts the window instead of failing like
++ * the server cursor does. Programmatic callers must restart
++ * pagination (no cursor) whenever filters change; the export
++ * UI already does. An offset past the end of the current
++ * filtered list is out of range and throws 400 here rather
++ * than returning a mute empty page; offset == length stays
++ * the legitimate end position.
++ */
++function localCursorOffset(
++	after: string | null | undefined,
++	sortedLength: number,
++	invalidMessage: string,
++): number {
++	if (!after) return 0;
++	const match = /^local:(\d+)$/.exec(after);
++	if (!match) throw new ApiError(invalidMessage, 400);
++	const offset = Number(match[1]);
++	if (!Number.isSafeInteger(offset) || offset > sortedLength) {
++		throw new ApiError(invalidMessage, 400);
++	}
++	return offset;
++}
++
  /**
   * Static-export counterpart of `GET /api/board/cards` (HDB-360):
   * local pagination over the published snapshot. The whole snapshot
-@@ -1139,7 +1313,7 @@ function snapshotBoardCards(
+@@ -1139,7 +1341,7 @@ function snapshotBoardCards(
  	request: { statusId?: string; limit: number; after?: string | null },
  ): BoardCardPage {
  	const configured = publishedStatuses(snapshot.config);
@@ -322,7 +401,7 @@ index db8c0bf..f794108 100644
  	const wanted = request.statusId?.trim().toLowerCase();
  	const isTerminalRequest = wanted !== undefined && wanted === terminalStatus;
  	const completionOf = (task: Task): string | null => {
-@@ -1147,29 +1321,33 @@ function snapshotBoardCards(
+@@ -1147,29 +1349,33 @@ function snapshotBoardCards(
  		const value = typeof stamped.completedAt === "string" ? stamped.completedAt
  			: typeof stamped.completed_at === "string" ? stamped.completed_at
  			: null;
@@ -365,7 +444,21 @@ index db8c0bf..f794108 100644
  		if (byStatus !== 0) return byStatus;
  		if (left.ordinal !== undefined && right.ordinal !== undefined) {
  			if (left.ordinal !== right.ordinal) return left.ordinal - right.ordinal;
-@@ -1255,17 +1433,11 @@ const HISTORY_DAY_MICROS = 86_400_000_000;
+@@ -1183,12 +1389,7 @@ function snapshotBoardCards(
+ 		for (let at = 0; at < seed.length; at++) revision = ((revision * 33) ^ seed.charCodeAt(at)) >>> 0;
+ 	}
+ 	const snapshotRevision = `local-${revision.toString(16)}`;
+-	let offset = 0;
+-	if (request.after) {
+-		const match = /^local:(\d+)$/.exec(request.after);
+-		if (!match) throw new ApiError("Invalid local board cursor", 400);
+-		offset = Number(match[1]);
+-	}
++	const offset = localCursorOffset(request.after, sorted.length, "Invalid local board cursor");
+ 	const pageTasks = sorted.slice(offset, offset + request.limit);
+ 	const items: BoardCardSummary[] = pageTasks.map((task) => {
+ 		const criteria = [...(task.acceptanceCriteriaItems ?? []), ...(task.definitionOfDoneItems ?? [])];
+@@ -1255,17 +1456,11 @@ const HISTORY_DAY_MICROS = 86_400_000_000;
   */
  function historyBoundMicros(raw: string, tzOffsetMinutes: number): number | null {
  	const text = raw.trim();
@@ -387,7 +480,7 @@ index db8c0bf..f794108 100644
  }
  
  function historyBoundIsDateOnly(raw: string): boolean {
-@@ -1289,13 +1461,13 @@ function normalizedHistoryExact(value: string, stripAt: boolean): string {
+@@ -1289,13 +1484,13 @@ function normalizedHistoryExact(value: string, stripAt: boolean): string {
   */
  function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageRequest): BoardCardPage {
  	const configured = publishedStatuses(snapshot.config);
@@ -403,7 +496,7 @@ index db8c0bf..f794108 100644
  	};
  	interface LocalRow {
  		task: Task;
-@@ -1315,9 +1487,25 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
+@@ -1315,9 +1510,25 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
  		rows.push({
  			task,
  			group,
@@ -430,7 +523,7 @@ index db8c0bf..f794108 100644
  	const query = request.q?.trim().toLowerCase() || null;
  	const assignee = request.assignee ? normalizedHistoryExact(request.assignee, true) : null;
  	const tag = request.tag ? normalizedHistoryExact(request.tag, false) : null;
-@@ -1326,8 +1514,14 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
+@@ -1326,8 +1537,14 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
  	const untilRaw = request.until?.trim() || null;
  	const untilMicros = untilRaw ? historyBoundMicros(untilRaw, tzOffsetMinutes) : null;
  	const untilExclusive = untilRaw !== null && historyBoundIsDateOnly(untilRaw);
@@ -446,7 +539,7 @@ index db8c0bf..f794108 100644
  	const filtered = rows.filter((row) => {
  		const task = row.task;
  		if (query && !String(task.id).toLowerCase().includes(query) && !String(task.title ?? "").toLowerCase().includes(query)) {
-@@ -1349,8 +1543,7 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
+@@ -1349,8 +1566,7 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
  		}
  		return true;
  	});
@@ -456,20 +549,79 @@ index db8c0bf..f794108 100644
  	const sorted = [...filtered].sort((left, right) => {
  		const a = microsOf(left);
  		const b = microsOf(right);
+@@ -1365,12 +1581,7 @@ function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageReq
+ 		for (let at = 0; at < seed.length; at++) revision = ((revision * 33) ^ seed.charCodeAt(at)) >>> 0;
+ 	}
+ 	const snapshotRevision = `local-history-${revision.toString(16)}`;
+-	let offset = 0;
+-	if (request.after) {
+-		const match = /^local:(\d+)$/.exec(request.after);
+-		if (!match) throw new ApiError("Invalid local history cursor", 400);
+-		offset = Number(match[1]);
+-	}
++	const offset = localCursorOffset(request.after, sorted.length, "Invalid local history cursor");
+ 	const pageRows = sorted.slice(offset, offset + request.limit);
+ 	const items: BoardCardSummary[] = pageRows.map((row) => {
+ 		const task = row.task;
 diff --git a/src/web/lib/webmcp.ts b/src/web/lib/webmcp.ts
-index c601f40..3cc3116 100644
+index c601f40..02bea82 100644
 --- a/src/web/lib/webmcp.ts
 +++ b/src/web/lib/webmcp.ts
-@@ -50,7 +50,7 @@ function stringList(input: WebMcpToolInput, field: string): string[] {
+@@ -50,7 +50,52 @@ function stringList(input: WebMcpToolInput, field: string): string[] {
  	return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
  }
  
 -/** The three tools offered to a WebMCP browser agent, each backed by the ApiClient the GUI uses. */
++/**
++ * Page size of a paged WebMCP read (HDB-362): the same 1..100
++ * integer the server accepts. An absent limit keeps the
++ * default 20; a present one is validated, never clamped or
++ * truncated into range — the shim surfaces the server's 400
++ * wording instead of silently rewriting the request.
++ */
++function pageLimit(input: WebMcpToolInput): number {
++	const raw = input.limit;
++	if (raw === undefined || raw === null) return 20;
++	const value =
++		typeof raw === "number"
++			? raw
++			: typeof raw === "string" && /^[+-]?\d+$/.test(raw.trim())
++				? Number(raw.trim())
++				: Number.NaN;
++	if (!Number.isInteger(value) || value < 1 || value > 100) {
++		throw new Error("invalid limit: expected an integer between 1 and 100");
++	}
++	return value;
++}
++
++/**
++ * tzOffsetMinutes of a history read (HDB-362): an absent value
++ * stays absent (the server defaults it to 0 downstream); a
++ * present one must be the server's -840..840 integer,
++ * validated instead of truncated toward it.
++ */
++function tzOffsetMinutesOf(input: WebMcpToolInput): number | undefined {
++	const raw = input.tzOffsetMinutes;
++	if (raw === undefined || raw === null) return undefined;
++	const value =
++		typeof raw === "number"
++			? raw
++			: typeof raw === "string" && /^[+-]?\d+$/.test(raw.trim())
++				? Number(raw.trim())
++				: Number.NaN;
++	if (!Number.isInteger(value) || value < -840 || value > 840) {
++		throw new Error(
++			"invalid tzOffsetMinutes: expected an integer between -840 and 840",
++		);
++	}
++	return value;
++}
++
 +/** The five tools offered to a WebMCP browser agent, each backed by the ApiClient the GUI uses. The two page reads (HDB-362) delegate to the same paged endpoints as the board and history views, so a browser agent walks the same cursor sequence as every other surface. */
  export function webMcpTools(apiClient: ApiClient): WebMcpTool[] {
  	return [
  		{
-@@ -98,6 +98,68 @@ export function webMcpTools(apiClient: ApiClient): WebMcpTool[] {
+@@ -98,6 +143,71 @@ export function webMcpTools(apiClient: ApiClient): WebMcpTool[] {
  				return textResult(results);
  			},
  		},
@@ -485,8 +637,12 @@ index c601f40..3cc3116 100644
 +				},
 +			},
 +			execute: async (input) => {
-+				const rawLimit = typeof input.limit === "number" ? input.limit : 20;
-+				const limit = Math.min(100, Math.max(1, Math.trunc(rawLimit) || 20));
++				const limit = pageLimit(input);
++				// Blank statusId is the server's 400 on every
++				// surface, never a silent global read.
++				if (typeof input.statusId === "string" && !input.statusId.trim()) {
++					throw new Error("invalid statusId");
++				}
 +				const page = await apiClient.fetchBoardCards({
 +					statusId: typeof input.statusId === "string" && input.statusId.trim() ? input.statusId : undefined,
 +					limit,
@@ -515,8 +671,7 @@ index c601f40..3cc3116 100644
 +				},
 +			},
 +			execute: async (input) => {
-+				const rawLimit = typeof input.limit === "number" ? input.limit : 20;
-+				const limit = Math.min(100, Math.max(1, Math.trunc(rawLimit) || 20));
++				const limit = pageLimit(input);
 +				const text = (field: string) =>
 +					typeof input[field] === "string" && (input[field] as string).trim() ? (input[field] as string) : undefined;
 +				const page = await apiClient.fetchHistoryTasks({
@@ -528,7 +683,7 @@ index c601f40..3cc3116 100644
 +					tag: text("tag"),
 +					milestone: text("milestone"),
 +					unknownDate: input.unknownDate === true,
-+					tzOffsetMinutes: typeof input.tzOffsetMinutes === "number" ? Math.trunc(input.tzOffsetMinutes) : undefined,
++					tzOffsetMinutes: tzOffsetMinutesOf(input),
 +					limit,
 +					after: text("after"),
 +				});

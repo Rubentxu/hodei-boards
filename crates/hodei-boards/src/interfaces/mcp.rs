@@ -75,8 +75,16 @@ pub enum HostedToolError {
     /// The named tool is a write tool; hosted writes are not composed
     /// in this entry point (after the authorization check).
     UnsupportedTool,
-    /// Arguments or the source reference are malformed.
-    InvalidArguments,
+    /// Arguments or the source reference are malformed (the
+    /// shared core's 400). The message carries the validation
+    /// detail when one is known; empty keeps the historical
+    /// generic wording at the protocol seam.
+    InvalidArguments(String),
+    /// A paged query cursor went stale (the shared core's 409):
+    /// its anchor left the view between pages. Distinguishable
+    /// from `InvalidArguments` so a client restarts pagination
+    /// instead of fixing its arguments; the message says so.
+    StaleCursor(String),
     /// The shared claim contract refused the operation; the message
     /// carries only coordination facts, never policy content.
     Claim(String),
@@ -91,7 +99,14 @@ impl std::fmt::Display for HostedToolError {
             Self::Unauthenticated => f.write_str("unauthenticated"),
             Self::Hosted(error) => error.fmt(f),
             Self::UnsupportedTool => f.write_str("unsupported hosted tool"),
-            Self::InvalidArguments => f.write_str("invalid tool arguments"),
+            Self::InvalidArguments(message) if message.is_empty() => {
+                f.write_str("invalid tool arguments")
+            }
+            Self::InvalidArguments(message) => write!(f, "{message}"),
+            Self::StaleCursor(message) if message.is_empty() => {
+                write!(f, "{}", crate::query_core::QueryError::stale_cursor().message())
+            }
+            Self::StaleCursor(message) => write!(f, "{message}"),
             Self::Claim(message) => write!(f, "{message}"),
             Self::Context(document) => write!(f, "{}: {}", document.code, document.message),
         }
@@ -173,10 +188,14 @@ fn hosted_int_arg(arguments: &Value, field: &str) -> Result<Option<String>, Host
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(number)) => match number.as_f64() {
             Some(value) if value.fract() == 0.0 => Ok(Some((value as i64).to_string())),
-            _ => Err(HostedToolError::InvalidArguments),
+            _ => Err(HostedToolError::InvalidArguments(format!(
+                "{field} must be an integer"
+            ))),
         },
         Some(Value::String(text)) => Ok(Some(text.clone())),
-        Some(_) => Err(HostedToolError::InvalidArguments),
+        Some(_) => Err(HostedToolError::InvalidArguments(format!(
+            "{field} must be an integer"
+        ))),
     }
 }
 
@@ -185,7 +204,22 @@ fn hosted_str_arg(arguments: &Value, field: &str) -> Result<Option<String>, Host
     match arguments.get(field) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone())),
-        Some(_) => Err(HostedToolError::InvalidArguments),
+        Some(_) => Err(HostedToolError::InvalidArguments(format!(
+            "{field} must be a string"
+        ))),
+    }
+}
+
+/// Maps one shared-core query failure to the hosted taxonomy
+/// (HDB-362 correction): 400 keeps its validation message, 409
+/// stays distinguishable as a stale cursor, exactly like the
+/// local MCP `VALIDATION_ERROR`/`STALE_CURSOR` split.
+fn hosted_query_error(error: crate::query_core::QueryError) -> HostedToolError {
+    let message = error.message().to_string();
+    if error.status() == 409 {
+        HostedToolError::StaleCursor(message)
+    } else {
+        HostedToolError::InvalidArguments(message)
     }
 }
 
@@ -210,7 +244,7 @@ pub async fn call_hosted_tool(
     let source_hrn: Hrn = call
         .source_hrn
         .parse()
-        .map_err(|_| HostedToolError::InvalidArguments)?;
+        .map_err(|_| HostedToolError::InvalidArguments(String::new()))?;
     let scope = service.scope_for_source(&context, &source_hrn)?;
     let query = call
         .arguments
@@ -244,11 +278,21 @@ pub async fn call_hosted_tool(
             let config = hosted_query_config(service, &scope, root.as_deref());
             let configured = crate::query_core::configured_statuses(&config);
             let identity = hosted_query_identity(&context, &scope, root.as_deref());
-            let status_id = hosted_str_arg(&call.arguments, "statusId")?
-                .filter(|value| !value.trim().is_empty());
+            let status_id = hosted_str_arg(&call.arguments, "statusId")?;
+            // Blank statusId is a validation error on every
+            // surface (HTTP, CLI, WebMCP give 400); never a silent
+            // global read.
+            if status_id
+                .as_deref()
+                .is_some_and(|value| value.trim().is_empty())
+            {
+                return Err(HostedToolError::InvalidArguments(
+                    "invalid statusId".to_string(),
+                ));
+            }
             let limit_raw = hosted_int_arg(&call.arguments, "limit")?;
             let limit = crate::query_core::parse_limit_value(limit_raw.as_deref())
-                .map_err(|_| HostedToolError::InvalidArguments)?;
+                .map_err(hosted_query_error)?;
             let request = crate::query_core::BoardCardsRequest {
                 status_id,
                 limit,
@@ -267,7 +311,7 @@ pub async fn call_hosted_tool(
                 &identity,
                 &request,
             )
-            .map_err(|_| HostedToolError::InvalidArguments)?;
+            .map_err(hosted_query_error)?;
             Ok(crate::query_core::page_json(&page, &identity.root))
         }
         "history_tasks" => {
@@ -280,23 +324,23 @@ pub async fn call_hosted_tool(
                     .filter(|value| !value.trim().is_empty()))
             };
             let scope_kind = crate::query_core::parse_history_scope(text("scope")?.as_deref())
-                .map_err(|_| HostedToolError::InvalidArguments)?;
+                .map_err(hosted_query_error)?;
             let unknown_date = match call.arguments.get("unknownDate") {
                 None | Some(Value::Null) => false,
                 Some(Value::Bool(value)) => *value,
                 Some(Value::String(raw)) => {
                     crate::query_core::parse_unknown_date(Some(raw))
-                        .map_err(|_| HostedToolError::InvalidArguments)?
+                        .map_err(hosted_query_error)?
                 }
-                Some(_) => return Err(HostedToolError::InvalidArguments),
+                Some(_) => return Err(HostedToolError::InvalidArguments(String::new())),
             };
             let tz_raw = hosted_int_arg(&call.arguments, "tzOffsetMinutes")?;
             let tz_offset_minutes =
                 crate::query_core::parse_tz_offset_minutes(tz_raw.as_deref())
-                    .map_err(|_| HostedToolError::InvalidArguments)?;
+                    .map_err(hosted_query_error)?;
             let limit_raw = hosted_int_arg(&call.arguments, "limit")?;
             let limit = crate::query_core::parse_limit_value(limit_raw.as_deref())
-                .map_err(|_| HostedToolError::InvalidArguments)?;
+                .map_err(hosted_query_error)?;
             let request = crate::query_core::HistoryTasksRequest {
                 scope: scope_kind,
                 from: text("from")?,
@@ -332,7 +376,7 @@ pub async fn call_hosted_tool(
                 &identity,
                 &request,
             )
-            .map_err(|_| HostedToolError::InvalidArguments)?;
+            .map_err(hosted_query_error)?;
             Ok(crate::query_core::page_json(&page, &identity.root))
         }
         "document_search" => {
@@ -357,7 +401,7 @@ pub async fn call_hosted_tool(
                 .arguments
                 .get("taskId")
                 .and_then(Value::as_str)
-                .ok_or(HostedToolError::InvalidArguments)?;
+                .ok_or(HostedToolError::InvalidArguments(String::new()))?;
             let task = service.get_task(&context, &scope, task_id)?;
             // References to withheld tasks are scrubbed before
             // serialization (HDB-27 reopening criterion 4), exactly
@@ -383,7 +427,7 @@ pub async fn call_hosted_tool(
                 .arguments
                 .get("taskId")
                 .and_then(Value::as_str)
-                .ok_or(HostedToolError::InvalidArguments)?;
+                .ok_or(HostedToolError::InvalidArguments(String::new()))?;
             // Visibility first (HDB-27): get_task answers only from
             // the caller's visible corpus and fails with the same
             // generic not-found for withheld tasks, so a withheld
@@ -442,7 +486,7 @@ pub async fn call_hosted_tool(
                 .get("taskId")
                 .or_else(|| call.arguments.get("id"))
                 .and_then(Value::as_str)
-                .ok_or(HostedToolError::InvalidArguments)?;
+                .ok_or(HostedToolError::InvalidArguments(String::new()))?;
             // Visibility first: a withheld task answers like a missing
             // one and its evidence file is never opened.
             let task = service.get_task(&context, &scope, task_id)?;
@@ -550,7 +594,7 @@ pub async fn call_hosted_tool(
                 None | Some(Value::Null) => None,
                 Some(value) => Some(
                     serde_json::from_value::<hodei_boards_core::ContextCheckpoint>(value.clone())
-                        .map_err(|_| HostedToolError::InvalidArguments)?,
+                        .map_err(|_| HostedToolError::InvalidArguments(String::new()))?,
                 ),
             };
             match crate::task_context::build_hosted(input, &request) {
@@ -579,7 +623,7 @@ pub async fn call_hosted_tool(
                 .arguments
                 .get("taskId")
                 .and_then(Value::as_str)
-                .ok_or(HostedToolError::InvalidArguments)?;
+                .ok_or(HostedToolError::InvalidArguments(String::new()))?;
             let report = service
                 .explain_task_eligibility(
                     &context,
@@ -598,7 +642,7 @@ pub async fn call_hosted_tool(
                 .get("taskId")
                 .or_else(|| call.arguments.get("id"))
                 .and_then(Value::as_str)
-                .ok_or(HostedToolError::InvalidArguments)?;
+                .ok_or(HostedToolError::InvalidArguments(String::new()))?;
             let budget = crate::semantic_query::SemanticBudgetRequest::from_i64s(
                 call.arguments.get("maxDepth").and_then(Value::as_i64),
                 call.arguments.get("maxNodes").and_then(Value::as_i64),
@@ -624,7 +668,7 @@ pub async fn call_hosted_tool(
                 .arguments
                 .get("taskId")
                 .and_then(Value::as_str)
-                .ok_or(HostedToolError::InvalidArguments)?;
+                .ok_or(HostedToolError::InvalidArguments(String::new()))?;
             // Canonical id and visibility come from the shared
             // hosted task view; the claim scope is that canonical id.
             let task = service.get_task(&context, &scope, task_id)?;
@@ -645,7 +689,7 @@ pub async fn call_hosted_tool(
                         .arguments
                         .get("generation")
                         .and_then(Value::as_u64)
-                        .ok_or(HostedToolError::InvalidArguments)?;
+                        .ok_or(HostedToolError::InvalidArguments(String::new()))?;
                     let principal = crate::hosted_claims::claim_principal(&context)
                         .map_err(hosted_claim_tool_error)?;
                     let token = hodei_boards_core::ClaimToken::new(

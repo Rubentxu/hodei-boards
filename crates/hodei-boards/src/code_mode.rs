@@ -1140,6 +1140,10 @@ fn snapshot_task_value(task: &Task, readiness: &HostedReadiness) -> Value {
         map.insert("description".to_string(), json!(task.description));
         map.insert("dependencies".to_string(), json!(task.dependencies));
         map.insert("assignee".to_string(), json!(task.assignee));
+        // Additive archived mark (HDB-362 correction): the snapshot
+        // input includes archived visible tasks, so each record
+        // states its own archived state for the recipe to filter on.
+        map.insert("archived".to_string(), json!(task.archived));
     }
     value
 }
@@ -1155,10 +1159,13 @@ pub fn build_code_mode_input(
 ) -> Value {
     let filtered = filter_owned(authorizer, context, scope, corpus);
     // Parity (HDB-362): the sandbox input lists the visible tasks in
-    // the shared core's global manual board order, so a recipe that
-    // reads the input in order observes the same ID sequence as the
-    // GUI global board page walk. Code Mode stays a full-snapshot
-    // surface: no cursor is ported here.
+    // the shared core's global manual board order. The input is the
+    // GLOBAL list, archived tasks included and marked with
+    // `archived: true` on each record: filtering those marks out
+    // yields exactly the GUI global board page-walk sequence, while
+    // reading the input unfiltered observes archived rows the board
+    // never shows. Code Mode stays a full-snapshot surface: no
+    // cursor is ported here.
     let configured = crate::query_core::configured_statuses(&corpus.config);
     let mut ordered: Vec<Task> = filtered.tasks.clone();
     crate::query_core::sort_board_tasks(&mut ordered, &configured);
