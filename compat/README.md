@@ -1809,3 +1809,47 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   end-to-end e ida/vuelta con el oráculo en proyectos temporales, y
   escribe `compat/evidence/hdb-40/receipt.json` con veredicto por AC.
   Ningún caso es `PASS` sin haberse ejecutado en el runner.
+
+## Backlog.md 2.x y espacio multiproyecto (HDB-376)
+
+- **Contrato y matriz.** `docs/compatibilidad-backlog-md-2x.md` declara el
+  contrato; `compat/parity/backlog-md-2x.json` enumera áreas, casos
+  ejecutables PASS/FAIL/NOT_RUN y las divergencias DIV-01..DIV-12 frente al
+  oráculo fijado 1.57.4. La matriz 1.57.4 `compat/parity/behaviors.json` no se
+  modifica.
+- **Fixtures y procedencia.** `compat/fixtures/hdb376-backlogmd-2x`
+  (workspace 2.0.0 con mounts `./apps/storefront` y `./services/billing`,
+  decisión promovida, hitos, etiquetas, `completed/` y bundle `groma/`
+  literal del tarball oficial), `hdb376-backlogmd-1x-categories` (pre-imagen
+  1.57.4 con `projects` como categorías) y `hdb376-backlogmd-2x-migrated`
+  (resultado de ejecutar el binario oficial 2.0.0 sobre la anterior). Cada
+  fixture lleva su `.provenance.json` con URLs, SHA-256 y digest de árbol;
+  `python3 compat/runner/hdb376_provenance.py --verify` es el comando
+  reproducible. Los comandos literales de adquisición (npm/curl, URLs y
+  SHA-256) están en `docs/compatibilidad-backlog-md-2x.md`.
+- **Recibo.** `python3 compat/runner/hdb376_receipt.py [--candidate-bin <bin>]
+  [--oracle-bin <1.57.4>] [--oracle-2x-bin <2.0.0>]` ejecuta suites selectas
+  (backlog lib, decisiones, documentos, config, hitos, import preview,
+  managed local project, store local project, core registry, mcp_stdio),
+  escenarios CLI sobre copias de los fixtures y la validación de
+  matriz/documentación; escribe `compat/evidence/hdb-376/receipt.json` con
+  veredicto por AC y por DoD. La matriz y el recibo comparten el mismo
+  conjunto exacto de casos y recuento, y `notRun` excluye cualquier caso
+  ejecutado y aprobado. `--oracle-2x-bin` es opcional: la evidencia anclada
+  lo pasa y exige PASS; sin él el diferencial estructural 2.0.0 queda
+  `NOT_RUN` y solo entonces entra en `notRun`. La suite
+  `managed_local_project` cubre el export Markdown y `hodei-boards-store`
+  `local_project` cubre la importación y el round-trip.
+- **Contrato Rust.** `hodei_boards_backlog::read_backlogmd_v2_workspace`
+  resuelve los mounts de `backlog/config.yml` en solo lectura (no confunde
+  categorías 1.57.4 con mounts, no escribe, no crea manifiesto ni locks) y
+  `preview_import` inventaría raíz y miembros con origen y prefijo por
+  `tree_path`, podando mounts descendientes en el walk de cada miembro para
+  no duplicar ficheros anidados; la heurística de mounts exige entrada
+  path-like o directorio con configuración Backlog para no confundir
+  categorías 1.57.4. Editar decisión o documento con el título sin cambios conserva
+  la ruta 2.x existente; las claves desconocidas se preservan como bloques
+  crudos.
+- **Límites.** Sin vistas/servidor Groma, sin CLI de import/export XDG, sin
+  auto-upgrade 1.x→2.x, sin esquema JSON v2, sin reclamar paridad byte a byte
+  con el binario 2.0.0; la evidencia y los NOT_RUN están en el recibo.

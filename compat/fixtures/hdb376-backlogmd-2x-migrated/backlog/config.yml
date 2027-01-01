@@ -1,0 +1,21 @@
+project_name: "Legacy Shop"
+default_status: "To Do"
+statuses: ["To Do", "In Progress", "Done"]
+labels: ["Storefront", "Billing"]
+date_format: "yyyy-mm-dd"
+max_column_width: 20
+default_editor: '/usr/bin/msedit'
+auto_open_browser: true
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: true
+bypass_git_hooks: false
+check_active_branches: false
+active_branch_days: 30
+task_prefix: "task"
+# Custom user key must survive the 2.0 category migration
+custom_key: "keep-me"
+
+# Legacy 1.x project categories used by tasks

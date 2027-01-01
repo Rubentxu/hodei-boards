@@ -1,0 +1,675 @@
+{
+  "task": "HDB-376",
+  "title": "Compatibilidad verificada con Backlog.md 2.x y su espacio multiproyecto",
+  "generatedAt": "2027-01-01T22:22:46.048270+00:00",
+  "head": "47c038154720fd0259bd86bdc0361dde39b41715",
+  "treeDirtyAtGeneration": false,
+  "candidateBin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-376/debug/hodei-boards",
+  "candidateBinSha256": "f28b51762afdaf35609b5c8627c8daccf852bc6b5364000327a301e4a690fb2f",
+  "oracleBin1x": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+  "oracleBin1xSha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+  "oracleBin2x": "/tmp/hdb376-npm/node_modules/backlog.md-linux-x64/backlog",
+  "oracleBin2xSha256": "bbfb0070e9b4ca32a8d041b776c8b2d5ac713d2155b451cb6a6994508dd8a674",
+  "commands": [
+    "cargo test -p hodei-boards-backlog --lib",
+    "cargo test -p hodei-boards-backlog --test decisions_journey",
+    "cargo test -p hodei-boards-backlog --test documents_journey",
+    "cargo test -p hodei-boards-backlog --test config_journey",
+    "cargo test -p hodei-boards-backlog --test milestones_journey",
+    "cargo test -p hodei-boards --test import_preview",
+    "cargo test -p hodei-boards --test managed_local_project",
+    "cargo test -p hodei-boards-store --test local_project",
+    "cargo test -p hodei-boards-core registry",
+    "cargo test -p hodei-boards --test mcp_stdio",
+    "rustfmt --check --edition 2021 --config skip_children=true crates/hodei-boards-backlog/src/workspace/backlogmd_v2.rs crates/hodei-boards-backlog/src/workspace/import_preview.rs crates/hodei-boards-backlog/src/workspace.rs crates/hodei-boards-backlog/src/decisions/write.rs crates/hodei-boards-backlog/src/documents/lifecycle.rs crates/hodei-boards-backlog/src/lib.rs"
+  ],
+  "exitCodes": {
+    "suite_backlog_lib": 0,
+    "suite_decisions_journey": 0,
+    "suite_documents_journey": 0,
+    "suite_config_journey": 0,
+    "suite_milestones_journey": 0,
+    "suite_import_preview_local": 0,
+    "suite_managed_local_project": 0,
+    "suite_store_local_project": 0,
+    "suite_core_registry": 0,
+    "suite_mcp_stdio": 0,
+    "fmt_owned_files_check": 0
+  },
+  "cases": [
+    {
+      "id": "suite_backlog_lib",
+      "ac": "AC1/AC2/AC3/AC4",
+      "title": "unit tests of the backlog crate, including the 2.x workspace reader and mount inventory (226 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_decisions_journey",
+      "ac": "AC1/AC4",
+      "title": "decisions and question promotion stay green after preserving existing paths on edit (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_documents_journey",
+      "ac": "AC1/AC4",
+      "title": "managed documents stay green after preserving existing paths on edit (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_config_journey",
+      "ac": "AC1/AC2/AC4",
+      "title": "configuration round-trip preserves projects/labels and foreign keys (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_milestones_journey",
+      "ac": "AC1/AC4",
+      "title": "milestones read and rename while keeping task references by id (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_import_preview_local",
+      "ac": "AC5/AC4",
+      "title": "public import preview stays green and only inventories (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_managed_local_project",
+      "ac": "AC5",
+      "title": "explicit XDG export of a managed project leaves the checkout untouched (markdown import lives in suite_store_local_project) (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_store_local_project",
+      "ac": "AC5",
+      "title": "explicit LocalProject export/import markdown round-trip preserves dependencies and unknowns without duplicates (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_core_registry",
+      "ac": "AC5",
+      "title": "logical Workspace registry (HDB-381) stays green and separate from physical mounts (18 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_mcp_stdio",
+      "ac": "AC4",
+      "title": "Hodei stdio MCP server stays available as an extension (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "read2x_root_task_fields",
+      "ac": "AC1",
+      "title": "root 2.x task keeps labels, milestone, references, modifiedFiles and ACs",
+      "status": "PASS",
+      "detail": {
+        "labels": [
+          "platform",
+          "release"
+        ],
+        "path": "backlog/tasks/task-1 - Adopt-Backlog.md-2.0-workspace.md"
+      }
+    },
+    {
+      "id": "read2x_promoted_question_and_decision",
+      "ac": "AC1",
+      "title": "promoted answer keeps source_question, answer_promotion and task question link",
+      "status": "PASS",
+      "detail": {
+        "sourceQuestion": {
+          "taskId": "TASK-1",
+          "index": 1
+        },
+        "questionDecision": "decision-1"
+      }
+    },
+    {
+      "id": "read2x_member_tasks_labels_milestone_dependencies",
+      "ac": "AC1",
+      "title": "storefront and billing members read labels, milestone and dependencies",
+      "status": "PASS",
+      "detail": {
+        "storefront_task2": [
+          "checkout",
+          "storefront"
+        ],
+        "billing_task1": [
+          "billing",
+          "invoices"
+        ]
+      }
+    },
+    {
+      "id": "read2x_documents_milestones_and_config",
+      "ac": "AC1",
+      "title": "documents, milestones and root config mounts read from the 2.x fixture",
+      "status": "PASS",
+      "detail": {
+        "milestones": [
+          "Active milestones (1):",
+          "  m-0: Workspace launch (0/1 done, due 2027-03-01)"
+        ]
+      }
+    },
+    {
+      "id": "read2x_completed_task_reported_done_archived",
+      "ac": "AC1",
+      "title": "completed/ task is read as Done archived without identity loss (DIV-03)",
+      "status": "PASS",
+      "detail": {
+        "path": "backlog/completed/task-3 - Fix-session-expiry.md",
+        "archived": true,
+        "divergence": "DIV-03"
+      }
+    },
+    {
+      "id": "read2x_read_only_operations_write_nothing",
+      "ac": "AC1",
+      "title": "read-only 2.x operations write no lock, manifest, checkout or XDG files",
+      "status": "PASS",
+      "detail": {
+        "commands": 10,
+        "files": 68
+      }
+    },
+    {
+      "id": "read2x_edit_task_preserves_untouched_bytes_and_identity",
+      "ac": "AC1",
+      "title": "task edit changes only target task bytes; labels, ACs, questions and links intact",
+      "status": "PASS",
+      "detail": {
+        "changed": [
+          "apps/storefront/backlog/tasks/task-1 - Add-product-filters.md",
+          "backlog/tasks/task-1 - Adopt-Backlog.md-2.0-workspace.md"
+        ],
+        "divergence": "DIV-05: field_updated_at block preserved raw but relocated after owned keys"
+      }
+    },
+    {
+      "id": "read2x_edit_promoted_decision_preserves_path_and_promotion",
+      "ac": "AC1",
+      "title": "decision edit keeps 2.x filename, source_question, answer_promotion and task link",
+      "status": "PASS",
+      "detail": {
+        "path": "Use-the-per-project-local-cache-for-filters.md",
+        "changed": [
+          "apps/storefront/backlog/decisions/Use-the-per-project-local-cache-for-filters.md"
+        ]
+      }
+    },
+    {
+      "id": "read2x_edit_document_preserves_path_and_labels_block",
+      "ac": "AC1",
+      "title": "document update keeps 2.x filename and raw labels block while changing body",
+      "status": "PASS",
+      "detail": {
+        "path": "apps/storefront/backlog/docs/Storefront-guide.md",
+        "changed": [
+          "apps/storefront/backlog/docs/Storefront-guide.md"
+        ]
+      }
+    },
+    {
+      "id": "read2x_edit_config_and_milestone_preserve_mounts",
+      "ac": "AC1",
+      "title": "config set and milestone rename change only their target and keep mounts and milestone id",
+      "status": "PASS",
+      "detail": {
+        "config_diff": [
+          [
+            "max_column_width: 20",
+            "max_column_width: 24"
+          ]
+        ],
+        "milestones": [
+          "m-0 - release-2.1.md"
+        ]
+      }
+    },
+    {
+      "id": "migration_2x_labels_roundtrip",
+      "ac": "AC2",
+      "title": "migrated 2.x fixture keeps labels, comments, custom_key and never reintroduces projects",
+      "status": "PASS",
+      "detail": {
+        "task_labels": [
+          [
+            "urgent",
+            "Storefront"
+          ],
+          [
+            "finance",
+            "Billing"
+          ]
+        ],
+        "config_diff": [
+          [
+            "max_column_width: 20",
+            "max_column_width: 24"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "legacy_1x_categories_not_reinterpreted_as_mounts",
+      "ac": "AC2",
+      "title": "1.57.4 category list stays a category list; task project field survives edits",
+      "status": "PASS",
+      "detail": {
+        "project": "Storefront",
+        "config_projects": "Storefront, Billing"
+      }
+    },
+    {
+      "id": "multiproject_layout_preserved_after_edits",
+      "ac": "AC2",
+      "title": "multiproject mounts, member dirs and configs round-trip without workspace manifest",
+      "status": "PASS",
+      "detail": {
+        "changed": [
+          "apps/storefront/backlog/decisions/Use-the-per-project-local-cache-for-filters.md",
+          "apps/storefront/backlog/docs/Storefront-guide.md",
+          "apps/storefront/backlog/milestones/m-0 - release-2.0.md",
+          "apps/storefront/backlog/milestones/m-0 - release-2.1.md",
+          "backlog/config.yml",
+          "backlog/tasks/task-1 - Adopt-Backlog.md-2.0-workspace.md"
+        ],
+        "mount_line": "./apps/storefront, ./services/billing"
+      }
+    },
+    {
+      "id": "groma_bytes_preserved_and_not_authority",
+      "ac": "AC2",
+      "title": "groma/ bytes stay identical across reads/edits and never change task identity",
+      "status": "PASS",
+      "detail": {
+        "groma_files": 47
+      }
+    },
+    {
+      "id": "fixture_provenance_verify",
+      "ac": "DoD1",
+      "title": "versioned 2.x fixtures match their provenance sidecar digests",
+      "status": "PASS",
+      "detail": {
+        "stdout": [
+          "PASS hdb376-backlogmd-1x-categories: 6 files, sha256 62dcc741ca77fd9f01380ca87f1d1a3c039b0179107ebbebd8972f376cdf3cee",
+          "PASS hdb376-backlogmd-2x: 68 files, sha256 da0405e999e35618b654fdac8963017fed4de5ba5369e369a8bfa8533cc90ec5",
+          "PASS hdb376-backlogmd-2x-migrated: 6 files, sha256 c3be93bcf28fde340e5343da1c0000b62a7b3386ebdafccb502dbee02ae6bbdc"
+        ]
+      }
+    },
+    {
+      "id": "baseline_1_57_4_runner_parity",
+      "ac": "AC3",
+      "title": "1.57.4 oracle differential scenario create-view-edit remains PASS",
+      "status": "PASS",
+      "detail": {
+        "oracle": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+        "scenario": "create-view-edit"
+      }
+    },
+    {
+      "id": "oracle_2x_structural_differential",
+      "ac": "AC3",
+      "title": "official 2.0.0 binary and candidate agree on structural task/decision/document facts",
+      "status": "PASS",
+      "detail": {
+        "oracle": "/tmp/hdb376-npm/node_modules/backlog.md-linux-x64/backlog",
+        "observed_schema_divergence": "oracle schemaVersion 2 vs Hodei schemaVersion 1 (DIV-10)"
+      }
+    },
+    {
+      "id": "mcp_extension_available",
+      "ac": "AC4",
+      "title": "Hodei MCP stdio server and config generator remain available as an extension",
+      "status": "PASS",
+      "detail": {
+        "command": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-376/debug/hodei-boards",
+        "args": [
+          "mcp",
+          "start",
+          "--cwd",
+          "/tmp/hdb376-mcp-20jsx2_1/hdb376-backlogmd-2x"
+        ]
+      }
+    },
+    {
+      "id": "xdg_export_import_explicit_only",
+      "ac": "AC5",
+      "title": "reads/edits never touch XDG; markdown export/import stays explicit API only",
+      "status": "PASS",
+      "detail": {
+        "xdg_files": [],
+        "export_suite": "managed_local_project",
+        "import_suite": "hodei-boards-store local_project"
+      }
+    },
+    {
+      "id": "logical_workspace_not_redefined_by_2x_mounts",
+      "ac": "AC5",
+      "title": "2.x mounts stay a physical catalog; HDB-381 logical Workspace registry remains separate",
+      "status": "PASS",
+      "detail": {
+        "mounts": "./apps/storefront, ./services/billing",
+        "logical_registry_suite": "registry"
+      }
+    },
+    {
+      "id": "backlogmd_v2_reader_unit_contracts",
+      "ac": "AC1/AC2",
+      "title": "2.x reader unit contracts: categories, bare directory mounts, nested mounts single inventory, fixture",
+      "status": "PASS"
+    },
+    {
+      "id": "fmt_owned_files_check",
+      "ac": "DoD2",
+      "title": "rustfmt --check clean on the Rust files touched by HDB-376",
+      "status": "PASS"
+    },
+    {
+      "id": "matrix_contract_and_divergences_declared",
+      "ac": "AC3/DoD2",
+      "title": "matrix cases resolve, divergences and NOT_RUN are documented",
+      "status": "PASS",
+      "detail": {
+        "cases": 33,
+        "receiptCases": 33,
+        "divergences": 12,
+        "notRun": [
+          "backlogmd_2x_cli_json_schema_v2",
+          "backlogmd_2x_v1_auto_upgrade",
+          "cli_xdg_export_import",
+          "groma_architecture_view",
+          "groma_server_or_browser_bundle",
+          "pipelinek_full_local_ci",
+          "workspace_cargo_fmt_check",
+          "workspace_clippy"
+        ],
+        "outcomes": [
+          {
+            "id": "fixture_provenance_verify",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "matrix_contract_and_divergences_declared",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_backlog_lib",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "backlogmd_v2_reader_unit_contracts",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_decisions_journey",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_documents_journey",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_config_journey",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_milestones_journey",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_import_preview_local",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_managed_local_project",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_store_local_project",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_core_registry",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_mcp_stdio",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_root_task_fields",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_promoted_question_and_decision",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_member_tasks_labels_milestone_dependencies",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_documents_milestones_and_config",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_completed_task_reported_done_archived",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_edit_task_preserves_untouched_bytes_and_identity",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_edit_promoted_decision_preserves_path_and_promotion",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_edit_document_preserves_path_and_labels_block",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_edit_config_and_milestone_preserve_mounts",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "read2x_read_only_operations_write_nothing",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "migration_2x_labels_roundtrip",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "legacy_1x_categories_not_reinterpreted_as_mounts",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "multiproject_layout_preserved_after_edits",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "groma_bytes_preserved_and_not_authority",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "baseline_1_57_4_runner_parity",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "oracle_2x_structural_differential",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "mcp_extension_available",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "xdg_export_import_explicit_only",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "logical_workspace_not_redefined_by_2x_mounts",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "fmt_owned_files_check",
+            "expect": "PASS",
+            "actual": "PASS"
+          }
+        ]
+      }
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS",
+    "AC5": "PASS",
+    "DoD1": "PASS",
+    "DoD2": "PASS"
+  },
+  "divergences": [
+    {
+      "id": "DIV-01",
+      "title": "projects: mounts 2.x frente a categorias 1.57.4",
+      "detail": "En 1.57.4 projects lista categorias de tareas; en 2.x lista rutas montadas. Una entrada es path-like si empieza por ./ o ../, contiene un separador o es absoluta; una entrada sin separadores solo cuenta como mount si nombra un directorio existente con configuracion Backlog legible. Si alguna entrada es path-like, todas se resuelven como mounts y las sueltas no-proyecto quedan como error por entrada. Una lista de categorias 1.57.4 se conserva como categorias aunque existan directorios con esos nombres sin configuracion Backlog."
+    },
+    {
+      "id": "DIV-02",
+      "title": "Nombre de fichero de decisiones y documentos",
+      "detail": "2.x nombra decisiones y documentos con el slug del titulo sin prefijo de ID. Hodei conserva la ruta existente cuando el titulo no cambia (edit in place); si el titulo cambia escribe {id} - {titulo}.md, convencion 1.57.4, no el slug desnudo de 2.x."
+    },
+    {
+      "id": "DIV-03",
+      "title": "completed/ de 2.x tratado como archivo",
+      "detail": "2.x mueve tareas Done a backlog/completed/. El port lee esas tareas y las marca archived: true mostrandolas como Done archivadas; no se reclasifican como activas ni se reescriben."
+    },
+    {
+      "id": "DIV-04",
+      "title": "Documentos 2.x con labels en lugar de tags",
+      "detail": "Hodei 1.57.4 posee tags; labels en documentos 2.x se preserva como frontmatter desconocido crudo (bytes conservados, reubicado tras las claves gestionadas al editar) y no se expone como tags en las vistas de documento."
+    },
+    {
+      "id": "DIV-05",
+      "title": "Orden de claves desconocidas al editar",
+      "detail": "field_updated_at y workflow_history se conservan como bloques crudos byte a byte, pero al reserializar el frontmatter se colocan despues de las claves gestionadas; el contenido y los enlaces no cambian."
+    },
+    {
+      "id": "DIV-06",
+      "title": "updated_date y metadatos 2.x",
+      "detail": "Al editar, Hodei sella updated_date con el instante actual como hace 1.57.4 aunque el fichero 2.x no lo tuviera. Los campos 2.x field_updated_at y workflow_history no se recalculan ni se amplian: se conservan tal cual como bloques desconocidos (DIV-05), de modo que field_updated_at puede quedar desfasado respecto a updated_date."
+    },
+    {
+      "id": "DIV-07",
+      "title": "Sin auto-upgrade 1.x a 2.x",
+      "detail": "2.x migra projects a labels, tags a labels y escribe AGENTS.md 2.0 al primer uso. Hodei no ejecuta esa migracion automatica: lee el fixture ya migrado, preserva comentarios y custom_key, y nunca reintroduce projects al editar."
+    },
+    {
+      "id": "DIV-08",
+      "title": "MCP retirado en 2.x, conservado como extension Hodei",
+      "detail": "Backlog.md 2.0 retira su servidor MCP. Hodei mantiene su servidor MCP stdio y su generador de configuracion como extension propia documentada, sin cambios en el contrato MCP 1.57.4."
+    },
+    {
+      "id": "DIV-09",
+      "title": "Groma preservado, nunca autoridad",
+      "detail": "El bundle groma/ de 2.x se conserva byte a byte y se detecta su presencia en mounts, pero no se lee como autoridad ni se sirven vistas de arquitectura Groma."
+    },
+    {
+      "id": "DIV-10",
+      "title": "Esquema JSON v2 no reclamado",
+      "detail": "Las salidas JSON del port no cambian a schemaVersion 2 de 2.x; la matriz declara NOT_RUN la superficie CLI/JSON nueva de 2.x."
+    },
+    {
+      "id": "DIV-11",
+      "title": "Workspace fisico 2.x no redefine el Workspace logico",
+      "detail": "Los mounts de backlog/config.yml y el manifiesto backlog-workspace.yml de 1.57.4 son catalogos fisicos. El Workspace/ProjectGroup logico (HDB-381) sigue siendo la autoridad separada; import preview inventaria mounts solo en lectura y nunca escribe en checkout ni XDG."
+    },
+    {
+      "id": "DIV-12",
+      "title": "Export/import XDG solo por accion explicita",
+      "detail": "No hay import/export implicito al leer o abrir un proyecto 2.x; LocalProject::export_markdown/import_markdown son la unica via explicita y no crean ficheros en el checkout de origen."
+    }
+  ],
+  "notRun": [
+    {
+      "id": "groma_architecture_view",
+      "reason": "Backlog.md 2.x incluye vistas de arquitectura Groma; Hodei no las implementa ni las sirve y nunca trata Groma como autoridad."
+    },
+    {
+      "id": "groma_server_or_browser_bundle",
+      "reason": "El servidor y el visor Groma de 2.x no se portan ni se ejecutan."
+    },
+    {
+      "id": "cli_xdg_export_import",
+      "reason": "No existe comando CLI de import/export XDG; la API explicita es LocalProject::export_markdown/import_markdown (export cubierto por suite_managed_local_project; import y round-trip por suite_store_local_project)."
+    },
+    {
+      "id": "backlogmd_2x_cli_json_schema_v2",
+      "reason": "El esquema JSON schemaVersion 2 de 2.x no se reclama; el port mantiene su esquema versionado actual."
+    },
+    {
+      "id": "backlogmd_2x_v1_auto_upgrade",
+      "reason": "Hodei no ejecuta la migracion automatica 1.x->2.x (projects a labels, AGENTS.md 2.0): solo lee, preserva y permite editar sin corromper."
+    },
+    {
+      "id": "pipelinek_full_local_ci",
+      "reason": "Validacion acotada al crate backlog y suites selectas; PipelineK completo queda fuera del presupuesto de esta tarea."
+    },
+    {
+      "id": "workspace_clippy",
+      "reason": "No se ejecuta clippy del workspace completo; se ejecuta rustfmt --check sobre los ficheros Rust tocados y las suites selectas."
+    },
+    {
+      "id": "workspace_cargo_fmt_check",
+      "reason": "La base c1a655e1 no es rustfmt-clean con el rustfmt del host (diffs preexistentes en crates/hodei-boards/build.rs y otros); la puerta de formato se limita a los ficheros Rust tocados con --config skip_children=true."
+    }
+  ],
+  "limits": [
+    "La validacion es acotada: suites seleccionadas de backlog, core registry, import preview, managed local project, hodei-boards-store local_project y mcp_stdio; no se ejecuta cargo test --workspace ni PipelineK completo.",
+    "El diferencial contra el binario oficial 2.0.0 se ejecuta cuando se pasa --oracle-2x-bin (la evidencia anclada lo incluye y exige PASS); sin ese binario queda NOT_RUN y solo entonces aparece en notRun.",
+    "Groma se conserva en bytes; no se portan vistas de arquitectura, servidor ni visor Groma y nunca se interpreta como autoridad.",
+    "Hodei no ejecuta la migracion automatica 1.x->2.x: lee fixtures ya migrados, preserva claves ajenas y nunca reintroduce projects al editar.",
+    "Las vistas JSON mantienen schemaVersion 1; el esquema v2 de Backlog.md 2.x no se reclama.",
+    "completed/ de 2.x se lee como Done archivada (archived: true), sin reclasificar tareas ni reescribir su ruta.",
+    "Claves desconocidas de 2.x (field_updated_at, workflow_history, labels de documento) se conservan como bloques crudos; al reserializar pueden reubicarse despues de las claves gestionadas sin perder bytes de contenido.",
+    "No hay CLI de import/export markdown desde XDG: la via explicita es LocalProject::export_markdown/import_markdown (export en suite_managed_local_project; import y round-trip en suite_store_local_project).",
+    "No se ejecuta workspace_clippy ni cargo fmt --all -- --check: la base c1a655e1 tiene diffs previos de rustfmt ajenos; el formato se comprueba con rustfmt --check --config skip_children=true sobre los ficheros Rust tocados."
+  ]
+}

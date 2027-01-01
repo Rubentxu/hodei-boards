@@ -58,7 +58,7 @@ impl DocumentStore {
             raw_content: input.content.unwrap_or_default(),
             archived: false,
         };
-        let saved = self.write_managed_document(document, sub_path, None, None)?;
+        let saved = self.write_managed_document(document, sub_path, None, None, false)?;
         drop(guard);
         Ok(self
             .get_document(&saved.id, Some(DocumentSelectorKind::Managed))?
@@ -230,8 +230,15 @@ impl DocumentStore {
         if let Some(source) = original_source.as_deref() {
             validate_document_frontmatter(guard, existing, &updated, source)?;
         }
-        let saved =
-            self.write_managed_document(updated, sub_path, original_source.as_deref(), guard)?;
+        let keep_existing_path = updated.title == existing.title
+            && sub_path == get_document_sub_path_from_relative_path(&existing.path)?;
+        let saved = self.write_managed_document(
+            updated,
+            sub_path,
+            original_source.as_deref(),
+            guard,
+            keep_existing_path,
+        )?;
         Ok(self
             .get_document(&saved.id, Some(DocumentSelectorKind::Managed))?
             .unwrap_or(saved))
@@ -242,20 +249,34 @@ impl DocumentStore {
         sub_path: String,
         original_source: Option<&str>,
         guard: Option<&ContentRecordLockGuard>,
+        keep_existing_path: bool,
     ) -> Result<Document, DocumentError> {
         let canonical_id = normalize_document_id(&document.id);
-        let filename = format!(
-            "{} - {}.md",
-            canonical_id,
-            sanitize_filename(&document.title)
-        );
-        require_record_filename(&filename, "Document")?;
-        document.id = canonical_id;
-        let relative_path = if sub_path.is_empty() {
-            filename
+        // A Backlog.md 2.x document file may omit the ID prefix. When the
+        // title and folder are unchanged, keep the existing relative path
+        // so the edit rewrites bytes in place instead of renaming the file.
+        let relative_path = if keep_existing_path && !document.path.is_empty() {
+            let existing_path = document.path.clone();
+            let existing_name = existing_path
+                .rsplit_once('/')
+                .map(|(_, name)| name.to_string())
+                .unwrap_or_else(|| existing_path.clone());
+            require_record_filename(&existing_name, "Document")?;
+            existing_path
         } else {
-            format!("{sub_path}/{filename}")
+            let filename = format!(
+                "{} - {}.md",
+                canonical_id,
+                sanitize_filename(&document.title)
+            );
+            require_record_filename(&filename, "Document")?;
+            if sub_path.is_empty() {
+                filename
+            } else {
+                format!("{sub_path}/{filename}")
+            }
         };
+        document.id = canonical_id;
         let docs_dir = self.docs_dir();
         let target = join_relative(&docs_dir, &relative_path);
         if let Some(parent) = target.parent() {

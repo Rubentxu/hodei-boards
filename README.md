@@ -1805,6 +1805,26 @@ ni listas de tareas propias. La propuesta de producto importada al backlog
 procede del paquete `hodei-boards-propuesta-final-2026-12-16.zip`
 (conservado en la raíz del workspace como procedencia).
 
+## Compatibilidad con Backlog.md 2.x (HDB-376)
+
+El port declara su contrato frente a Backlog.md 2.x en
+[`docs/compatibilidad-backlog-md-2x.md`](docs/compatibilidad-backlog-md-2x.md)
+y en la matriz ejecutable `compat/parity/backlog-md-2x.json`: fixtures 2.x y
+migrados versionados en `compat/fixtures/hdb376-*` con su procedencia, recibo
+`compat/runner/hdb376_receipt.py` y evidencia en
+`compat/evidence/hdb-376/receipt.json`. Cubre lectura y edición preservadora
+de tareas, decisiones promovidas, etiquetas, hitos, documentos y
+configuración; round-trip de la migración de categorías a etiquetas y de la
+disposición multiproyecto (`projects` como mounts en solo lectura); Groma
+preservado sin ser autoridad; el servidor MCP propio como extensión Hodei; y
+export/import XDG solo por API explícita. El `projects` de 1.57.4 sigue
+leyéndose como categorías y nunca se reinterpreta como mounts. Las
+divergencias (nombres de fichero sin prefijo de ID, `completed/`, `labels`
+en documentos, orden de claves desconocidas, ausencia de auto-upgrade, MCP
+retirado en 2.x, esquema JSON v2 no reclamado) y los `NOT_RUN` (vistas y
+servidor Groma, diferencial sin `--oracle-2x-bin`, CLI de import/export XDG)
+están declarados en la matriz y en la documentación.
+
 ## Licencia
 
 MIT — véase [`LICENSE`](LICENSE). El upstream Backlog.md también es MIT;

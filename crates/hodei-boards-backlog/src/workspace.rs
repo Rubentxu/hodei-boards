@@ -7,6 +7,7 @@
 //! historical `workspace::` path through the re-exports below.
 
 mod active;
+mod backlogmd_v2;
 mod catalog;
 mod dirs;
 mod discovery;
@@ -24,6 +25,9 @@ pub use active::{
     ActiveProjectRequest, ActiveProjectSource, DiscoveredProject, ExplicitProjectRef,
     ProjectDiscovery, SessionBinding, SessionConflictExplanation, StoredProjectRef,
     ACTIVE_PROJECT_SCHEMA_VERSION, ACTIVE_SESSION_ENV,
+};
+pub use backlogmd_v2::{
+    is_path_like_mount, read_backlogmd_v2_workspace, BacklogMd2xProject, BacklogMd2xWorkspace,
 };
 pub use catalog::{
     personal_workspace_for, CatalogError, GroupEntry, LocalCatalog, LocalProjectEntry, PathStatus,

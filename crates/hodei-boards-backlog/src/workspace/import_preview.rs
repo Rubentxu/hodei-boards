@@ -12,6 +12,7 @@ use std::process::Command;
 
 use serde::Serialize;
 
+use super::backlogmd_v2::{read_backlogmd_v2_workspace, BacklogMd2xWorkspace};
 use super::discovery::{open_project_readonly, workspace_file_at};
 use super::manifest::read_workspace_file;
 
@@ -1290,6 +1291,7 @@ fn inventory_project_elements(
     display_prefix: &str,
     origin: &str,
     context: &crate::project::ProjectContext,
+    prune_abs: &[PathBuf],
     out: &mut Vec<RawElement>,
 ) -> Result<(), ImportPreviewError> {
     match context.backlog_path.strip_prefix(base) {
@@ -1298,7 +1300,7 @@ fn inventory_project_elements(
             display_prefix,
             &forward_path(relative),
             origin,
-            &[],
+            prune_abs,
             out,
         ),
         Err(_) => {
@@ -1376,7 +1378,7 @@ fn inventory_workspace_elements(
         match open_project_readonly(&project.path) {
             Ok(context) => {
                 let prefix = format!("{}/", project.id);
-                inventory_project_elements(&project.path, &prefix, &origin, &context, out)?;
+                inventory_project_elements(&project.path, &prefix, &origin, &context, &[], out)?;
             }
             Err(message) => {
                 out.push(RawElement {
@@ -1401,6 +1403,102 @@ fn inventory_workspace_elements(
     Ok(())
 }
 
+/// Inventories a Backlog.md 2.x multiproject root: its own records plus
+/// every configured mount, each under its own origin and tree-path
+/// prefix, pruning member directories from the root walk so no record is
+/// inventoried twice. Members are opened read-only and never written.
+fn inventory_backlogmd_v2_elements(
+    base: &Path,
+    origin_root: &str,
+    context: &crate::project::ProjectContext,
+    workspace: &BacklogMd2xWorkspace,
+    out: &mut Vec<RawElement>,
+) -> Result<(), ImportPreviewError> {
+    // Canonical member directories, indexed like workspace.projects.
+    let member_dirs: Vec<Option<PathBuf>> = workspace
+        .projects
+        .iter()
+        .map(|project| {
+            if project.error.is_none() {
+                fs::canonicalize(&project.path)
+                    .ok()
+                    .or_else(|| Some(project.path.clone()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let prune_abs: Vec<PathBuf> = member_dirs.iter().flatten().cloned().collect();
+    inventory_project_elements(base, "", origin_root, context, &prune_abs, out)?;
+    for (index, project) in workspace.projects.iter().enumerate() {
+        if let Some(error) = &project.error {
+            out.push(RawElement {
+                element: ImportElement {
+                    origin: project.id.clone(),
+                    kind: ImportElementKind::File,
+                    id: project.id.clone(),
+                    path: project.tree_path.clone(),
+                    fingerprint: None,
+                    assignment: ImportAssignment::Excluded,
+                    reason: format!("workspace project cannot be read: {error}"),
+                },
+                base_rel: project.tree_path.clone(),
+                task: None,
+                decision: None,
+                milestone_title: None,
+                document_rel: None,
+            });
+            continue;
+        }
+        match open_project_readonly(&project.path) {
+            Ok(member) => {
+                let prefix = format!("{}/", project.tree_path);
+                // Nested mounts live inside their parent member's tree: prune
+                // descendant mounts from this walk so every file is inventoried
+                // once, under the deepest mount's own origin and tree path.
+                let descendant_prunes: Vec<PathBuf> = member_dirs
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, _)| *other != index)
+                    .filter_map(|(_, other)| other.clone())
+                    .filter(|other| {
+                        member_dirs[index].as_ref().is_some_and(|member_dir| {
+                            other != member_dir && other.starts_with(member_dir)
+                        })
+                    })
+                    .collect();
+                inventory_project_elements(
+                    &project.path,
+                    &prefix,
+                    &project.id,
+                    &member,
+                    &descendant_prunes,
+                    out,
+                )?;
+            }
+            Err(message) => {
+                out.push(RawElement {
+                    element: ImportElement {
+                        origin: project.id.clone(),
+                        kind: ImportElementKind::File,
+                        id: project.id.clone(),
+                        path: project.tree_path.clone(),
+                        fingerprint: None,
+                        assignment: ImportAssignment::Excluded,
+                        reason: format!("workspace project cannot be read: {message}"),
+                    },
+                    base_rel: project.tree_path.clone(),
+                    task: None,
+                    decision: None,
+                    milestone_title: None,
+                    document_rel: None,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 fn inventory_root(root: &Path) -> Result<Inventory, ImportPreviewError> {
     if !root.is_dir() {
         return Err(ImportPreviewError::InvalidInput(format!(
@@ -1413,7 +1511,18 @@ fn inventory_root(root: &Path) -> Result<Inventory, ImportPreviewError> {
     let project = open_project_readonly(&canonical);
     let mut elements: Vec<RawElement> = Vec::new();
     if let Ok(context) = &project {
-        inventory_project_elements(&canonical, "", "source", context, &mut elements)?;
+        match read_backlogmd_v2_workspace(&canonical).map_err(ImportPreviewError::InvalidInput)? {
+            Some(workspace) => inventory_backlogmd_v2_elements(
+                &canonical,
+                "source",
+                context,
+                &workspace,
+                &mut elements,
+            )?,
+            None => {
+                inventory_project_elements(&canonical, "", "source", context, &[], &mut elements)?
+            }
+        }
     } else if let Some(file) = &workspace_file {
         inventory_workspace_elements(&canonical, file, &mut elements)?;
     } else {
@@ -1457,7 +1566,18 @@ fn inventory_destination(root: &Path) -> Result<Inventory, ImportPreviewError> {
     let project = open_project_readonly(&canonical);
     let mut elements: Vec<RawElement> = Vec::new();
     if let Ok(context) = &project {
-        inventory_project_elements(&canonical, "", "source", context, &mut elements)?;
+        match read_backlogmd_v2_workspace(&canonical).map_err(ImportPreviewError::InvalidInput)? {
+            Some(workspace) => inventory_backlogmd_v2_elements(
+                &canonical,
+                "source",
+                context,
+                &workspace,
+                &mut elements,
+            )?,
+            None => {
+                inventory_project_elements(&canonical, "", "source", context, &[], &mut elements)?
+            }
+        }
     } else if let Some(file) = &workspace_file {
         inventory_workspace_elements(&canonical, file, &mut elements)?;
     } else {
