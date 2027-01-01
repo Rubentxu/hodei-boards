@@ -177,7 +177,7 @@ def generate_corpus(root: Path, count: int) -> dict:
         directory = {"archived": archive_dir, "legacy": legacy_dir}.get(kind, tasks_dir)
         file = directory / f"task-{position} - Synthetic task {position}.md"
         file.write_text(text, encoding="utf-8")
-        return len(text.encode("utf-8")), archived, kind
+        return len(text.encode("utf-8")), _archived, kind
 
     by_status = {"todo": 0, "doing": 0, "done": 0, "archived": 0, "legacy": 0}
     total_bytes = 0
