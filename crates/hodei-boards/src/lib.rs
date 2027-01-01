@@ -112,6 +112,8 @@ pub(crate) mod milestone_presentation;
 pub mod mcp;
 pub mod mcp_remote;
 /// Multi-project portfolio use cases (HDB-41 / UX-03).
+/// Personal-profile composition over managed local projects (HDB-386).
+pub mod personal_project;
 pub mod portfolio;
 /// Operational PostgreSQL migration cycle (HDB-426 / R14): plan,
 /// migrate, observe and application readiness over the existing

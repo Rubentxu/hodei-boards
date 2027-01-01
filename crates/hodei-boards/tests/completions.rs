@@ -81,6 +81,18 @@ fn complete_offers_subcommands_and_flags() {
     );
     let flags = complete("hodei-boards task list --st");
     assert!(flags.contains(&"--status".to_string()), "{flags:?}");
+    for op in ["create", "edit", "view", "list"] {
+        let personal = complete(&format!("hodei-boards task {op} --pe"));
+        assert!(
+            personal.contains(&"--personal".to_string()),
+            "--personal missing for task {op}: {personal:?}"
+        );
+    }
+    let init_personal = complete("hodei-boards init --pe");
+    assert!(
+        init_personal.contains(&"--personal".to_string()),
+        "{init_personal:?}"
+    );
     let board_flags = complete("hodei-boards task board-cards --st");
     assert!(
         board_flags.contains(&"--status-id".to_string()),

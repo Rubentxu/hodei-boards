@@ -1394,6 +1394,67 @@ pub fn require_writable_active_project(
     Ok(identity)
 }
 
+/// Resolves an explicit personal selection (HDB-386) through the
+/// personal catalog only: [`LocalCatalog::resolve_project`]
+/// (canonical HRN, then local alias, then directory slug), plus
+/// adopted locals by slug. A session bound to a different project
+/// is the typed [`ActiveProjectError::SessionConflict`]; an
+/// agreeing or absent session resolves normally.
+///
+/// Unlike [`resolve_active_project`], this never walks the
+/// caller's ancestors and never runs the linked-worktree rung or
+/// any Git probe: an unknown selector is
+/// [`ActiveProjectError::UnknownExplicit`] even when a legacy
+/// project root containing the working directory shares the
+/// selector as its folder name. The general resolution above
+/// keeps every rung; this variant is only for the explicit
+/// `--personal` path.
+pub fn resolve_personal_project(
+    dirs: &BoardsDirs,
+    catalog: &LocalCatalog,
+    selector: &str,
+    session: Option<&str>,
+) -> Result<ActiveProjectIdentity, ActiveProjectError> {
+    let identity = if let Some(entry) = catalog.resolve_project(selector) {
+        identity_for_catalog_entry(dirs, &entry)?
+    } else if let Some(local) = catalog.resolve_local(selector) {
+        let root = dirs.managed_project_path(&local.slug)?;
+        identity_for_root(dirs, catalog, &root)?
+    } else {
+        return Err(ActiveProjectError::UnknownExplicit(selector.to_string()));
+    };
+    if let Some(session_id) = session.map(str::trim).filter(|value| !value.is_empty()) {
+        if let Some(binding) = load_session_binding(dirs, session_id)? {
+            let session_identity = identity_for_stored_ref(dirs, catalog, &binding.project)?;
+            if !identity.same_project(&session_identity) {
+                return Err(ActiveProjectError::SessionConflict {
+                    session: session_id.to_string(),
+                    session_identity,
+                    explicit_identity: identity,
+                });
+            }
+        }
+    }
+    Ok(identity)
+}
+
+/// The write gate for [`resolve_personal_project`]: like it, plus
+/// refusing a catalogued project whose directory is
+/// [`PathStatus::Missing`]. Any refusal happens before the caller
+/// writes anywhere.
+pub fn require_writable_personal_project(
+    dirs: &BoardsDirs,
+    catalog: &LocalCatalog,
+    selector: &str,
+    session: Option<&str>,
+) -> Result<ActiveProjectIdentity, ActiveProjectError> {
+    let identity = resolve_personal_project(dirs, catalog, selector, session)?;
+    if identity.path_status == Some(PathStatus::Missing) {
+        return Err(ActiveProjectError::WriteBlockedMissing { identity });
+    }
+    Ok(identity)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1626,6 +1687,84 @@ mod tests {
             explanation.source,
             Some(ActiveProjectSource::ExplicitSelection)
         );
+        let _ = fs::remove_dir_all(&scratch);
+        cleanup_base(&dirs);
+    }
+
+    #[test]
+    fn personal_resolution_uses_the_catalog_only() {
+        let dirs = temp_dirs("personal-only");
+        let scratch = scratch_dir("personal-only");
+        let (catalog, alpha, beta) = catalog_fixture(&dirs);
+        let legacy = scratch.join("legacyproj");
+        seed_clone(&legacy, "LegacyProj");
+        let inside = legacy.join("sub");
+        fs::create_dir_all(&inside).expect("inside legacy root");
+
+        // The general resolution still matches the legacy ancestor
+        // by folder name; the personal variant must not.
+        let general = resolve_active_project(
+            &dirs,
+            &catalog,
+            &ActiveProjectRequest::new(&inside).with_explicit_name("legacyproj"),
+        )
+        .expect("general resolution matches the ancestor");
+        assert!(
+            general
+                .root
+                .as_deref()
+                .is_some_and(|root| root.ends_with("legacyproj")),
+            "{general:?}"
+        );
+        let error = resolve_personal_project(&dirs, &catalog, "legacyproj", None)
+            .expect_err("unknown personal selector must not match the ancestor");
+        assert!(
+            matches!(error, ActiveProjectError::UnknownExplicit(ref name) if name == "legacyproj"),
+            "{error}"
+        );
+
+        // A catalogued slug resolves for reading even while its
+        // directory is Missing; the writable gate refuses it.
+        let identity = resolve_personal_project(&dirs, &catalog, &alpha.slug, None)
+            .expect("catalogued slug resolves");
+        assert_eq!(identity.catalog_hrn, Some(alpha.hrn.canonical()));
+        assert_eq!(identity.path_status, Some(PathStatus::Missing));
+        let error = require_writable_personal_project(&dirs, &catalog, &alpha.slug, None)
+            .expect_err("Missing must block personal writes");
+        assert!(
+            matches!(error, ActiveProjectError::WriteBlockedMissing { .. }),
+            "{error}"
+        );
+
+        // Session rules apply unchanged: a contrary explicit
+        // selection conflicts, an agreeing one resolves.
+        for entry in [&alpha, &beta] {
+            let root = dirs
+                .managed_project_path(&entry.slug)
+                .expect("managed path");
+            fs::create_dir_all(root.join("backlog/tasks")).expect("seed managed dirs");
+            fs::write(
+                root.join("backlog/config.yml"),
+                format!(
+                    "project_name: {}\nstatuses: [To Do, Done]\ntask_prefix: T\n",
+                    entry.slug
+                ),
+            )
+            .expect("seed managed config");
+        }
+        let alpha_identity = identity_for_catalog_entry(&dirs, &alpha).expect("alpha identity");
+        bind_session_project(&dirs, "agent-1", &alpha_identity).expect("bind");
+        let error = require_writable_personal_project(&dirs, &catalog, &beta.slug, Some("agent-1"))
+            .expect_err("contrary personal selection must conflict");
+        assert!(
+            matches!(error, ActiveProjectError::SessionConflict { .. }),
+            "{error}"
+        );
+        let resolved =
+            require_writable_personal_project(&dirs, &catalog, &alpha.slug, Some("agent-1"))
+                .expect("agreeing personal selection resolves");
+        assert_eq!(resolved.catalog_hrn, Some(alpha.hrn.canonical()));
+
         let _ = fs::remove_dir_all(&scratch);
         cleanup_base(&dirs);
     }

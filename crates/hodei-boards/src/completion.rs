@@ -136,8 +136,11 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--include-remote",
             "--integration-mode",
             "--no-git",
+            "--personal",
+            "--slug",
             "--task-prefix",
             "--web-port",
+            "--writer",
             "--zero-padded-ids",
         ]),
         ["browser"] => out.extend(["--host", "--port"]),
@@ -247,6 +250,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
         ["task"] | ["draft"] | ["doc"] | ["decision"] | ["search"] => {
             out.extend(["--json", "--plain"])
         }
+        ["task", "create"] | ["task", "edit"] | ["task", "view"] => out.extend(["--personal"]),
         ["task", "next"] => out.extend([
             "--actor", "--budget", "--claim", "--json", "--plain", "--ttl",
         ]),
@@ -296,6 +300,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--milestone",
             "--needs-feedback",
             "--parent",
+            "--personal",
             "--plain",
             "--priority",
             "--project",

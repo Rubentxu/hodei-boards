@@ -20,7 +20,8 @@ pub use active::{
     active_project_preference_path, bind_session_project, clear_active_project_preference,
     detach_session_project, discover_projects_under, explain_active_project,
     load_active_project_preference, load_session_binding, require_writable_active_project,
-    resolve_active_project, save_active_project_preference, session_binding_path,
+    require_writable_personal_project, resolve_active_project, resolve_personal_project,
+    save_active_project_preference, session_binding_path,
     ActiveProjectCandidate, ActiveProjectError, ActiveProjectExplanation, ActiveProjectIdentity,
     ActiveProjectRequest, ActiveProjectSource, DiscoveredProject, ExplicitProjectRef,
     ProjectDiscovery, SessionBinding, SessionConflictExplanation, StoredProjectRef,
@@ -30,9 +31,9 @@ pub use backlogmd_v2::{
     is_path_like_mount, read_backlogmd_v2_workspace, BacklogMd2xProject, BacklogMd2xWorkspace,
 };
 pub use catalog::{
-    personal_workspace_for, CatalogError, GroupEntry, LocalCatalog, LocalProjectEntry, PathStatus,
-    ProjectEntry, ReassignmentPolicy, RebuildReport, RefreshReport, WorkspaceEntry,
-    PERSONAL_WORKSPACE_NAME, PERSONAL_WORKSPACE_PATH,
+    derive_project_slug, next_free_project_slug, personal_workspace_for, CatalogError, GroupEntry,
+    LocalCatalog, LocalProjectEntry, PathStatus, ProjectEntry, ReassignmentPolicy, RebuildReport,
+    RefreshReport, WorkspaceEntry, PERSONAL_WORKSPACE_NAME, PERSONAL_WORKSPACE_PATH,
 };
 pub use dirs::{
     app_dirs, clear_cache, credential_account, load_instance_aliases, load_personal_preferences,
