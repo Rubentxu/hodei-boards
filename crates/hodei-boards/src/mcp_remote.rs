@@ -1691,7 +1691,7 @@ async fn handle_tool_call(
                 "unauthenticated",
             )
         }
-        Err(HostedToolError::InvalidArguments) => {
+        Err(HostedToolError::InvalidArguments(message)) => {
             let _ = state.take_cancellation(session_id, &cancelled_key);
             state.receipt(
                 Some(&auth.subject),
@@ -1700,7 +1700,40 @@ async fn handle_tool_call(
                 "tools/call",
                 "invalid_arguments",
             );
-            rpc_error(StatusCode::OK, request_id, -32602, "invalid tool arguments")
+            let message = if message.is_empty() {
+                "invalid tool arguments".to_string()
+            } else {
+                message
+            };
+            rpc_error(StatusCode::OK, request_id, -32602, &message)
+        }
+        Err(HostedToolError::StaleCursor(message)) => {
+            // Distinguishable from invalid arguments: a tool-level
+            // stale-cursor result the client answers by restarting
+            // pagination, never by fixing its arguments.
+            let _ = state.take_cancellation(session_id, &cancelled_key);
+            state.receipt(
+                Some(&auth.subject),
+                Some(session_id),
+                request_id.as_ref(),
+                "tools/call",
+                "stale_cursor",
+            );
+            let message = if message.is_empty() {
+                crate::query_core::QueryError::stale_cursor()
+                    .message()
+                    .to_string()
+            } else {
+                message
+            };
+            json_response(
+                StatusCode::OK,
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": tool_error_result(message),
+                }),
+            )
         }
         Err(error) => {
             let _ = state.take_cancellation(session_id, &cancelled_key);

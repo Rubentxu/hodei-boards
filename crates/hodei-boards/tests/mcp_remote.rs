@@ -1328,3 +1328,79 @@ async fn protocol_version_rejection_consumes_cancellation_marker() {
         "the rejected call must consume the marker"
     );
 }
+
+/// Query taxonomy (HDB-362 correction): a core 400 reaches the
+/// remote client as the historical `-32602` invalid-arguments
+/// kind but carrying its validation message (blank `statusId`
+/// included), while a valid page still returns normally.
+#[tokio::test]
+async fn board_cards_validation_keeps_message_over_remote_mcp() {
+    let setup = setup("query-taxonomy").await;
+    let app = setup.composition.public_router.clone();
+    let (alice, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+
+    let blank = post(
+        app.clone(),
+        Some(ALICE_TOKEN),
+        Some(&alice),
+        None,
+        MCP_PATH,
+        rpc(
+            json!(10),
+            "tools/call",
+            json!({"name": "board_cards", "arguments": {"statusId": "  ", "limit": 3}}),
+        ),
+    )
+    .await;
+    assert_eq!(blank.status, StatusCode::OK, "blank: {}", blank.body);
+    assert_eq!(blank.body["error"]["code"], json!(-32602), "blank: {}", blank.body);
+    assert_eq!(
+        blank.body["error"]["message"], "invalid statusId",
+        "blank: {}",
+        blank.body
+    );
+
+    let bad_limit = post(
+        app.clone(),
+        Some(ALICE_TOKEN),
+        Some(&alice),
+        None,
+        MCP_PATH,
+        rpc(
+            json!(11),
+            "tools/call",
+            json!({"name": "board_cards", "arguments": {"limit": 0}}),
+        ),
+    )
+    .await;
+    assert_eq!(bad_limit.body["error"]["code"], json!(-32602), "limit: {}", bad_limit.body);
+    let message = bad_limit.body["error"]["message"]
+        .as_str()
+        .expect("limit message");
+    assert!(
+        message.contains("invalid limit"),
+        "core 400 message must survive to the client: {message}"
+    );
+
+    let valid = post(
+        app.clone(),
+        Some(ALICE_TOKEN),
+        Some(&alice),
+        None,
+        MCP_PATH,
+        rpc(
+            json!(12),
+            "tools/call",
+            json!({"name": "board_cards", "arguments": {"limit": 5}}),
+        ),
+    )
+    .await;
+    assert_eq!(valid.status, StatusCode::OK, "valid: {}", valid.body);
+    assert_eq!(valid.body["result"]["isError"], false, "valid: {}", valid.body);
+    assert_eq!(
+        valid.body["result"]["structuredContent"]["items"][0]["taskRef"]["id"],
+        "TASK-1",
+        "valid: {}",
+        valid.body
+    );
+}

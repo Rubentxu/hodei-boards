@@ -642,6 +642,7 @@ async fn build_hosted() -> (
     hodei_boards::hosted::TrustedScope,
     Arc<HostedAuthorizer>,
     HostedCorpus,
+    Arc<InMemoryCorpusLoader>,
 ) {
     let registry = Arc::new(RegistryService::new(
         Arc::new(InMemoryRegistryStore::new()),
@@ -692,12 +693,12 @@ async fn build_hosted() -> (
     let service = Arc::new(HostedQueryService::new(
         authorizer.clone(),
         registry,
-        loader,
+        loader.clone(),
     ));
     let scope = service
         .scope_for_source(&alice, &source_hrn())
         .expect("scope");
-    (service, alice, bob, scope, authorizer, corpus)
+    (service, alice, bob, scope, authorizer, corpus, loader)
 }
 
 async fn remote_walk(
@@ -882,7 +883,7 @@ async fn webmcp_board_and_history_cursor_parity() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn remote_mcp_sequence_parity_and_denials() {
-    let (service, alice, bob, scope, authorizer, corpus) = build_hosted().await;
+    let (service, alice, bob, scope, authorizer, corpus, loader) = build_hosted().await;
 
     // Alice sees the whole fixture: same sequences as the GUI.
     let remote_global = remote_walk(&service, "alice", "board_cards", json!({ "limit": 3 }))
@@ -978,6 +979,52 @@ async fn remote_mcp_sequence_parity_and_denials() {
         archived_sequence.len(),
         expected_archived.len(),
         "archived marks must cover exactly the archived specs: {archived_sequence:?}"
+    );
+
+    // Taxonomy (HDB-362 correction): blank statusId is invalid
+    // arguments with its message on the remote surface too, and
+    // a core 400 keeps its validation message instead of
+    // collapsing to the generic wording.
+    let blank = remote_walk(
+        &service,
+        "alice",
+        "board_cards",
+        json!({ "statusId": "  ", "limit": 3 }),
+    )
+    .await;
+    assert!(
+        matches!(blank, Err(HostedToolError::InvalidArguments(ref message)) if message == "invalid statusId"),
+        "blank statusId must be invalid arguments with message: {blank:?}"
+    );
+    let bad_limit =
+        remote_walk(&service, "alice", "board_cards", json!({ "limit": 0 })).await;
+    assert!(
+        matches!(bad_limit, Err(HostedToolError::InvalidArguments(ref message)) if message.contains("limit")),
+        "a core 400 must keep its message: {bad_limit:?}"
+    );
+
+    // A cursor whose anchor left the snapshot between pages is
+    // the distinguishable stale-cursor failure (409), not
+    // invalid arguments. The first global page anchors on
+    // TASK-2; removing it from the corpus orphans the cursor.
+    let anchor_cursor = remote_global[0].1.clone().expect("first page cursor");
+    let mut shrunk = corpus.clone();
+    shrunk.tasks.retain(|task| task.id != "TASK-2");
+    loader.insert(&source_hrn(), shrunk);
+    let stale = call_hosted_tool(
+        &TestAuthenticator,
+        &Credentials::bearer("alice"),
+        &service,
+        HostedToolCall {
+            source_hrn: source_hrn().canonical(),
+            name: "board_cards".to_string(),
+            arguments: json!({ "limit": 3, "after": anchor_cursor }),
+        },
+    )
+    .await;
+    assert!(
+        matches!(stale, Err(HostedToolError::StaleCursor(ref message)) if message.starts_with("stale cursor")),
+        "orphaned anchor must be a distinguishable stale cursor: {stale:?}"
     );
     let _ = bob;
 }
