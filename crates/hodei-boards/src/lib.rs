@@ -113,6 +113,7 @@ pub mod mcp;
 pub mod mcp_remote;
 /// Multi-project portfolio use cases (HDB-41 / UX-03).
 pub mod portfolio;
+pub(crate) mod query_core;
 pub mod registry;
 /// Bounded semantic explanation composed from eligibility and
 /// evidence, shared by UI/API, MCP and CLI (HDB-37 / SEM-01).

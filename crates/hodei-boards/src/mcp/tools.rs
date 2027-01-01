@@ -106,6 +106,8 @@ pub(crate) fn list_tools(project: Option<&ProjectContext>) -> Value {
             let schema = match name {
                 "task_create" => schemas::task_create_schema(config),
                 "task_search" => schemas::task_search_schema(config),
+                "board_cards" => schemas::board_cards_schema(config),
+                "history_tasks" => schemas::history_tasks_schema(config),
                 _ => entry.get("schema").cloned().unwrap_or_else(|| json!({})),
             };
             let mut tool = Map::new();
@@ -277,6 +279,8 @@ fn call_tool_inner(
         None => match name {
             "task_create" => schemas::task_create_schema(config),
             "task_search" => schemas::task_search_schema(config),
+            "board_cards" => schemas::board_cards_schema(config),
+            "history_tasks" => schemas::history_tasks_schema(config),
             _ => entry.get("schema").cloned().unwrap_or_else(|| json!({})),
         },
     };
@@ -310,6 +314,8 @@ fn dispatch(
         "capabilities_describe" => Ok(capabilities_describe(args)),
         "task_view" => Ok(task_view(project, args)),
         "task_list" => Ok(task_list(project, args)),
+        "board_cards" => Ok(board_cards(project, args)),
+        "history_tasks" => Ok(history_tasks(project, args)),
         "task_search" => Ok(task_search(project, args)),
         "task_create" => Ok(task_create(project, args)),
         "task_edit" => Ok(task_edit(project, args)),
@@ -1424,6 +1430,168 @@ fn task_search(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         lines.push(format_task_summary_line(candidate, true));
     }
     text_result(lines.join("\n"))
+}
+
+
+/// Builds the shared local identity for cursor binding (HDB-362):
+/// canonical root and the local principal, like CLI and HTTP local.
+fn local_query_identity(project: &ProjectContext) -> crate::query_core::QueryIdentity {
+    let root = std::fs::canonicalize(&project.root)
+        .unwrap_or_else(|_| project.root.clone())
+        .to_string_lossy()
+        .into_owned();
+    crate::query_core::QueryIdentity {
+        project_id: String::new(),
+        root,
+        source: "local".to_string(),
+        principal: "local".to_string(),
+    }
+}
+
+/// Maps one core query failure to the MCP error shape (HDB-362):
+/// 400 is a validation error, 409 a stale cursor; neither carries
+/// record content.
+fn query_tool_error(error: &crate::query_core::QueryError) -> Value {
+    let code = if error.status() == 409 {
+        "STALE_CURSOR"
+    } else {
+        "VALIDATION_ERROR"
+    };
+    error_result(code, error.message(), None)
+}
+
+/// Reads the integer `limit` argument through the shared parser.
+fn limit_arg(args: &Map<String, Value>) -> Result<Option<String>, Value> {
+    match number_arg(args, "limit") {
+        None => Ok(None),
+        Some(value) if value.fract() == 0.0 => Ok(Some((value as i64).to_string())),
+        Some(_) => Err(error_result(
+            "VALIDATION_ERROR",
+            "limit must be an integer between 1 and 100.",
+            None,
+        )),
+    }
+}
+
+/// Reads one board-cards page through the shared query core.
+fn board_cards(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let limit_raw = match limit_arg(args) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    let limit = match crate::query_core::parse_limit_value(limit_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return query_tool_error(&error),
+    };
+    let status_id = str_arg(args, "statusId").filter(|v| !v.trim().is_empty());
+    let (loaded, _) = match task::load_tasks_card_light(project) {
+        Ok(pair) => pair,
+        Err(error) => {
+            return error_result("STORAGE_ERROR", &error.to_string(), None);
+        }
+    };
+    let configured = crate::query_core::configured_statuses(&project.config);
+    let identity = local_query_identity(project);
+    let request = crate::query_core::BoardCardsRequest {
+        status_id,
+        limit,
+        after: str_arg(args, "after"),
+    };
+    match crate::query_core::board_cards_page(
+        loaded,
+        &configured,
+        &project.config,
+        &identity,
+        &request,
+    ) {
+        Ok(page) => structured_result(
+            format!("{} cards (total {})", page.items.len(), page.total_visible),
+            crate::query_core::page_json(&page, &identity.root),
+        ),
+        Err(error) => query_tool_error(&error),
+    }
+}
+
+/// Reads one history-tasks page through the shared query core.
+fn history_tasks(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let limit_raw = match limit_arg(args) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    let limit = match crate::query_core::parse_limit_value(limit_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return query_tool_error(&error),
+    };
+    let scope = match crate::query_core::parse_history_scope(str_arg(args, "scope").as_deref()) {
+        Ok(value) => value,
+        Err(error) => return query_tool_error(&error),
+    };
+    let unknown_date = match bool_arg(args, "unknownDate") {
+        Some(value) => value,
+        None => match str_arg(args, "unknownDate") {
+            Some(raw) => match crate::query_core::parse_unknown_date(Some(&raw)) {
+                Ok(value) => value,
+                Err(error) => return query_tool_error(&error),
+            },
+            None => false,
+        },
+    };
+    let tz_raw = number_arg(args, "tzOffsetMinutes").map(|v| (v as i64).to_string());
+    let tz_offset_minutes =
+        match crate::query_core::parse_tz_offset_minutes(tz_raw.as_deref()) {
+            Ok(value) => value,
+            Err(error) => return query_tool_error(&error),
+        };
+    let mut active_visible: Vec<task::Task> = Vec::new();
+    if matches!(
+        scope,
+        crate::query_core::HistoryScope::Completed | crate::query_core::HistoryScope::All
+    ) {
+        match task::load_tasks_card_light(project) {
+            Ok((tasks, _)) => active_visible = tasks,
+            Err(error) => return error_result("STORAGE_ERROR", &error.to_string(), None),
+        }
+    }
+    let mut archived_visible: Vec<task::Task> = Vec::new();
+    if matches!(
+        scope,
+        crate::query_core::HistoryScope::Archived | crate::query_core::HistoryScope::All
+    ) {
+        match task::load_archived_tasks_card_light(project) {
+            Ok((tasks, _)) => archived_visible = tasks,
+            Err(error) => return error_result("STORAGE_ERROR", &error.to_string(), None),
+        }
+    }
+    let configured = crate::query_core::configured_statuses(&project.config);
+    let identity = local_query_identity(project);
+    let text = |name: &str| str_arg(args, name).filter(|v| !v.trim().is_empty());
+    let request = crate::query_core::HistoryTasksRequest {
+        scope,
+        from: text("from"),
+        until: text("until"),
+        q: text("q"),
+        assignee: text("assignee"),
+        tag: text("tag"),
+        milestone: text("milestone"),
+        unknown_date,
+        tz_offset_minutes,
+        limit,
+        after: str_arg(args, "after"),
+    };
+    match crate::query_core::history_tasks_page(
+        active_visible,
+        archived_visible,
+        &configured,
+        &project.config,
+        &identity,
+        &request,
+    ) {
+        Ok(page) => structured_result(
+            format!("{} tasks (total {})", page.items.len(), page.total_visible),
+            crate::query_core::page_json(&page, &identity.root),
+        ),
+        Err(error) => query_tool_error(&error),
+    }
 }
 
 /// Creates one task.
@@ -3115,5 +3283,100 @@ pub(crate) fn call_workspace_tool(
             };
             call_tool_fresh(&context, &inner, args)
         }
+    }
+}
+
+#[cfg(test)]
+mod parity_tests {
+    use super::*;
+
+    fn fixture_project() -> ProjectContext {
+        let root = std::env::temp_dir().join(format!(
+            "hodei-boards-hdb362-mcp-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let backlog = root.join("backlog");
+        for dir in ["tasks", "drafts", "archive/tasks", ".locks"] {
+            std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
+        }
+        std::fs::write(
+            backlog.join("config.yml"),
+            "project_name: \"MCP Parity Fixture\"\ndefault_status: \"Todo\"\nstatuses: [\"To Do\", \"Doing\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: '/usr/bin/true'\nauto_open_browser: false\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\nremote_operations: false\nauto_commit: false\nfilesystem_only: true\nbypass_git_hooks: false\ncheck_active_branches: false\nactive_branch_days: 30\ntask_prefix: \"task\"\n",
+        )
+        .expect("config");
+        let write = |id: &str, status: &str, extra: &str| {
+            let content = format!(
+                "---\nid: {id}\ntitle: {id} title\nstatus: {status}\nassignee: [ana]\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\nlabels: [backend]\ndependencies: []\npriority: medium\n{extra}---\n\n## Description\n\nBody.\n"
+            );
+            std::fs::write(
+                backlog.join("tasks").join(format!("{}.md", id.to_lowercase())),
+                content,
+            )
+            .expect("task file");
+        };
+        write("TASK-1", "To Do", "ordinal: 20\n");
+        write(
+            "TASK-2",
+            "Done",
+            "completed_at: '2026-01-10T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+        );
+        write(
+            "TASK-3",
+            "Done",
+            "completed_at: '2026-01-20T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+        );
+        ProjectContext::open(&root).expect("project")
+    }
+
+    fn args(value: Value) -> Map<String, Value> {
+        value.as_object().expect("args object").clone()
+    }
+
+    fn structured_ids(result: &Value) -> Vec<String> {
+        result["structuredContent"]["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["taskRef"]["id"].as_str().expect("id").to_string())
+            .collect()
+    }
+
+    #[test]
+    fn board_and_history_tools_page_through_the_shared_core() {
+        let project = fixture_project();
+        let listed = list_tools(Some(&project));
+        let names: Vec<&str> = listed["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        assert!(names.contains(&"board_cards"), "{names:?}");
+        assert!(names.contains(&"history_tasks"), "{names:?}");
+
+        let first = board_cards(&project, &args(json!({ "limit": 2 })));
+        assert_eq!(structured_ids(&first), ["TASK-1", "TASK-2"]);
+        let cursor = first["structuredContent"]["nextCursor"]
+            .as_str()
+            .expect("next cursor")
+            .to_string();
+        let second = board_cards(&project, &args(json!({ "limit": 2, "after": cursor })));
+        assert_eq!(structured_ids(&second), ["TASK-3"]);
+        assert_eq!(second["structuredContent"]["nextCursor"], Value::Null);
+        assert_eq!(second["structuredContent"]["totalVisible"], 3);
+
+        let history = history_tasks(&project, &args(json!({ "scope": "completed", "limit": 10 })));
+        assert_eq!(structured_ids(&history), ["TASK-3", "TASK-2"]);
+
+        // A foreign cursor (other variant) is a validation error, not a page.
+        let foreign = history_tasks(
+            &project,
+            &args(json!({ "scope": "archived", "limit": 2, "after": cursor })),
+        );
+        assert_eq!(foreign["isError"], true);
     }
 }

@@ -130,34 +130,23 @@
 //! is no honest complete audit to serve, so none is simulated.
 //! The history rows themselves carry the vigente stamps only.
 
-use std::cmp::Ordering;
-
 use axum::extract::{Extension, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use hodei_authz::VerifiedContext;
-use hodei_boards_backlog::locks::sha256_hex;
-use hodei_boards_backlog::task::{
-    self, history_stamp, load_archived_tasks_card_light, load_tasks_card_light, Task,
-    TaskCardLoadStats,
-};
+use hodei_boards_backlog::task::{load_archived_tasks_card_light, load_tasks_card_light, Task, TaskCardLoadStats};
 use serde_json::{json, Value};
 
 use super::task_read::{list_claim_summaries_counted, TaskClaimSummary};
 use super::{configured_statuses, error_response, json_response, query_first, query_pairs};
+use crate::query_core::{
+    checklist_counts, parse_date_range, parse_instant_micros, parse_limit_value,
+    parse_tz_offset_minutes, parse_unknown_date, BoardCardsRequest, CorePage, HistoryScope,
+    HistoryTasksRequest, QueryError, QueryIdentity,
+};
 
-/// Cursor wire version. Bumped to 3 by HDB-361: the fingerprint now
-/// binds the resolved date range and the combined history filters,
-/// so a version-2 cursor is foreign to this contract (400), never
-/// silently reinterpreted.
-const CURSOR_VERSION: u32 = 3;
-const ROUTE_BOARD_CARDS: &str = "board-cards";
-const ROUTE_HISTORY_TASKS: &str = "history-tasks";
-const ORDER_BOARD: &str = "status,ordinal,id,origin,file";
-const ORDER_BOARD_TERMINAL: &str = "event-desc,id,origin,file";
-const ORDER_HISTORY: &str = "event-desc,id,origin,file";
-const DEFAULT_LIMIT: usize = 20;
-const MAX_LIMIT: usize = 100;
+#[allow(unused_imports)]
+use crate::query_core::{parse_history_scope};
 
 /// Failure of one card page read, already classified for HTTP.
 #[derive(Debug)]
@@ -174,13 +163,6 @@ impl CardPageError {
         }
     }
 
-    fn stale_cursor() -> Self {
-        Self {
-            status: StatusCode::CONFLICT,
-            message: "stale cursor: the snapshot changed and its anchor is no longer in this view; restart pagination".to_string(),
-        }
-    }
-
     fn internal(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
@@ -189,62 +171,21 @@ impl CardPageError {
     }
 
     /// Renders the failure with the shared JSON error shape.
-    fn into_response(self) -> Response {
+    pub(super) fn into_response(self) -> Response {
         error_response(self.status, &self.message)
     }
 }
 
-pub(super) type CardPageResult<T> = Result<T, CardPageError>;
-
-/// `GET /api/board/cards` parameters.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct BoardCardsRequest {
-    pub(super) status_id: Option<String>,
-    pub(super) limit: usize,
-    pub(super) after: Option<String>,
-}
-
-/// History universe selector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum HistoryScope {
-    All,
-    Completed,
-    Archived,
-}
-
-impl HistoryScope {
-    fn canonical(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Completed => "completed",
-            Self::Archived => "archived",
+impl From<QueryError> for CardPageError {
+    fn from(error: QueryError) -> Self {
+        Self {
+            status: StatusCode::from_u16(error.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+            message: error.message().to_string(),
         }
     }
 }
 
-/// `GET /api/history/tasks` parameters (scope and date range from
-/// HDB-359; combined text/assignee/tag/milestone filters, the
-/// Unknown-only selector and the fixed zone offset from HDB-361).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct HistoryTasksRequest {
-    pub(super) scope: HistoryScope,
-    pub(super) from: Option<String>,
-    pub(super) until: Option<String>,
-    /// Case-insensitive substring over task id and title.
-    pub(super) q: Option<String>,
-    /// Exact assignee match (leading `@` ignored, case-insensitive).
-    pub(super) assignee: Option<String>,
-    /// Exact label match (case-insensitive).
-    pub(super) tag: Option<String>,
-    /// Exact milestone match (case-insensitive).
-    pub(super) milestone: Option<String>,
-    /// `true` selects only rows whose event stamp is Unknown.
-    pub(super) unknown_date: bool,
-    /// Fixed offset east of UTC, in minutes, for date-only bounds.
-    pub(super) tz_offset_minutes: i32,
-    pub(super) limit: usize,
-    pub(super) after: Option<String>,
-}
+pub(super) type CardPageResult<T> = Result<T, CardPageError>;
 
 /// One light card, projected from a card-light task. Only the page
 /// being served pays for this projection plus its claim summary.
@@ -257,8 +198,8 @@ pub(super) struct CardSummary {
     pub(super) status: String,
     pub(super) assignee: Vec<String>,
     pub(super) tags: Vec<String>,
-    /// Milestone scalar retained by the card-light projection
-    /// (HDB-361); `None` when the task names no milestone.
+    /// Milestone scalar retained by the card-light projection;
+    /// `None` when the task names no milestone.
     pub(super) milestone: Option<String>,
     pub(super) checklist_done: usize,
     pub(super) checklist_total: usize,
@@ -287,119 +228,12 @@ pub(super) struct CardPageRead {
     pub(super) claim_reads: usize,
 }
 
-/// Identity anchor of one row inside a sorted universe: the cursor
-/// resumes after the row carrying this exact identity.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct CardAnchor {
-    origin: String,
-    id: String,
-    file_name: String,
-}
-
-/// Decoded cursor payload (the wire form is its hex encoding).
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct CursorPayload {
-    route: String,
-    fingerprint: String,
-    revision: String,
-    last: CardAnchor,
-}
-
 fn source_of(task: &Task) -> &'static str {
     if task.archived {
         "archived"
     } else {
         "local"
     }
-}
-
-/// Origin directory of one row (`local`, `archive` or `legacy`):
-/// the identity component that keeps `archive/tasks` and the legacy
-/// `completed/` directory apart even when id and file name coincide
-/// (M1). The wire `source` above stays the coarse archived/local
-/// label; identity is never built from it.
-fn origin_of(task: &Task) -> &'static str {
-    task.origin.as_str()
-}
-
-fn file_name_of(task: &Task) -> String {
-    task.file_path
-        .as_ref()
-        .and_then(|path| path.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
-fn anchor_of(task: &Task) -> CardAnchor {
-    CardAnchor {
-        origin: origin_of(task).to_string(),
-        id: task.id.clone(),
-        file_name: file_name_of(task),
-    }
-}
-
-fn hex_encode(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
-}
-
-fn hex_decode(text: &str) -> Option<Vec<u8>> {
-    let bytes = text.as_bytes();
-    if bytes.len() % 2 != 0 {
-        return None;
-    }
-    let value = |byte: u8| -> Option<u8> {
-        match byte {
-            b'0'..=b'9' => Some(byte - b'0'),
-            b'a'..=b'f' => Some(byte - b'a' + 10),
-            b'A'..=b'F' => Some(byte - b'A' + 10),
-            _ => None,
-        }
-    };
-    let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks(2) {
-        out.push((value(pair[0])? << 4) | value(pair[1])?);
-    }
-    Some(out)
-}
-
-/// Encodes one cursor payload. The encoding is opaque by contract
-/// (clients must not parse it); it is not encrypted and carries no
-/// secret — the fingerprint inside is a one-way hash.
-fn encode_cursor(payload: &CursorPayload) -> String {
-    let value = json!({
-        "v": CURSOR_VERSION,
-        "route": payload.route,
-        "fp": payload.fingerprint,
-        "rev": payload.revision,
-        "id": payload.last.id,
-        "file": payload.last.file_name,
-        "org": payload.last.origin,
-    });
-    hex_encode(value.to_string().as_bytes())
-}
-
-fn decode_cursor(raw: &str) -> CardPageResult<CursorPayload> {
-    let invalid = || CardPageError::bad_request("invalid cursor");
-    let bytes = hex_decode(raw.trim()).ok_or_else(invalid)?;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-    let field = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
-    if value.get("v").and_then(Value::as_u64) != Some(u64::from(CURSOR_VERSION)) {
-        return Err(invalid());
-    }
-    Ok(CursorPayload {
-        route: field("route").ok_or_else(invalid)?,
-        fingerprint: field("fp").ok_or_else(invalid)?,
-        revision: field("rev").ok_or_else(invalid)?,
-        last: CardAnchor {
-            origin: field("org").ok_or_else(invalid)?,
-            id: field("id").ok_or_else(invalid)?,
-            file_name: field("file").ok_or_else(invalid)?,
-        },
-    })
 }
 
 /// Canonical project identity shared with the board summary:
@@ -422,546 +256,24 @@ fn project_identity(
     (task_ref_project, root, source)
 }
 
-/// Fingerprint of everything a cursor is bound to: route, project
-/// identity, visible principal scope, filters and order. Any change
-/// makes a presented cursor foreign (400) rather than merely old.
-fn request_fingerprint(
+/// Builds the shared-core identity for this request. The principal
+/// spelling matches the pre-extraction HTTP fingerprint exactly
+/// (verified principal debug form, `"local"` otherwise), so local
+/// cursors stay portable across the GUI, CLI and MCP surfaces.
+fn query_identity(
     state: &super::LocalApiState,
     context: &Option<Extension<VerifiedContext>>,
     root: &str,
     source: &str,
-    route: &str,
-    order: &str,
-    filters: &[String],
-) -> String {
-    let principal = match super::LocalApiState::hosted_context(context) {
-        Some(verified) => format!("{:?}", verified.principal()),
-        None => "local".to_string(),
-    };
-    let mut parts = vec![
-        route.to_string(),
-        state.project_id.clone().unwrap_or_default(),
-        root.to_string(),
-        source.to_string(),
-        principal,
-        order.to_string(),
-    ];
-    parts.extend(filters.iter().cloned());
-    sha256_hex(parts.join("\u{0}").as_bytes())
-}
-
-/// Snapshot revision of one universe: a hash over its identity
-/// rows (origin directory, file name, file stamp) and the configured
-/// statuses the universe was filtered with. Rows are the visible,
-/// filtered set, so a change to a withheld file does not churn
-/// every cursor, while any visible change — content edit (stamp
-/// change), add, delete, rename, reorder — moves the revision.
-/// The stamp shares the task cache's declared limit: a content
-/// change preserving size, mtime, inode and mode at once is not
-/// detected until the stamps move.
-fn snapshot_revision(universe: &[Task], configured_statuses: &[String]) -> String {
-    let mut lines: Vec<String> = universe
-        .iter()
-        .map(|task| {
-            let stamp = task.file_path.as_ref().and_then(|path| {
-                std::fs::metadata(path).ok().map(|metadata| {
-                    #[cfg(unix)]
-                    let (inode, mode) = {
-                        use std::os::unix::fs::MetadataExt;
-                        (metadata.ino(), metadata.mode())
-                    };
-                    #[cfg(not(unix))]
-                    let (inode, mode) = (0u64, 0u32);
-                    let (secs, nanos) = match metadata.modified() {
-                        Ok(time) => match time.duration_since(std::time::UNIX_EPOCH) {
-                            Ok(d) => (d.as_secs() as i64, d.subsec_nanos()),
-                            Err(e) => (-(e.duration().as_secs() as i64), 0),
-                        },
-                        Err(_) => (0, 0),
-                    };
-                    format!(
-                        "{}:{}:{}:{}:{}:{}",
-                        metadata.len(),
-                        secs,
-                        nanos,
-                        inode,
-                        mode,
-                        ""
-                    )
-                })
-            });
-            format!(
-                "{}\u{0}{}\u{0}{}",
-                origin_of(task),
-                file_name_of(task),
-                stamp.unwrap_or_default()
-            )
-        })
-        .collect();
-    lines.sort();
-    sha256_hex(
-        format!(
-            "{}\u{0}statuses={}",
-            lines.join("\n"),
-            configured_statuses.join(",")
-        )
-        .as_bytes(),
-    )
-}
-
-/// Days from civil date (Howard Hinnant's algorithm); paired with
-/// the local API's `civil_from_days` for roundtrip validation.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = if year >= 0 { year } else { year - 399 } / 400;
-    let yoe = year - era * 400;
-    let mp = if month > 2 { month - 3 } else { month + 9 };
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-fn two_digits(bytes: &[u8], at: usize) -> Option<i64> {
-    let hi = *bytes.get(at)?;
-    let lo = *bytes.get(at + 1)?;
-    if !hi.is_ascii_digit() || !lo.is_ascii_digit() {
-        return None;
+) -> QueryIdentity {
+    QueryIdentity {
+        project_id: state.project_id.clone().unwrap_or_default(),
+        root: root.to_string(),
+        source: source.to_string(),
+        principal: super::LocalApiState::hosted_context(context)
+            .map(|verified| format!("{:?}", verified.principal()))
+            .unwrap_or_else(|| "local".to_string()),
     }
-    Some(i64::from(hi - b'0') * 10 + i64::from(lo - b'0'))
-}
-
-/// Parses a stored or requested instant to microseconds since the
-/// Unix epoch. Accepts `YYYY-MM-DD` (returns midnight UTC and the
-/// date-only flag), `YYYY-MM-DDTHH:MM[:SS[.frac]]` with a `Z` or
-/// `±HH:MM` zone; a missing zone reads as UTC. Invalid calendar
-/// dates (roundtrip through `civil_from_days` fails) are rejected.
-fn parse_instant_micros(raw: &str) -> Option<(i128, bool)> {
-    let text = raw.trim();
-    let bytes = text.as_bytes();
-    if bytes.len() < 10
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !bytes[0..4].iter().all(u8::is_ascii_digit)
-        || !bytes[5..7].iter().all(u8::is_ascii_digit)
-        || !bytes[8..10].iter().all(u8::is_ascii_digit)
-    {
-        return None;
-    }
-    let year: i64 = text[0..4].parse().ok()?;
-    let month: i64 = text[5..7].parse().ok()?;
-    let day: i64 = text[8..10].parse().ok()?;
-    if !(1..=12).contains(&month) {
-        return None;
-    }
-    let days = days_from_civil(year, month, day);
-    if super::civil_from_days(days) != (year, month, day) {
-        return None;
-    }
-    let day_micros = i128::from(days) * 86_400_000_000;
-    if bytes.len() == 10 {
-        return Some((day_micros, true));
-    }
-    if bytes[10] != b'T' && bytes[10] != b' ' {
-        return None;
-    }
-    let hour = two_digits(bytes, 11)?;
-    let minute = two_digits(bytes, 14)?;
-    if bytes.get(13) != Some(&b':') || hour > 23 || minute > 59 {
-        return None;
-    }
-    let mut pos = 16;
-    let mut second: i64 = 0;
-    if bytes.get(pos) == Some(&b':') {
-        second = two_digits(bytes, pos + 1)?;
-        if second > 60 {
-            return None;
-        }
-        pos += 3;
-    }
-    let mut frac_micros: i128 = 0;
-    if bytes.get(pos) == Some(&b'.') {
-        pos += 1;
-        let start = pos;
-        while bytes.get(pos).is_some_and(u8::is_ascii_digit) {
-            pos += 1;
-        }
-        if pos == start {
-            return None;
-        }
-        let digits = &text[start..pos];
-        let taken = &digits[..digits.len().min(6)];
-        frac_micros = format!("{taken:0<6}").parse().ok()?;
-    }
-    let offset_micros: i128 = match bytes.get(pos) {
-        None => 0,
-        Some(b'Z') if pos + 1 == bytes.len() => 0,
-        Some(sign @ (b'+' | b'-')) => {
-            if bytes.len() != pos + 6 || bytes[pos + 3] != b':' {
-                return None;
-            }
-            let oh = two_digits(bytes, pos + 1)?;
-            let om = two_digits(bytes, pos + 4)?;
-            if oh > 23 || om > 59 {
-                return None;
-            }
-            let secs = i128::from(oh * 3600 + om * 60) * 1_000_000;
-            if *sign == b'+' {
-                -secs
-            } else {
-                secs
-            }
-        }
-        _ => return None,
-    };
-    let tod = i128::from(hour * 3600 + minute * 60 + second) * 1_000_000;
-    Some((day_micros + tod + frac_micros + offset_micros, false))
-}
-
-/// Inclusive/exclusive upper bound of a history date range.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BoundHi {
-    Inclusive(i128),
-    Exclusive(i128),
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct DateRange {
-    from: Option<i128>,
-    until: Option<BoundHi>,
-}
-
-impl DateRange {
-    fn is_bounded(&self) -> bool {
-        self.from.is_some() || self.until.is_some()
-    }
-
-    /// Canonical fingerprint form of the resolved range: the
-    /// inclusive `from` microsecond and the EXCLUSIVE `until`
-    /// microsecond bound (an inclusive instant `until` at `v`
-    /// admits exactly the microseconds `<= v`, i.e. `< v + 1`, so
-    /// it canonicalizes to `v + 1`; a date-only `until` is already
-    /// exclusive at the next local midnight). Equivalent spellings
-    /// of one range — date at offset 0 vs midnight instant, whole
-    /// day vs its last microsecond — share this form; ranges that
-    /// resolve differently never collide.
-    fn canonical_parts(&self) -> (String, String) {
-        let from = self
-            .from
-            .map(|micros| format!("from={micros}"))
-            .unwrap_or_else(|| "from=".to_string());
-        let until = match self.until {
-            None => "until-excl=".to_string(),
-            Some(BoundHi::Exclusive(micros)) => format!("until-excl={micros}"),
-            Some(BoundHi::Inclusive(micros)) => format!("until-excl={}", micros + 1),
-        };
-        (from, until)
-    }
-
-    fn contains(&self, micros: i128) -> bool {
-        if self.from.is_some_and(|from| micros < from) {
-            return false;
-        }
-        match self.until {
-            Some(BoundHi::Inclusive(hi)) => micros <= hi,
-            Some(BoundHi::Exclusive(hi)) => micros < hi,
-            None => true,
-        }
-    }
-}
-
-/// Resolves `from`/`until` to microsecond bounds. A date-only
-/// bound names a natural day in the fixed zone offset
-/// `tz_offset_minutes` east of UTC: its local midnight is the UTC
-/// midnight minus the offset. An instant bound is absolute and
-/// ignores the offset. Callers validate the offset range.
-fn parse_date_range(
-    from: Option<&str>,
-    until: Option<&str>,
-    tz_offset_minutes: i32,
-) -> CardPageResult<DateRange> {
-    let offset_micros = i128::from(tz_offset_minutes) * 60_000_000;
-    let mut range = DateRange::default();
-    if let Some(raw) = from.filter(|v| !v.trim().is_empty()) {
-        let (micros, date_only) = parse_instant_micros(raw)
-            .ok_or_else(|| CardPageError::bad_request("invalid from date"))?;
-        range.from = Some(if date_only {
-            micros - offset_micros
-        } else {
-            micros
-        });
-    }
-    if let Some(raw) = until.filter(|v| !v.trim().is_empty()) {
-        let (micros, date_only) = parse_instant_micros(raw)
-            .ok_or_else(|| CardPageError::bad_request("invalid until date"))?;
-        range.until = Some(if date_only {
-            BoundHi::Exclusive(micros - offset_micros + 86_400_000_000)
-        } else {
-            BoundHi::Inclusive(micros)
-        });
-    }
-    if let (Some(from_micros), Some(hi)) = (range.from, range.until) {
-        let (hi_micros, exclusive) = match hi {
-            BoundHi::Inclusive(v) => (v, false),
-            BoundHi::Exclusive(v) => (v, true),
-        };
-        if from_micros > hi_micros || (exclusive && from_micros == hi_micros) {
-            return Err(CardPageError::bad_request(
-                "invalid date range: from is after until",
-            ));
-        }
-    }
-    Ok(range)
-}
-
-/// Identity tiebreak shared by both orders: oracle id order, then
-/// origin directory, then file name (the last two only matter for
-/// duplicate ids; origin plus file name keep every duplicate
-/// apart, including the same id and file name living in both
-/// `archive/tasks` and the legacy `completed/` directory).
-fn compare_identity(left: &Task, right: &Task) -> Ordering {
-    task::compare_task_ids(&left.id, &right.id)
-        .then_with(|| origin_of(left).cmp(origin_of(right)))
-        .then_with(|| file_name_of(left).cmp(&file_name_of(right)))
-}
-
-fn status_rank(status: &str, configured: &[String]) -> (usize, String) {
-    let trimmed = status.trim();
-    match configured
-        .iter()
-        .position(|known| known.trim().eq_ignore_ascii_case(trimmed))
-    {
-        Some(index) => (index, String::new()),
-        None => (configured.len(), trimmed.to_lowercase()),
-    }
-}
-
-/// Board order: configured-status position, manual position
-/// (`ordinal` ascending, tasks without one last), identity.
-fn sort_board_tasks(tasks: &mut Vec<Task>, configured: &[String]) {
-    tasks.sort_by(|left, right| {
-        status_rank(&left.status, configured)
-            .cmp(&status_rank(&right.status, configured))
-            .then_with(|| match (left.ordinal, right.ordinal) {
-                (Some(a), Some(b)) => a.cmp(&b),
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => Ordering::Equal,
-            })
-            .then_with(|| compare_identity(left, right))
-    });
-}
-
-/// Terminal-column board order: completion instant descending,
-/// unstamped rows last, identity tiebreak. The `ordinal` plays no
-/// part here by design — the finished column admits no manual
-/// reordering, so recency is the only order a reader can act on.
-fn sort_terminal_board_tasks(tasks: &mut Vec<Task>) {
-    let mut keyed: Vec<(Option<i128>, Task)> = tasks
-        .drain(..)
-        .map(|task| (history_event(&task).0, task))
-        .collect();
-    keyed.sort_by(|left, right| {
-        let primary = match (left.0, right.0) {
-            (Some(a), Some(b)) => b.cmp(&a),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
-        };
-        primary.then_with(|| compare_identity(&left.1, &right.1))
-    });
-    *tasks = keyed.into_iter().map(|(_, task)| task).collect();
-}
-
-/// One history row with its precomputed event key.
-#[derive(Debug)]
-struct HistoryRow {
-    task: Task,
-    event_micros: Option<i128>,
-    event_at: Option<String>,
-}
-
-/// Event key of one task through the shared `history_stamp` rule:
-/// archived reads `archived_at` (a legacy archived task carrying
-/// only `completed_at` is therefore Unknown, with no fallback),
-/// otherwise `completed_at`; an absent or unparseable stamp is
-/// Unknown (`None`, `eventTime: null`).
-fn history_event(task: &Task) -> (Option<i128>, Option<String>) {
-    match history_stamp(task) {
-        Some(stamp) => match parse_instant_micros(&stamp.at) {
-            Some((micros, _)) => (Some(micros), Some(stamp.at.clone())),
-            None => (None, None),
-        },
-        None => (None, None),
-    }
-}
-
-/// History order: event instant descending, Unknown last, identity
-/// tiebreak — total even when every stamp ties.
-fn sort_history_rows(rows: &mut Vec<HistoryRow>) {
-    rows.sort_by(|left, right| {
-        let primary = match (left.event_micros, right.event_micros) {
-            (Some(a), Some(b)) => b.cmp(&a),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
-        };
-        primary.then_with(|| compare_identity(&left.task, &right.task))
-    });
-}
-
-/// Start index of the requested page inside one sorted universe.
-/// A missing anchor is a stale cursor (409): it either moved out
-/// of the view or vanished, and resuming would silently skip or
-/// repeat rows.
-fn page_window<T>(
-    rows: &[T],
-    anchor: Option<&CardAnchor>,
-    identity_of: impl Fn(&T) -> CardAnchor,
-) -> CardPageResult<usize> {
-    match anchor {
-        None => Ok(0),
-        Some(anchor) => rows
-            .iter()
-            .position(|row| identity_of(row) == *anchor)
-            .map(|index| index + 1)
-            .ok_or_else(CardPageError::stale_cursor),
-    }
-}
-
-/// Builds the next cursor after a page, or `None` at the end of
-/// the universe. The cursor always names the revision of the
-/// snapshot that produced this page, never a later one.
-fn next_cursor_for<T>(
-    rows: &[T],
-    start: usize,
-    page_len: usize,
-    route: &str,
-    fingerprint: &str,
-    revision: &str,
-    identity_of: impl Fn(&T) -> CardAnchor,
-) -> Option<String> {
-    let end = start + page_len;
-    if page_len == 0 || end >= rows.len() {
-        return None;
-    }
-    Some(encode_cursor(&CursorPayload {
-        route: route.to_string(),
-        fingerprint: fingerprint.to_string(),
-        revision: revision.to_string(),
-        last: identity_of(&rows[end - 1]),
-    }))
-}
-
-/// Validates a presented cursor against this request. Malformed
-/// cursors and fingerprint/route mismatches are foreign (400);
-/// revision drift alone is not an error here — the caller reports
-/// it through re-anchoring or the stale-cursor path.
-fn check_cursor(
-    raw_after: Option<&str>,
-    route: &str,
-    fingerprint: &str,
-) -> CardPageResult<Option<CursorPayload>> {
-    let Some(raw) = raw_after.filter(|v| !v.trim().is_empty()) else {
-        return Ok(None);
-    };
-    let payload = decode_cursor(raw)?;
-    if payload.route != route || payload.fingerprint != fingerprint {
-        return Err(CardPageError::bad_request(
-            "cursor does not belong to this request",
-        ));
-    }
-    Ok(Some(payload))
-}
-
-/// Normalized form of one exact-match filter value (assignee, tag,
-/// milestone): trimmed and lowercased. `None` when the request
-/// carries no usable value. The same normalization feeds both the
-/// row match and the cursor fingerprint, so spellings that differ
-/// only in case or padding share one cursor identity.
-fn normalized_exact(raw: Option<&str>, strip_at: bool) -> Option<String> {
-    let text = raw?.trim();
-    let text = if strip_at {
-        text.trim_start_matches('@').trim()
-    } else {
-        text
-    };
-    if text.is_empty() {
-        None
-    } else {
-        Some(text.to_lowercase())
-    }
-}
-
-/// Normalized `q` substring: trimmed and lowercased; `None` when
-/// absent or blank.
-fn normalized_query(raw: Option<&str>) -> Option<String> {
-    let text = raw?.trim();
-    if text.is_empty() {
-        None
-    } else {
-        Some(text.to_lowercase())
-    }
-}
-
-/// Applies the combined text filters (HDB-361) to one history row:
-/// `q` is a case-insensitive substring over id and title; assignee,
-/// tag and milestone are exact normalized matches. `None` filters
-/// admit every row.
-fn history_text_filters_match(
-    task: &Task,
-    query: &Option<String>,
-    assignee: &Option<String>,
-    tag: &Option<String>,
-    milestone: &Option<String>,
-) -> bool {
-    if let Some(needle) = query {
-        if !task.id.to_lowercase().contains(needle.as_str())
-            && !task.title.to_lowercase().contains(needle.as_str())
-        {
-            return false;
-        }
-    }
-    if let Some(want) = assignee {
-        if !task
-            .assignee
-            .iter()
-            .any(|value| normalized_exact(Some(value), true).as_deref() == Some(want.as_str()))
-        {
-            return false;
-        }
-    }
-    if let Some(want) = tag {
-        if !task
-            .labels
-            .iter()
-            .any(|value| normalized_exact(Some(value), false).as_deref() == Some(want.as_str()))
-        {
-            return false;
-        }
-    }
-    if let Some(want) = milestone {
-        let matches = task
-            .milestone
-            .as_deref()
-            .and_then(|value| normalized_exact(Some(value), false))
-            .as_deref()
-            == Some(want.as_str());
-        if !matches {
-            return false;
-        }
-    }
-    true
-}
-
-fn checklist_counts(task: &Task) -> (usize, usize) {
-    let done = task
-        .acceptance_criteria_items
-        .iter()
-        .chain(task.definition_of_done_items.iter())
-        .filter(|item| item.checked)
-        .count();
-    let total = task.acceptance_criteria_items.len() + task.definition_of_done_items.len();
-    (done, total)
 }
 
 fn card_summary(
@@ -994,8 +306,9 @@ fn card_summary(
 
 /// Reads one board-cards page. Authorization (the shared
 /// `hosted_visible_tasks` cut) runs before counting or projecting;
-/// sorting and windowing happen over card-light keys, and claim
-/// enrichment is paid only for the rows on the returned page.
+/// the shared query core (`crate::query_core`, HDB-362) owns
+/// filters, order, cursor and paging over the authorized universe,
+/// and claim enrichment is paid only for the rows on the page.
 pub(super) fn read_board_cards(
     state: &super::LocalApiState,
     context: &Option<Extension<VerifiedContext>>,
@@ -1004,100 +317,35 @@ pub(super) fn read_board_cards(
     let project = state.project.read().expect("project lock");
     let (task_ref_project, root, source) = project_identity(state, &project);
     let configured = configured_statuses(&project);
-    let status_filter = format!(
-        "status={}",
-        request
-            .status_id
-            .as_deref()
-            .map(|v| v.trim().to_lowercase())
-            .unwrap_or_else(|| "*".to_string())
-    );
-    // A single-column request for the terminal status reads by
-    // completion recency, never by manual position (see the module
-    // contract); the fingerprint binds that order.
-    let terminal_requested = request.status_id.as_deref().is_some_and(|status| {
-        task::is_terminal_status(status, &project.config)
-    });
-    let order = if terminal_requested {
-        ORDER_BOARD_TERMINAL
-    } else {
-        ORDER_BOARD
-    };
-    let fingerprint = request_fingerprint(
-        state,
-        context,
-        &root,
-        &source,
-        ROUTE_BOARD_CARDS,
-        order,
-        &[status_filter],
-    );
-    let cursor = check_cursor(request.after.as_deref(), ROUTE_BOARD_CARDS, &fingerprint)?;
+    let identity = query_identity(state, context, &root, &source);
 
     let (loaded, load_stats) = load_tasks_card_light(&project)
         .map_err(|error| CardPageError::internal(error.to_string()))?;
     let visible = state.hosted_visible_tasks(context, loaded);
-    let mut universe: Vec<Task> = visible
-        .into_iter()
-        .filter(|task| {
-            request
-                .status_id
-                .as_deref()
-                .is_none_or(|want| task.status.trim().eq_ignore_ascii_case(want.trim()))
-        })
-        .collect();
-    if terminal_requested {
-        sort_terminal_board_tasks(&mut universe);
-    } else {
-        sort_board_tasks(&mut universe, &configured);
-    }
-    let revision = snapshot_revision(&universe, &configured);
-    let reanchored = cursor
-        .as_ref()
-        .is_some_and(|payload| payload.revision != revision);
-    let start = page_window(
-        &universe,
-        cursor.as_ref().map(|payload| &payload.last),
-        anchor_of,
-    )?;
-    let page: Vec<Task> = universe
-        .iter()
-        .skip(start)
-        .take(request.limit)
-        .cloned()
-        .collect();
-    let next_cursor = next_cursor_for(
-        &universe,
-        start,
-        page.len(),
-        ROUTE_BOARD_CARDS,
-        &fingerprint,
-        &revision,
-        anchor_of,
-    );
+    let page: CorePage =
+        crate::query_core::board_cards_page(visible, &configured, &project.config, &identity, request)
+            .map_err(CardPageError::from)?;
     // Enrichment, paged: one claim read per distinct page id.
-    let (claims, counts) = list_claim_summaries_counted(state, &project, &page);
+    let page_tasks: Vec<Task> = page.items.iter().map(|card| card.task.clone()).collect();
+    let (claims, counts) = list_claim_summaries_counted(state, &project, &page_tasks);
     let items = page
+        .items
         .iter()
-        .map(|task| {
-            let event_time = match &task.completed_at {
-                Some(stamp) => parse_instant_micros(&stamp.at).map(|_| stamp.at.clone()),
-                None => None,
-            };
+        .map(|card| {
             card_summary(
-                task,
+                &card.task,
                 &task_ref_project,
-                claims.get(&task.id).cloned(),
-                event_time,
+                claims.get(&card.task.id).cloned(),
+                card.event_time.clone(),
             )
         })
         .collect();
     Ok(CardPageRead {
         items,
-        total_visible: universe.len(),
-        next_cursor,
-        snapshot_revision: revision,
-        reanchored,
+        total_visible: page.total_visible,
+        next_cursor: page.next_cursor,
+        snapshot_revision: page.snapshot_revision,
+        reanchored: page.reanchored,
         load_stats,
         claim_reads: counts.claim_reads,
     })
@@ -1114,114 +362,43 @@ pub(super) fn read_history_tasks(
     let project = state.project.read().expect("project lock");
     let (task_ref_project, root, source) = project_identity(state, &project);
     let configured = configured_statuses(&project);
-    let range = parse_date_range(
-        request.from.as_deref(),
-        request.until.as_deref(),
-        request.tz_offset_minutes,
-    )?;
-    if request.unknown_date && range.is_bounded() {
-        return Err(CardPageError::bad_request(
-            "unknownDate cannot be combined with from/until",
-        ));
-    }
-    let query = normalized_query(request.q.as_deref());
-    let assignee = normalized_exact(request.assignee.as_deref(), true);
-    let tag = normalized_exact(request.tag.as_deref(), false);
-    let milestone = normalized_exact(request.milestone.as_deref(), false);
-    let (from_part, until_part) = range.canonical_parts();
-    let fingerprint = request_fingerprint(
-        state,
-        context,
-        &root,
-        &source,
-        ROUTE_HISTORY_TASKS,
-        ORDER_HISTORY,
-        &[
-            format!("scope={}", request.scope.canonical()),
-            from_part,
-            until_part,
-            format!("unknown={}", u8::from(request.unknown_date)),
-            format!("q={}", query.as_deref().unwrap_or("")),
-            format!("assignee={}", assignee.as_deref().unwrap_or("")),
-            format!("tag={}", tag.as_deref().unwrap_or("")),
-            format!("milestone={}", milestone.as_deref().unwrap_or("")),
-        ],
-    );
-    let cursor = check_cursor(request.after.as_deref(), ROUTE_HISTORY_TASKS, &fingerprint)?;
+    let identity = query_identity(state, context, &root, &source);
 
     let mut load_stats = TaskCardLoadStats::default();
-    let mut rows: Vec<HistoryRow> = Vec::new();
+    let mut active_visible: Vec<Task> = Vec::new();
     if matches!(request.scope, HistoryScope::Completed | HistoryScope::All) {
         let (loaded, stats) = load_tasks_card_light(&project)
             .map_err(|error| CardPageError::internal(error.to_string()))?;
         load_stats.absorb(stats);
-        for task in state.hosted_visible_tasks(context, loaded) {
-            if task::is_terminal_status(&task.status, &project.config) {
-                let (event_micros, event_at) = history_event(&task);
-                rows.push(HistoryRow {
-                    task,
-                    event_micros,
-                    event_at,
-                });
-            }
-        }
+        active_visible = state.hosted_visible_tasks(context, loaded);
     }
+    let mut archived_visible: Vec<Task> = Vec::new();
     if matches!(request.scope, HistoryScope::Archived | HistoryScope::All) {
         let (loaded, stats) = load_archived_tasks_card_light(&project)
             .map_err(|error| CardPageError::internal(error.to_string()))?;
         load_stats.absorb(stats);
-        for task in state.hosted_visible_tasks(context, loaded) {
-            let (event_micros, event_at) = history_event(&task);
-            rows.push(HistoryRow {
-                task,
-                event_micros,
-                event_at,
-            });
-        }
+        archived_visible = state.hosted_visible_tasks(context, loaded);
     }
-    rows.retain(|row| {
-        history_text_filters_match(&row.task, &query, &assignee, &tag, &milestone)
-    });
-    if request.unknown_date {
-        rows.retain(|row| row.event_micros.is_none());
-    } else if range.is_bounded() {
-        rows.retain(|row| {
-            row.event_micros
-                .is_some_and(|micros| range.contains(micros))
-        });
-    }
-    sort_history_rows(&mut rows);
-    let universe_tasks: Vec<Task> = rows.iter().map(|row| row.task.clone()).collect();
-    let revision = snapshot_revision(&universe_tasks, &configured);
-    let reanchored = cursor
-        .as_ref()
-        .is_some_and(|payload| payload.revision != revision);
-    let identity_of = |row: &HistoryRow| anchor_of(&row.task);
-    let start = page_window(
-        &rows,
-        cursor.as_ref().map(|payload| &payload.last),
-        identity_of,
-    )?;
-    let page_rows: Vec<&HistoryRow> = rows.iter().skip(start).take(request.limit).collect();
-    let next_cursor = next_cursor_for(
-        &rows,
-        start,
-        page_rows.len(),
-        ROUTE_HISTORY_TASKS,
-        &fingerprint,
-        &revision,
-        identity_of,
-    );
-    let items = page_rows
+    let page: CorePage = crate::query_core::history_tasks_page(
+        active_visible,
+        archived_visible,
+        &configured,
+        &project.config,
+        &identity,
+        request,
+    )
+    .map_err(CardPageError::from)?;
+    let items = page
+        .items
         .iter()
-        .map(|row| card_summary(&row.task, &task_ref_project, None, row.event_at.clone()))
+        .map(|card| card_summary(&card.task, &task_ref_project, None, card.event_time.clone()))
         .collect();
     Ok(CardPageRead {
         items,
-        total_visible: rows.len(),
-        next_cursor,
-        snapshot_revision: revision,
-        reanchored,
+        total_visible: page.total_visible,
+        next_cursor: page.next_cursor,
+        snapshot_revision: page.snapshot_revision,
+        reanchored: page.reanchored,
         load_stats,
         claim_reads: 0,
     })
@@ -1263,7 +440,7 @@ fn card_summary_json(card: &CardSummary) -> Value {
 /// Renders the shared page document: `items`, `totalVisible`,
 /// `nextCursor` (null at the end of the universe),
 /// `snapshotRevision` and the `reanchored` notice.
-fn card_page_json(read: &CardPageRead) -> Value {
+pub(super) fn card_page_json(read: &CardPageRead) -> Value {
     json!({
         "items": read.items.iter().map(card_summary_json).collect::<Vec<_>>(),
         "totalVisible": read.total_visible,
@@ -1271,25 +448,6 @@ fn card_page_json(read: &CardPageRead) -> Value {
         "snapshotRevision": read.snapshot_revision,
         "reanchored": read.reanchored,
     })
-}
-
-fn parse_limit(raw: Option<String>) -> CardPageResult<usize> {
-    match raw.filter(|v| !v.trim().is_empty()) {
-        None => Ok(DEFAULT_LIMIT),
-        Some(text) => {
-            let value: usize = text.trim().parse().map_err(|_| {
-                CardPageError::bad_request(format!(
-                    "invalid limit: expected an integer between 1 and {MAX_LIMIT}"
-                ))
-            })?;
-            if !(1..=MAX_LIMIT).contains(&value) {
-                return Err(CardPageError::bad_request(format!(
-                    "invalid limit: expected an integer between 1 and {MAX_LIMIT}"
-                )));
-            }
-            Ok(value)
-        }
-    }
 }
 
 fn parse_board_cards_request(raw_query: Option<&str>) -> CardPageResult<BoardCardsRequest> {
@@ -1301,67 +459,31 @@ fn parse_board_cards_request(raw_query: Option<&str>) -> CardPageResult<BoardCar
     let status_id = status_raw.filter(|v| !v.trim().is_empty());
     Ok(BoardCardsRequest {
         status_id,
-        limit: parse_limit(query_first(&pairs, "limit"))?,
+        limit: parse_limit_value(query_first(&pairs, "limit").as_deref())
+            .map_err(CardPageError::from)?,
         after: query_first(&pairs, "after"),
     })
 }
 
 fn parse_history_tasks_request(raw_query: Option<&str>) -> CardPageResult<HistoryTasksRequest> {
     let pairs = query_pairs(raw_query);
-    let scope = match query_first(&pairs, "scope")
-        .filter(|v| !v.trim().is_empty())
-        .map(|v| v.trim().to_lowercase())
-        .as_deref()
-    {
-        None | Some("all") => HistoryScope::All,
-        Some("completed") => HistoryScope::Completed,
-        Some("archived") => HistoryScope::Archived,
-        Some(_) => {
-            return Err(CardPageError::bad_request(
-                "invalid scope: expected all, completed or archived",
-            ));
-        }
-    };
-    let unknown_date = match query_first(&pairs, "unknownDate")
-        .filter(|v| !v.trim().is_empty())
-        .map(|v| v.trim().to_lowercase())
-        .as_deref()
-    {
-        None | Some("0") | Some("false") => false,
-        Some("1") | Some("true") => true,
-        Some(_) => {
-            return Err(CardPageError::bad_request(
-                "invalid unknownDate: expected 1 or 0",
-            ));
-        }
-    };
-    let tz_offset_minutes = match query_first(&pairs, "tzOffsetMinutes") {
-        None => 0,
-        Some(raw) => {
-            let value: i32 = raw.trim().parse().map_err(|_| {
-                CardPageError::bad_request(
-                    "invalid tzOffsetMinutes: expected an integer between -840 and 840",
-                )
-            })?;
-            if !(-840..=840).contains(&value) {
-                return Err(CardPageError::bad_request(
-                    "invalid tzOffsetMinutes: expected an integer between -840 and 840",
-                ));
-            }
-            value
-        }
-    };
     Ok(HistoryTasksRequest {
-        scope,
+        scope: parse_history_scope(query_first(&pairs, "scope").as_deref())
+            .map_err(CardPageError::from)?,
         from: query_first(&pairs, "from").filter(|v| !v.trim().is_empty()),
         until: query_first(&pairs, "until").filter(|v| !v.trim().is_empty()),
         q: query_first(&pairs, "q").filter(|v| !v.trim().is_empty()),
         assignee: query_first(&pairs, "assignee").filter(|v| !v.trim().is_empty()),
         tag: query_first(&pairs, "tag").filter(|v| !v.trim().is_empty()),
         milestone: query_first(&pairs, "milestone").filter(|v| !v.trim().is_empty()),
-        unknown_date,
-        tz_offset_minutes,
-        limit: parse_limit(query_first(&pairs, "limit"))?,
+        unknown_date: parse_unknown_date(query_first(&pairs, "unknownDate").as_deref())
+            .map_err(CardPageError::from)?,
+        tz_offset_minutes: parse_tz_offset_minutes(
+            query_first(&pairs, "tzOffsetMinutes").as_deref(),
+        )
+        .map_err(CardPageError::from)?,
+        limit: parse_limit_value(query_first(&pairs, "limit").as_deref())
+            .map_err(CardPageError::from)?,
         after: query_first(&pairs, "after"),
     })
 }
@@ -1429,7 +551,6 @@ pub(super) async fn get_history_tasks(
     }
 }
 
-#[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::path::{Path, PathBuf};

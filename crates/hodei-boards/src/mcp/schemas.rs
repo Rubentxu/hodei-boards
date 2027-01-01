@@ -237,6 +237,68 @@ pub(crate) fn task_search_schema(config: &BacklogConfig) -> Value {
     })
 }
 
+
+/// Builds the input schema of the board cards page tool (HDB-362):
+/// the same fields the shared query core consumes on every surface.
+pub(crate) fn board_cards_schema(_config: &BacklogConfig) -> Value {
+    let mut properties = Map::new();
+    properties.insert(
+        "statusId".to_string(),
+        json!({"type": "string", "maxLength": 100}),
+    );
+    properties.insert(
+        "limit".to_string(),
+        json!({"type": "number", "minimum": 1, "maximum": 100}),
+    );
+    properties.insert(
+        "after".to_string(),
+        json!({"type": "string", "maxLength": 10000}),
+    );
+    json!({
+        "type": "object",
+        "properties": properties,
+        "required": [],
+        "additionalProperties": false
+    })
+}
+
+/// Builds the input schema of the history tasks page tool (HDB-362).
+pub(crate) fn history_tasks_schema(_config: &BacklogConfig) -> Value {
+    let mut properties = Map::new();
+    properties.insert(
+        "scope".to_string(),
+        json!({"type": "string", "enum": ["all", "completed", "archived"]}),
+    );
+    for field in ["from", "until", "q", "assignee", "tag", "milestone"] {
+        properties.insert(
+            field.to_string(),
+            json!({"type": "string", "maxLength": 500}),
+        );
+    }
+    properties.insert(
+        "unknownDate".to_string(),
+        json!({"type": "boolean"}),
+    );
+    properties.insert(
+        "tzOffsetMinutes".to_string(),
+        json!({"type": "number", "minimum": -840, "maximum": 840}),
+    );
+    properties.insert(
+        "limit".to_string(),
+        json!({"type": "number", "minimum": 1, "maximum": 100}),
+    );
+    properties.insert(
+        "after".to_string(),
+        json!({"type": "string", "maxLength": 10000}),
+    );
+    json!({
+        "type": "object",
+        "properties": properties,
+        "required": [],
+        "additionalProperties": false
+    })
+}
+
 /// Builds the input schema of the task create tool.
 pub(crate) fn task_create_schema(config: &BacklogConfig) -> Value {
     let mut properties = Map::new();

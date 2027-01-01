@@ -294,7 +294,7 @@ fn cli_discover_and_describe_filter_by_actor_surface_and_version() {
     assert!(aliased.status.success(), "{}", stdout(&aliased));
     assert_eq!(
         listed_ids(&cli_json(&aliased)),
-        ["task.create", "task.edit", "task.search"]
+        ["task.board-cards", "task.create", "task.edit", "task.history-tasks", "task.search"]
     );
 
     // A read-only actor only sees read capabilities.
@@ -398,7 +398,7 @@ fn mcp_discover_and_describe_agree_with_cli() {
     let document = structured(&discovered).clone();
     assert_eq!(
         listed_ids(&document),
-        ["task.create", "task.edit", "task.search"]
+        ["task.board-cards", "task.create", "task.edit", "task.history-tasks", "task.search"]
     );
     assert_eq!(document["actor"], json!("alice"));
     // HDB-275: the MCP discovery document carries the build revision too.
@@ -456,7 +456,7 @@ async fn http_discover_and_describe_agree_with_cli() {
     let document: Value = serde_json::from_str(&body).expect("discovery json");
     assert_eq!(
         listed_ids(&document),
-        ["task.create", "task.edit", "task.search"]
+        ["task.board-cards", "task.create", "task.edit", "task.history-tasks", "task.search"]
     );
     // HDB-275: the HTTP discovery document carries the build revision too.
     let version_text = stdout(&run_cli(&root, &["--version"]));
@@ -532,11 +532,13 @@ const GOLDEN: &[&str] = &[
     "task.answer|write|write|true|false|cli,mcp|body,id,number",
     "task.archive|write|destructive|true|false|cli,mcp|id",
     "task.ask|write|write|true|false|cli,mcp|body,id",
+    "task.board-cards|read|read-only|true|true|cli,mcp,webmcp|",
     "task.claim|write|write|true|false|cli,mcp|actor,id",
     "task.create|write|write|true|false|cli,mcp,webmcp|title",
     "task.delete|write|destructive|true|false|cli,mcp|id",
     "task.edit|write|write|true|false|cli,mcp,webmcp|id",
     "task.explain|read|read-only|true|true|cli,mcp|id",
+    "task.history-tasks|read|read-only|true|true|cli,mcp,webmcp|",
     "task.list|read|read-only|true|true|cli,mcp|",
     "task.next|write|write|true|false|cli|",
     "task.promote-answer|write|write|true|true|cli,mcp|id,number",

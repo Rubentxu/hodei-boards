@@ -118,6 +118,77 @@ fn hosted_claim_tool_error(error: crate::hosted_claims::HostedClaimError) -> Hos
     }
 }
 
+
+/// Shared-core identity of one hosted MCP call (HDB-362): the
+/// verified principal and source HRN bind the cursor, exactly as
+/// the gated GUI route binds its fingerprint; the project slot
+/// stays empty, matching a GUI state without a workspace project.
+fn hosted_query_identity(
+    context: &hodei_authz::VerifiedContext,
+    scope: &crate::hosted::TrustedScope,
+    root: Option<&std::path::Path>,
+) -> crate::query_core::QueryIdentity {
+    let root_text = root
+        .map(|path| {
+            std::fs::canonicalize(path)
+                .unwrap_or_else(|_| path.to_path_buf())
+                .to_string_lossy()
+                .into_owned()
+        })
+        .unwrap_or_else(|| scope.source_hrn().to_string());
+    crate::query_core::QueryIdentity {
+        project_id: String::new(),
+        root: root_text,
+        source: scope.source_hrn().to_string(),
+        principal: format!("{:?}", context.principal()),
+    }
+}
+
+/// Project configuration for one hosted parity query: the opened
+/// source project when resolvable, otherwise the declared defaults
+/// materialized into `statuses` so terminal detection matches the
+/// configured-status rule every surface shares.
+fn hosted_query_config(
+    service: &HostedQueryService,
+    scope: &crate::hosted::TrustedScope,
+    root: Option<&std::path::Path>,
+) -> hodei_boards_backlog::config::BacklogConfig {
+    if let Ok(config) = service.corpus_config(scope) {
+        return config;
+    }
+    if let Some(root) = root {
+        if let Ok(project) = hodei_boards_backlog::project::ProjectContext::open(root) {
+            return project.config;
+        }
+    }
+    let mut config = hodei_boards_backlog::config::BacklogConfig::default();
+    config.statuses = crate::query_core::configured_statuses(&config);
+    config
+}
+
+/// Reads one integer argument of a hosted tool call as its decimal
+/// spelling for the shared parsers; a fractional value is invalid.
+fn hosted_int_arg(arguments: &Value, field: &str) -> Result<Option<String>, HostedToolError> {
+    match arguments.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(number)) => match number.as_f64() {
+            Some(value) if value.fract() == 0.0 => Ok(Some((value as i64).to_string())),
+            _ => Err(HostedToolError::InvalidArguments),
+        },
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(HostedToolError::InvalidArguments),
+    }
+}
+
+/// Reads one string argument of a hosted tool call.
+fn hosted_str_arg(arguments: &Value, field: &str) -> Result<Option<String>, HostedToolError> {
+    match arguments.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(HostedToolError::InvalidArguments),
+    }
+}
+
 fn hosted_search_types(task: bool, document: bool, decision: bool) -> SearchTypes {
     SearchTypes {
         task,
@@ -161,6 +232,108 @@ pub async fn call_hosted_tool(
                     .map(|hit| json!({"id": hit.id, "title": hit.title, "score": hit.score}))
                     .collect(),
             ))
+        }
+        "board_cards" => {
+            // Parity read (HDB-362): the visible hosted corpus feeds
+            // the shared query core, so the ID sequence matches the
+            // gated GUI board over the same snapshot. Authorization
+            // runs first (`list_tasks` applies the hosted filter);
+            // a caller without source access already failed at
+            // `scope_for_source` above and learns no counts here.
+            let root = service.project_root(&scope);
+            let config = hosted_query_config(service, &scope, root.as_deref());
+            let configured = crate::query_core::configured_statuses(&config);
+            let identity = hosted_query_identity(&context, &scope, root.as_deref());
+            let status_id = hosted_str_arg(&call.arguments, "statusId")?
+                .filter(|value| !value.trim().is_empty());
+            let limit_raw = hosted_int_arg(&call.arguments, "limit")?;
+            let limit = crate::query_core::parse_limit_value(limit_raw.as_deref())
+                .map_err(|_| HostedToolError::InvalidArguments)?;
+            let request = crate::query_core::BoardCardsRequest {
+                status_id,
+                limit,
+                after: hosted_str_arg(&call.arguments, "after")?,
+            };
+            let visible: Vec<hodei_boards_backlog::task::Task> = service
+                .list_tasks(&context, &scope)?
+                .into_iter()
+                .map(|(task, _readiness)| task)
+                .filter(|task| !task.archived)
+                .collect();
+            let page = crate::query_core::board_cards_page(
+                visible,
+                &configured,
+                &config,
+                &identity,
+                &request,
+            )
+            .map_err(|_| HostedToolError::InvalidArguments)?;
+            Ok(crate::query_core::page_json(&page, &identity.root))
+        }
+        "history_tasks" => {
+            let root = service.project_root(&scope);
+            let config = hosted_query_config(service, &scope, root.as_deref());
+            let configured = crate::query_core::configured_statuses(&config);
+            let identity = hosted_query_identity(&context, &scope, root.as_deref());
+            let text = |field: &str| -> Result<Option<String>, HostedToolError> {
+                Ok(hosted_str_arg(&call.arguments, field)?
+                    .filter(|value| !value.trim().is_empty()))
+            };
+            let scope_kind = crate::query_core::parse_history_scope(text("scope")?.as_deref())
+                .map_err(|_| HostedToolError::InvalidArguments)?;
+            let unknown_date = match call.arguments.get("unknownDate") {
+                None | Some(Value::Null) => false,
+                Some(Value::Bool(value)) => *value,
+                Some(Value::String(raw)) => {
+                    crate::query_core::parse_unknown_date(Some(raw))
+                        .map_err(|_| HostedToolError::InvalidArguments)?
+                }
+                Some(_) => return Err(HostedToolError::InvalidArguments),
+            };
+            let tz_raw = hosted_int_arg(&call.arguments, "tzOffsetMinutes")?;
+            let tz_offset_minutes =
+                crate::query_core::parse_tz_offset_minutes(tz_raw.as_deref())
+                    .map_err(|_| HostedToolError::InvalidArguments)?;
+            let limit_raw = hosted_int_arg(&call.arguments, "limit")?;
+            let limit = crate::query_core::parse_limit_value(limit_raw.as_deref())
+                .map_err(|_| HostedToolError::InvalidArguments)?;
+            let request = crate::query_core::HistoryTasksRequest {
+                scope: scope_kind,
+                from: text("from")?,
+                until: text("until")?,
+                q: text("q")?,
+                assignee: text("assignee")?,
+                tag: text("tag")?,
+                milestone: text("milestone")?,
+                unknown_date,
+                tz_offset_minutes,
+                limit,
+                after: hosted_str_arg(&call.arguments, "after")?,
+            };
+            let visible: Vec<hodei_boards_backlog::task::Task> = service
+                .list_tasks(&context, &scope)?
+                .into_iter()
+                .map(|(task, _readiness)| task)
+                .collect();
+            let mut active_visible: Vec<hodei_boards_backlog::task::Task> = Vec::new();
+            let mut archived_visible: Vec<hodei_boards_backlog::task::Task> = Vec::new();
+            for task in visible {
+                if task.archived {
+                    archived_visible.push(task);
+                } else {
+                    active_visible.push(task);
+                }
+            }
+            let page = crate::query_core::history_tasks_page(
+                active_visible,
+                archived_visible,
+                &configured,
+                &config,
+                &identity,
+                &request,
+            )
+            .map_err(|_| HostedToolError::InvalidArguments)?;
+            Ok(crate::query_core::page_json(&page, &identity.root))
         }
         "document_search" => {
             let hits = service.search(

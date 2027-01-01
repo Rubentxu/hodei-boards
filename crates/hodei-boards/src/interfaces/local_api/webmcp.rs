@@ -366,6 +366,42 @@ pub fn tool_descriptors() -> Vec<Value> {
             "consentRequired": false
         }),
         json!({
+            "name": "board_cards",
+            "description": "Read one cursor page of board cards in the current project through the shared query core (HDB-362); same ID sequence and nextCursor as GET /api/board/cards for the same query and snapshot.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "statusId": { "type": "string" },
+                    "limit": { "type": "number" },
+                    "after": { "type": "string" }
+                }
+            },
+            "mutating": false,
+            "consentRequired": false
+        }),
+        json!({
+            "name": "history_tasks",
+            "description": "Read one cursor page of finished work in the current project through the shared query core (HDB-362); same ID sequence and nextCursor as GET /api/history/tasks for the same query and snapshot.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "scope": { "type": "string" },
+                    "from": { "type": "string" },
+                    "until": { "type": "string" },
+                    "q": { "type": "string" },
+                    "assignee": { "type": "string" },
+                    "tag": { "type": "string" },
+                    "milestone": { "type": "string" },
+                    "unknownDate": { "type": "boolean" },
+                    "tzOffsetMinutes": { "type": "number" },
+                    "limit": { "type": "number" },
+                    "after": { "type": "string" }
+                }
+            },
+            "mutating": false,
+            "consentRequired": false
+        }),
+        json!({
             "name": "update_task_status",
             "description": "Change the status of a task by id.",
             "inputSchema": {
@@ -594,6 +630,8 @@ pub async fn post_webmcp_execute(
         "create_task" => execute_create_task(&state, &context, &arguments).await,
         "update_task_status" => execute_update_task_status(&state, &context, &arguments).await,
         "search_tasks" => execute_search_tasks(&state, &context, &arguments).await,
+        "board_cards" => execute_board_cards(&state, &context, &arguments).await,
+        "history_tasks" => execute_history_tasks(&state, &context, &arguments).await,
         _ => error_response(StatusCode::BAD_REQUEST, "unknown WebMCP tool"),
     }
 }
@@ -991,6 +1029,194 @@ async fn execute_search_tasks(
     )
 }
 
+
+/// Optional string argument of one parity read tool (HDB-362);
+/// a non-string value is a 400, never a silent default.
+fn parity_string_arg(arguments: &Value, field: &str) -> Result<Option<String>, Response> {
+    match arguments.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.clone())),
+        Some(_) => Err(error_response(
+            StatusCode::BAD_REQUEST,
+            &format!("Tool input field \"{field}\" must be a string."),
+        )),
+    }
+}
+
+/// Integer argument of one parity read tool through the shared
+/// limit parser spelling (HDB-362).
+fn parity_int_arg(arguments: &Value, field: &str) -> Result<Option<String>, Response> {
+    match arguments.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(number)) => match number.as_f64() {
+            Some(value) if value.fract() == 0.0 => Ok(Some((value as i64).to_string())),
+            _ => Err(error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("Tool input field \"{field}\" must be an integer."),
+            )),
+        },
+        Some(Value::String(value)) => Ok(Some(value.clone())),
+        Some(_) => Err(error_response(
+            StatusCode::BAD_REQUEST,
+            &format!("Tool input field \"{field}\" must be an integer."),
+        )),
+    }
+}
+
+/// Gated refusal of one parity read, identical to the GUI routes:
+/// a gated state without a verified context answers 404 with no
+/// counts (the tool session above already binds the principal, so
+/// this is defense in depth with the same outward answer).
+fn parity_gated_refusal(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+) -> Option<Response> {
+    if state.hosted.is_some() && LocalApiState::hosted_context(context).is_none() {
+        Some(error_response(StatusCode::NOT_FOUND, "task not found"))
+    } else {
+        None
+    }
+}
+
+fn parity_query_error(error: &crate::query_core::QueryError) -> Response {
+    let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::BAD_REQUEST);
+    error_response(status, error.message())
+}
+
+/// Executes the `board_cards` read tool through the same core read
+/// as `GET /api/board/cards` (HDB-362). Read-only: no consent.
+async fn execute_board_cards(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    arguments: &Value,
+) -> Response {
+    if let Some(refusal) = parity_gated_refusal(state, context) {
+        return refusal;
+    }
+    let status_id = match parity_string_arg(arguments, "statusId") {
+        Ok(value) => value.filter(|v| !v.trim().is_empty()),
+        Err(response) => return response,
+    };
+    if arguments
+        .get("statusId")
+        .and_then(Value::as_str)
+        .is_some_and(|v| v.trim().is_empty())
+    {
+        return error_response(StatusCode::BAD_REQUEST, "invalid statusId");
+    }
+    let limit_raw = match parity_int_arg(arguments, "limit") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let limit = match crate::query_core::parse_limit_value(limit_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return parity_query_error(&error),
+    };
+    let after = match parity_string_arg(arguments, "after") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let request = crate::query_core::BoardCardsRequest {
+        status_id,
+        limit,
+        after,
+    };
+    match super::board_cards::read_board_cards(state, context, &request) {
+        Ok(read) => json_response(StatusCode::OK, super::board_cards::card_page_json(&read)),
+        Err(error) => error.into_response(),
+    }
+}
+
+/// Executes the `history_tasks` read tool through the same core
+/// read as `GET /api/history/tasks` (HDB-362). Read-only.
+async fn execute_history_tasks(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    arguments: &Value,
+) -> Response {
+    if let Some(refusal) = parity_gated_refusal(state, context) {
+        return refusal;
+    }
+    let text = |field: &str| -> Result<Option<String>, Response> {
+        Ok(parity_string_arg(arguments, field)?.filter(|v| !v.trim().is_empty()))
+    };
+    let scope_raw = match text("scope") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let scope = match crate::query_core::parse_history_scope(scope_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return parity_query_error(&error),
+    };
+    let unknown_date = match arguments.get("unknownDate") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(value)) => *value,
+        Some(Value::String(raw)) => {
+            match crate::query_core::parse_unknown_date(Some(raw)) {
+                Ok(value) => value,
+                Err(error) => return parity_query_error(&error),
+            }
+        }
+        Some(_) => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Tool input field \"unknownDate\" must be a boolean.",
+            )
+        }
+    };
+    let tz_raw = match parity_int_arg(arguments, "tzOffsetMinutes") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let tz_offset_minutes = match crate::query_core::parse_tz_offset_minutes(tz_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return parity_query_error(&error),
+    };
+    let limit_raw = match parity_int_arg(arguments, "limit") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let limit = match crate::query_core::parse_limit_value(limit_raw.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return parity_query_error(&error),
+    };
+    let mut request = crate::query_core::HistoryTasksRequest {
+        scope,
+        from: None,
+        until: None,
+        q: None,
+        assignee: None,
+        tag: None,
+        milestone: None,
+        unknown_date,
+        tz_offset_minutes,
+        limit,
+        after: None,
+    };
+    for field in ["from", "until", "q", "assignee", "tag", "milestone"] {
+        let value = match text(field) {
+            Ok(value) => value,
+            Err(response) => return response,
+        };
+        match field {
+            "from" => request.from = value,
+            "until" => request.until = value,
+            "q" => request.q = value,
+            "assignee" => request.assignee = value,
+            "tag" => request.tag = value,
+            _ => request.milestone = value,
+        }
+    }
+    request.after = match parity_string_arg(arguments, "after") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    match super::board_cards::read_history_tasks(state, context, &request) {
+        Ok(read) => json_response(StatusCode::OK, super::board_cards::card_page_json(&read)),
+        Err(error) => error.into_response(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1127,10 +1353,21 @@ mod tests {
             .iter()
             .map(|tool| tool["name"].as_str().expect("name"))
             .collect();
-        assert_eq!(names, ["create_task", "search_tasks", "update_task_status"]);
+        assert_eq!(
+            names,
+            [
+                "create_task",
+                "search_tasks",
+                "board_cards",
+                "history_tasks",
+                "update_task_status"
+            ]
+        );
         assert!(tool_is_mutating("create_task"));
         assert!(tool_is_mutating("update_task_status"));
         assert!(!tool_is_mutating("search_tasks"));
+        assert!(!tool_is_mutating("board_cards"));
+        assert!(!tool_is_mutating("history_tasks"));
         // No credential material is ever part of a descriptor.
         let rendered = serde_json::to_string(&tools).expect("json");
         for needle in ["Bearer", "token", "password", "secret"] {
