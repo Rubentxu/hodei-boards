@@ -1,11 +1,11 @@
 {
   "task": "HDB-376",
   "title": "Compatibilidad verificada con Backlog.md 2.x y su espacio multiproyecto",
-  "generatedAt": "2027-01-01T22:04:46.132271+00:00",
-  "head": "34e6ed6eca3f49194741deb728e608a59f4cafb8",
+  "generatedAt": "2027-01-01T22:22:46.048270+00:00",
+  "head": "47c038154720fd0259bd86bdc0361dde39b41715",
   "treeDirtyAtGeneration": false,
-  "candidateBin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-376/target/debug/hodei-boards",
-  "candidateBinSha256": "8a5f58d578e0323c07e3fb4666085e05c50505be81fc9c1a8545dac00a76bb76",
+  "candidateBin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-376/debug/hodei-boards",
+  "candidateBinSha256": "f28b51762afdaf35609b5c8627c8daccf852bc6b5364000327a301e4a690fb2f",
   "oracleBin1x": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
   "oracleBin1xSha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
   "oracleBin2x": "/tmp/hdb376-npm/node_modules/backlog.md-linux-x64/backlog",
@@ -18,6 +18,7 @@
     "cargo test -p hodei-boards-backlog --test milestones_journey",
     "cargo test -p hodei-boards --test import_preview",
     "cargo test -p hodei-boards --test managed_local_project",
+    "cargo test -p hodei-boards-store --test local_project",
     "cargo test -p hodei-boards-core registry",
     "cargo test -p hodei-boards --test mcp_stdio",
     "rustfmt --check --edition 2021 --config skip_children=true crates/hodei-boards-backlog/src/workspace/backlogmd_v2.rs crates/hodei-boards-backlog/src/workspace/import_preview.rs crates/hodei-boards-backlog/src/workspace.rs crates/hodei-boards-backlog/src/decisions/write.rs crates/hodei-boards-backlog/src/documents/lifecycle.rs crates/hodei-boards-backlog/src/lib.rs"
@@ -30,6 +31,7 @@
     "suite_milestones_journey": 0,
     "suite_import_preview_local": 0,
     "suite_managed_local_project": 0,
+    "suite_store_local_project": 0,
     "suite_core_registry": 0,
     "suite_mcp_stdio": 0,
     "fmt_owned_files_check": 0
@@ -38,7 +40,7 @@
     {
       "id": "suite_backlog_lib",
       "ac": "AC1/AC2/AC3/AC4",
-      "title": "unit tests of the backlog crate, including the 2.x workspace reader and mount inventory (213 tests parsed)",
+      "title": "unit tests of the backlog crate, including the 2.x workspace reader and mount inventory (226 tests parsed)",
       "status": "PASS"
     },
     {
@@ -74,7 +76,13 @@
     {
       "id": "suite_managed_local_project",
       "ac": "AC5",
-      "title": "explicit XDG export/import of a managed project leaves the checkout untouched (1 tests parsed)",
+      "title": "explicit XDG export of a managed project leaves the checkout untouched (markdown import lives in suite_store_local_project) (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "suite_store_local_project",
+      "ac": "AC5",
+      "title": "explicit LocalProject export/import markdown round-trip preserves dependencies and unknowns without duplicates (5 tests parsed)",
       "status": "PASS"
     },
     {
@@ -317,12 +325,12 @@
       "title": "Hodei MCP stdio server and config generator remain available as an extension",
       "status": "PASS",
       "detail": {
-        "command": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-376/target/debug/hodei-boards",
+        "command": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-376/debug/hodei-boards",
         "args": [
           "mcp",
           "start",
           "--cwd",
-          "/tmp/hdb376-mcp-ohly167_/hdb376-backlogmd-2x"
+          "/tmp/hdb376-mcp-20jsx2_1/hdb376-backlogmd-2x"
         ]
       }
     },
@@ -333,7 +341,8 @@
       "status": "PASS",
       "detail": {
         "xdg_files": [],
-        "api_suite": "managed_local_project"
+        "export_suite": "managed_local_project",
+        "import_suite": "hodei-boards-store local_project"
       }
     },
     {
@@ -364,7 +373,8 @@
       "title": "matrix cases resolve, divergences and NOT_RUN are documented",
       "status": "PASS",
       "detail": {
-        "cases": 31,
+        "cases": 33,
+        "receiptCases": 33,
         "divergences": 12,
         "notRun": [
           "backlogmd_2x_cli_json_schema_v2",
@@ -372,7 +382,6 @@
           "cli_xdg_export_import",
           "groma_architecture_view",
           "groma_server_or_browser_bundle",
-          "oracle_2x_structural_differential",
           "pipelinek_full_local_ci",
           "workspace_cargo_fmt_check",
           "workspace_clippy"
@@ -425,6 +434,11 @@
           },
           {
             "id": "suite_managed_local_project",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "suite_store_local_project",
             "expect": "PASS",
             "actual": "PASS"
           },
@@ -515,7 +529,7 @@
           },
           {
             "id": "oracle_2x_structural_differential",
-            "expect": "NOT_RUN",
+            "expect": "PASS",
             "actual": "PASS"
           },
           {
@@ -525,6 +539,11 @@
           },
           {
             "id": "xdg_export_import_explicit_only",
+            "expect": "PASS",
+            "actual": "PASS"
+          },
+          {
+            "id": "logical_workspace_not_redefined_by_2x_mounts",
             "expect": "PASS",
             "actual": "PASS"
           },
@@ -610,10 +629,6 @@
   ],
   "notRun": [
     {
-      "id": "oracle_2x_structural_differential",
-      "reason": "Solo se ejecuta cuando se pasa --oracle-2x-bin con el binario oficial 2.0.0; su ausencia no se cuenta como PASS."
-    },
-    {
       "id": "groma_architecture_view",
       "reason": "Backlog.md 2.x incluye vistas de arquitectura Groma; Hodei no las implementa ni las sirve y nunca trata Groma como autoridad."
     },
@@ -623,7 +638,7 @@
     },
     {
       "id": "cli_xdg_export_import",
-      "reason": "No existe comando CLI de import/export XDG; la API explicita es LocalProject::export_markdown/import_markdown (cubierta por managed_local_project)."
+      "reason": "No existe comando CLI de import/export XDG; la API explicita es LocalProject::export_markdown/import_markdown (export cubierto por suite_managed_local_project; import y round-trip por suite_store_local_project)."
     },
     {
       "id": "backlogmd_2x_cli_json_schema_v2",
@@ -639,7 +654,7 @@
     },
     {
       "id": "workspace_clippy",
-      "reason": "No se ejecuta clippy del workspace completo; se ejecuta cargo fmt --check y las suites selectas."
+      "reason": "No se ejecuta clippy del workspace completo; se ejecuta rustfmt --check sobre los ficheros Rust tocados y las suites selectas."
     },
     {
       "id": "workspace_cargo_fmt_check",
@@ -647,14 +662,14 @@
     }
   ],
   "limits": [
-    "La validacion es acotada: suites seleccionadas de backlog, core registry, import preview, managed local project y mcp_stdio; no se ejecuta cargo test --workspace ni PipelineK completo.",
-    "El diferencial contra el binario oficial 2.0.0 solo se ejecuta si se pasa --oracle-2x-bin; sin el queda NOT_RUN y no cuenta como PASS.",
+    "La validacion es acotada: suites seleccionadas de backlog, core registry, import preview, managed local project, hodei-boards-store local_project y mcp_stdio; no se ejecuta cargo test --workspace ni PipelineK completo.",
+    "El diferencial contra el binario oficial 2.0.0 se ejecuta cuando se pasa --oracle-2x-bin (la evidencia anclada lo incluye y exige PASS); sin ese binario queda NOT_RUN y solo entonces aparece en notRun.",
     "Groma se conserva en bytes; no se portan vistas de arquitectura, servidor ni visor Groma y nunca se interpreta como autoridad.",
     "Hodei no ejecuta la migracion automatica 1.x->2.x: lee fixtures ya migrados, preserva claves ajenas y nunca reintroduce projects al editar.",
     "Las vistas JSON mantienen schemaVersion 1; el esquema v2 de Backlog.md 2.x no se reclama.",
     "completed/ de 2.x se lee como Done archivada (archived: true), sin reclasificar tareas ni reescribir su ruta.",
     "Claves desconocidas de 2.x (field_updated_at, workflow_history, labels de documento) se conservan como bloques crudos; al reserializar pueden reubicarse despues de las claves gestionadas sin perder bytes de contenido.",
-    "No hay CLI de import/export markdown desde XDG: la via explicita es LocalProject::export_markdown/import_markdown.",
+    "No hay CLI de import/export markdown desde XDG: la via explicita es LocalProject::export_markdown/import_markdown (export en suite_managed_local_project; import y round-trip en suite_store_local_project).",
     "No se ejecuta workspace_clippy ni cargo fmt --all -- --check: la base c1a655e1 tiene diffs previos de rustfmt ajenos; el formato se comprueba con rustfmt --check --config skip_children=true sobre los ficheros Rust tocados."
   ]
 }
