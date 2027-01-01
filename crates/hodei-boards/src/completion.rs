@@ -250,6 +250,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
         ["task"] | ["draft"] | ["doc"] | ["decision"] | ["search"] => {
             out.extend(["--json", "--plain"])
         }
+        ["task", "create"] | ["task", "edit"] | ["task", "view"] => out.extend(["--personal"]),
         ["task", "next"] => out.extend([
             "--actor", "--budget", "--claim", "--json", "--plain", "--ttl",
         ]),
