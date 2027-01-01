@@ -14337,6 +14337,7 @@ fn run_doctor_metrics() -> ExitCode {
                 &identity,
                 &board_request,
                 &stamp_of,
+                None,
             )
             .is_ok()
         });
@@ -14357,6 +14358,7 @@ fn run_doctor_metrics() -> ExitCode {
                 &identity,
                 &history_request,
                 &stamp_of,
+                None,
             )
             .is_ok()
         });

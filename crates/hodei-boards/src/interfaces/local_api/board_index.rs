@@ -299,12 +299,22 @@ where
     T: Sync,
     R: Send,
 {
-    const MAX_WORKERS: usize = 8;
+    parallel_map_with(items, measure, 8)
+}
+
+/// `parallel_map` with an explicit worker cap. The validation
+/// scan stats syscall-bound files (latency, not CPU), so it runs
+/// with a wider fan-out than the parse path.
+fn parallel_map_with<T, R>(items: &[T], measure: fn(&T) -> R, max_workers: usize) -> Vec<R>
+where
+    T: Sync,
+    R: Send,
+{
     const PARALLEL_MIN: usize = 64;
     let workers = std::thread::available_parallelism()
         .map(|count| count.get())
         .unwrap_or(1)
-        .min(MAX_WORKERS);
+        .min(max_workers.max(1));
     if workers <= 1 || items.len() < PARALLEL_MIN {
         return items.iter().map(&measure).collect();
     }
@@ -634,6 +644,10 @@ pub(crate) struct IndexData {
     index_of: HashMap<PathBuf, usize>,
     /// Path -> formatted stamp string for snapshot revisions.
     stamp_strings: HashMap<PathBuf, String>,
+    /// (Path, stamp) pairs sorted by path: the hot validation
+    /// compares the sorted scan against this vector directly
+    /// (no per-request hashing of 100k paths).
+    sorted_stamps: Vec<(PathBuf, FileStamp370)>,
     /// Active entry indices in manual board order.
     board_order: Vec<usize>,
     /// Terminal-active entry indices in completion recency.
@@ -659,6 +673,7 @@ impl Default for IndexData {
             entries: Vec::new(),
             index_of: HashMap::new(),
             stamp_strings: HashMap::new(),
+            sorted_stamps: Vec::new(),
             board_order: Vec::new(),
             terminal_order: Vec::new(),
             active_history_order: Vec::new(),
@@ -829,6 +844,12 @@ fn rebuild_derived(
         .iter()
         .map(|entry| (entry.path.clone(), entry.stamp.format()))
         .collect();
+    data.sorted_stamps = data
+        .entries
+        .iter()
+        .map(|entry| (entry.path.clone(), entry.stamp))
+        .collect();
+    data.sorted_stamps.sort_by(|left, right| left.0.cmp(&right.0));
 
     let task_of = |index: &usize| &data.entries[*index].task;
     let mut board_order: Vec<usize> = data
@@ -1026,6 +1047,11 @@ pub(crate) struct BoardIndex {
     budgets: BoardBudgets,
     metrics: Arc<BoardMetrics>,
     data: RwLock<IndexData>,
+    /// Snapshot revisions already hashed for (generation,
+    /// universe) keys: a warm page reuses its revision instead
+    /// of re-hashing every row stamp per request. Keys carry the
+    /// generation, so a changed snapshot never hits a stale entry.
+    revision_cache: Mutex<HashMap<String, String>>,
     /// Serializes cold builds and diff applications; readers
     /// waiting here re-validate afterwards and never serve a
     /// snapshot a completed pass already superseded.
@@ -1047,6 +1073,7 @@ impl BoardIndex {
             budgets,
             metrics,
             data: RwLock::new(IndexData::default()),
+            revision_cache: Mutex::new(HashMap::new()),
             build_lock: Mutex::new(()),
         }
     }
@@ -1069,6 +1096,28 @@ impl BoardIndex {
     pub(crate) fn with_read<R>(&self, f: impl FnOnce(&IndexData) -> R) -> R {
         let guard = self.data.read().expect("board index lock");
         f(&guard)
+    }
+
+    /// Cached snapshot revision for one (generation, universe)
+    /// key, when this process already hashed it.
+    #[must_use]
+    pub(crate) fn cached_revision(&self, key: &str) -> Option<String> {
+        self.revision_cache
+            .lock()
+            .expect("revision cache lock")
+            .get(key)
+            .cloned()
+    }
+
+    /// Stores one computed snapshot revision under its key. The
+    /// cache is cleared wholesale past a generous bound so keys
+    /// from superseded generations cannot accumulate unboundedly.
+    pub(crate) fn store_revision(&self, key: String, revision: String) {
+        let mut cache = self.revision_cache.lock().expect("revision cache lock");
+        if cache.len() > 4096 {
+            cache.clear();
+        }
+        cache.insert(key, revision);
     }
 
     /// Read guard of the current snapshot for one board read.
@@ -1106,12 +1155,10 @@ impl BoardIndex {
                 0,
             )));
         }
-        let scanned_by_path: HashMap<PathBuf, &ScannedFile> = scanned
-            .iter()
-            .map(|file| (file.path.clone(), file))
-            .collect();
-
         // Fast path: built, error-free, same config, stamps equal.
+        // (The path-keyed scan map is built only past a miss: on
+        // the hot path it would clone and hash every corpus path
+        // per request for nothing.)
         {
             let data = self.data.read().expect("board index lock");
             if data.built
@@ -1165,6 +1212,10 @@ impl BoardIndex {
             }
         }
 
+        let scanned_by_path: HashMap<PathBuf, &ScannedFile> = scanned
+            .iter()
+            .map(|file| (file.path.clone(), file))
+            .collect();
         let was_built = self.data.read().expect("board index lock").built;
         let outcome = if was_built && scan_errors.active.is_none() && scan_errors.archived.is_none()
             && !self.data.read().expect("board index lock").has_group_error()
@@ -1264,6 +1315,7 @@ impl BoardIndex {
             entries,
             index_of: HashMap::new(),
             stamp_strings: HashMap::new(),
+            sorted_stamps: Vec::new(),
             board_order: Vec::new(),
             terminal_order: Vec::new(),
             active_history_order: Vec::new(),
@@ -1412,19 +1464,20 @@ fn entry_of(task: Task, scanned_by_path: &HashMap<PathBuf, &ScannedFile>) -> Ind
 }
 
 /// Whether every scanned file matches its indexed stamp exactly
-/// (same file set, same stamps). Missing stamps never match.
+/// (same file set, same stamps). Both sides are sorted by path
+/// (the scan sorts its listing; `sorted_stamps` is rebuilt sorted
+/// per generation), so the hot check is a linear zip compare with
+/// no path hashing. Missing stamps never match.
 fn snapshot_matches(data: &IndexData, scanned: &[ScannedFile]) -> bool {
-    if data.entries.len() != scanned.len() {
+    if data.sorted_stamps.len() != scanned.len() {
         return false;
     }
-    scanned.iter().all(|file| {
-        let Some(stamp) = file.stamp else {
-            return false;
-        };
-        data.index_of
-            .get(&file.path)
-            .is_some_and(|&index| data.entries[index].stamp == stamp)
-    })
+    data.sorted_stamps
+        .iter()
+        .zip(scanned.iter())
+        .all(|((path, stamp), file)| {
+            path == &file.path && file.stamp.is_some_and(|scanned_stamp| scanned_stamp == *stamp)
+        })
 }
 
 /// Per-group scan failures (directory unreadable), by summary
@@ -1443,12 +1496,14 @@ fn scan_corpus(project: &ProjectContext) -> (Vec<ScannedFile>, ScanErrors) {
         (project.archived_tasks_dir(), TaskOrigin::Archive),
         (project.backlog_path.join("completed"), TaskOrigin::Legacy),
     ];
-    let mut scanned: Vec<ScannedFile> = Vec::new();
     let mut errors = ScanErrors {
         active: None,
         archived: None,
     };
-    let mut listed: Vec<(PathBuf, TaskOrigin)> = Vec::new();
+    // Keep the DirEntry handles: joining the directory and
+    // statting happen fanned out across workers below, instead of
+    // serially building every PathBuf on the listing thread.
+    let mut listed: Vec<(std::fs::DirEntry, PathBuf, TaskOrigin)> = Vec::new();
     for (dir, origin) in dirs {
         if !dir.is_dir() {
             continue;
@@ -1456,9 +1511,9 @@ fn scan_corpus(project: &ProjectContext) -> (Vec<ScannedFile>, ScanErrors) {
         match std::fs::read_dir(&dir) {
             Ok(entries) => {
                 for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.extension().is_some_and(|ext| ext == "md") {
-                        listed.push((path, origin));
+                    let name = entry.file_name();
+                    if Path::new(&name).extension().is_some_and(|ext| ext == "md") {
+                        listed.push((entry, dir.clone(), origin));
                     }
                 }
             }
@@ -1474,10 +1529,18 @@ fn scan_corpus(project: &ProjectContext) -> (Vec<ScannedFile>, ScanErrors) {
             }
         }
     }
-    let stamps = parallel_map(&listed, |(path, _)| stamp_of(path));
-    for ((path, origin), stamp) in listed.into_iter().zip(stamps) {
-        scanned.push(ScannedFile { path, origin, stamp });
-    }
+    let mut scanned = parallel_map_with(
+        &listed,
+        |(entry, dir, origin)| {
+            let path = dir.join(entry.file_name());
+            ScannedFile {
+                stamp: stamp_of(&path),
+                path,
+                origin: *origin,
+            }
+        },
+        32,
+    );
     scanned.sort_by(|left, right| left.path.cmp(&right.path));
     (scanned, errors)
 }

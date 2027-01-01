@@ -1103,9 +1103,16 @@ fn board_page_tail<T>(
     stamp_of: &dyn Fn(&Task) -> String,
     task_of: impl Fn(&T) -> &Task,
     identity_of: impl Fn(&T) -> CardAnchor,
+    cached_revision: Option<&str>,
 ) -> QueryResult<CorePage> {
-    let revision =
-        snapshot_revision_with_stamp_of(universe.iter().map(&task_of), configured, stamp_of);
+    let revision = match cached_revision {
+        Some(revision) => revision.to_string(),
+        None => snapshot_revision_with_stamp_of(
+            universe.iter().map(&task_of),
+            configured,
+            stamp_of,
+        ),
+    };
     let reanchored = cursor
         .as_ref()
         .is_some_and(|payload| payload.revision != revision);
@@ -1180,6 +1187,7 @@ pub(crate) fn board_cards_page(
         &fresh_stamp_string,
         |task: &Task| task,
         anchor_of,
+        None,
     )
 }
 
@@ -1196,8 +1204,12 @@ pub(crate) fn board_cards_page(
 /// is this module's own logic, shared with the loading path, and
 /// `stamp_of` supplies the per-row stamp strings the revision
 /// hashes (the board index's captured stamps; byte-identical to
-/// fresh metadata for unchanged files). Equivalence with
-/// [`board_cards_page`] over the same universe is pinned by tests.
+/// fresh metadata for unchanged files). `cached_revision` may
+/// carry the revision already computed for this exact universe
+/// at this snapshot generation (the index caches it per
+/// generation), skipping the re-hash; `None` computes it over
+/// `stamp_of`. Equivalence with [`board_cards_page`] over the
+/// same universe is pinned by tests.
 pub(crate) fn board_cards_page_ordered(
     universe: &[&Task],
     configured: &[String],
@@ -1205,6 +1217,7 @@ pub(crate) fn board_cards_page_ordered(
     identity: &QueryIdentity,
     request: &BoardCardsRequest,
     stamp_of: &dyn Fn(&Task) -> String,
+    cached_revision: Option<&str>,
 ) -> QueryResult<CorePage> {
     let (_terminal_requested, fingerprint, cursor) =
         board_request_context(request, config, identity)?;
@@ -1217,6 +1230,7 @@ pub(crate) fn board_cards_page_ordered(
         stamp_of,
         |task: &&Task| task,
         |task: &&Task| anchor_of(task),
+        cached_revision,
     )
 }
 
@@ -1385,6 +1399,7 @@ pub(crate) fn history_tasks_page_indexed(
     identity: &QueryIdentity,
     request: &HistoryTasksRequest,
     stamp_of: &dyn Fn(&Task) -> String,
+    cached_revision: Option<&str>,
 ) -> QueryResult<CorePage> {
     debug_assert_eq!(active.len(), active_events.len());
     debug_assert_eq!(archived.len(), archived_events.len());
@@ -1443,8 +1458,14 @@ pub(crate) fn history_tasks_page_indexed(
             event.is_some_and(|micros| range.contains(micros))
         });
     }
-    let revision =
-        snapshot_revision_with_stamp_of(rows.iter().map(|(task, _)| *task), configured, stamp_of);
+    let revision = match cached_revision {
+        Some(revision) => revision.to_string(),
+        None => snapshot_revision_with_stamp_of(
+            rows.iter().map(|(task, _)| *task),
+            configured,
+            stamp_of,
+        ),
+    };
     let reanchored = cursor
         .as_ref()
         .is_some_and(|payload| payload.revision != revision);

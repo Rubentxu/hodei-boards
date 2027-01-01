@@ -417,6 +417,13 @@ pub(super) fn read_board_cards(
             });
         let universe = data.board_universe(request.status_id.as_deref(), terminal);
         let stamp_of = |task: &Task| data.stamp_of(task);
+        let status_key = request
+            .status_id
+            .as_deref()
+            .map(|status| status.trim().to_lowercase())
+            .unwrap_or_else(|| "*".to_string());
+        let revision_key = format!("board\u{0}{}\u{0}{status_key}", data.generation());
+        let cached_revision = state.board_index.cached_revision(&revision_key);
         let page = crate::query_core::board_cards_page_ordered(
             &universe,
             &configured,
@@ -424,8 +431,14 @@ pub(super) fn read_board_cards(
             &identity,
             request,
             &stamp_of,
+            cached_revision.as_deref(),
         )
         .map_err(CardPageError::from)?;
+        if cached_revision.is_none() {
+            state
+                .board_index
+                .store_revision(revision_key, page.snapshot_revision.clone());
+        }
         drop(universe);
         drop(data);
         return Ok(finish_board_page(
@@ -494,7 +507,21 @@ pub(super) fn read_history_tasks(
         }
         let (active, active_events, archived, archived_events) = data.history_slices();
         let stamp_of = |task: &Task| data.stamp_of(task);
-        crate::query_core::history_tasks_page_indexed(
+        let revision_key = format!(
+            "history\u{0}{}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{}\u{0}{}",
+            data.generation(),
+            request.scope,
+            request.from,
+            request.until,
+            request.q,
+            request.assignee,
+            request.tag,
+            request.milestone,
+            request.unknown_date,
+            request.tz_offset_minutes,
+        );
+        let cached_revision = state.board_index.cached_revision(&revision_key);
+        let page = crate::query_core::history_tasks_page_indexed(
             &active,
             &active_events,
             &archived,
@@ -504,8 +531,15 @@ pub(super) fn read_history_tasks(
             &identity,
             request,
             &stamp_of,
+            cached_revision.as_deref(),
         )
-        .map_err(CardPageError::from)?
+        .map_err(CardPageError::from)?;
+        if cached_revision.is_none() {
+            state
+                .board_index
+                .store_revision(revision_key, page.snapshot_revision.clone());
+        }
+        page
     } else {
         let (active_cloned, archived_cloned) = {
             let data = state.board_index.read_snapshot();
