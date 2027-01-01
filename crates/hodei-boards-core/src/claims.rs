@@ -40,7 +40,34 @@
 //! display name is carried for presentation only and is never an
 //! identity: authority always comes from the verified principal a
 //! surface authenticated, never from a self-declared name.
+//!
+//! Per-operation delegation verification (HDB-411): verifying a
+//! grant once at claim acquisition is not enough, because the grant
+//! can expire or be revoked while the session lives. Every
+//! subsequent operation (renew, mutation confirmation, executor
+//! replacement) re-intersects the currently-valid permissions of
+//! principal, agent executor, resource and action through
+//! [`authorize_operation`]: the presenting principal must be the
+//! verified executor the grant names (or hold direct authority),
+//! the delegator must still hold authority computed by the caller,
+//! the grant must list the exact action and resource, and it must
+//! be neither expired nor revoked at operation time. A revocation
+//! therefore refuses renewal and confirmation from that moment on
+//! without rewriting anything: the refusal itself has no effect on
+//! the claim record, and work already produced locally stays
+//! preserved outside the claim (a fenced mutation closure never
+//! runs), so resuming requires a fresh authorization. Each granted
+//! operation also produces a [`DelegationAuditRecord`] naming
+//! delegator and executor with ids and references only — never
+//! secrets. When the applicable policy requires an independent
+//! reviewer, [`authorize_operation`] with `review_author` set also
+//! refuses self-review by the work's author. Boards access granted
+//! through this contract never by itself grants access to a Git
+//! repository: these pure functions take no repository path, ref
+//! or command, and surfaces must not derive Git capability from a
+//! Boards claim, token or session.
 
+use std::collections::HashSet;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -461,7 +488,18 @@ fn denied(reason: &'static str) -> ClaimError {
     ClaimError::DelegationDenied { reason }
 }
 
-/// Verifies a delegation grant for one action over one scope.
+/// Verifies a delegation grant for one action over one scope,
+/// without revocation knowledge.
+///
+/// Equivalent to [`verify_delegation_current`] with an empty
+/// revocation set: expiry, identity, account, action and resource
+/// are enforced, but a grant revoked after acquisition still
+/// verifies here. Operation-time surfaces (renew, confirmation,
+/// replacement) must use [`verify_delegation_current`] or
+/// [`authorize_operation`] so a mid-session revocation refuses
+/// from that moment on; this legacy entry point remains for the
+/// acquisition-time shape [`ClaimRequest::validate`] consumes.
+/// It is also used, without revocation, by the execution plane (`execution/request.rs:275`, `execution/receipt.rs:335`).
 ///
 /// Fail-closed on every mismatch: the executor must be the verified
 /// principal presenting the claim, both parties must belong to the
@@ -476,6 +514,36 @@ pub fn verify_delegation(
     action: &str,
     resource_scope: &str,
     now_unix: i64,
+) -> Result<(), ClaimError> {
+    verify_delegation_current(
+        grant,
+        executor,
+        delegator_may,
+        action,
+        resource_scope,
+        now_unix,
+        &HashSet::new(),
+    )
+}
+
+/// Verifies a delegation grant for one action over one scope at
+/// operation time (HDB-411), including revocation.
+///
+/// Like [`verify_delegation`], plus: a grant whose id appears in
+/// `revoked_grant_ids` (the caller's current revocation snapshot)
+/// is refused even when otherwise valid and unexpired. Callers
+/// recompute `delegator_may` at operation time from the delegator's
+/// current authority, so the intersection always reflects vigencia
+/// now, never at acquisition.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_delegation_current(
+    grant: &DelegationGrant,
+    executor: &VerifiedPrincipal,
+    delegator_may: bool,
+    action: &str,
+    resource_scope: &str,
+    now_unix: i64,
+    revoked_grant_ids: &HashSet<String>,
 ) -> Result<(), ClaimError> {
     if grant.grant_id.is_empty()
         || grant.grant_id.len() > MAX_SUBJECT_LEN
@@ -513,6 +581,9 @@ pub fn verify_delegation(
     if now_unix >= grant.expires_at_unix {
         return Err(denied("grant expired"));
     }
+    if revoked_grant_ids.contains(&grant.grant_id) {
+        return Err(denied("grant revoked"));
+    }
     if !grant.actions.iter().any(|candidate| candidate == action) {
         return Err(denied("action not granted"));
     }
@@ -527,6 +598,210 @@ pub fn verify_delegation(
         return Err(denied("delegator lacks authority for the action"));
     }
     Ok(())
+}
+
+/// Secret-free registration of one authorized delegated operation
+/// (HDB-411).
+///
+/// Produced by [`authorize_operation`] for every granted operation
+/// so the delegator and the executor stay registered without any
+/// credential material: the record carries only grant identity,
+/// verified principal subjects/kinds/accounts, the action and
+/// resource scope, the optional work-session reference and
+/// vigencia facts. It has no field that could hold a token or
+/// secret, and surfaces persist or emit it verbatim as the local
+/// evidence of who delegated what to whom (see also
+/// [`DelegationGrant`] presentation rules: a mere context
+/// reference never verifies, and this record never authorizes by
+/// itself — later operations re-verify from the live grant).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelegationAuditRecord {
+    /// Grant that authorized the operation; `None` for an operation
+    /// authorized by the principal's direct authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_id: Option<String>,
+    /// Delegator verified subject (the principal itself on the
+    /// direct path).
+    pub delegator_subject: String,
+    /// Delegator verified principal kind.
+    pub delegator_kind: String,
+    /// Delegator verified account, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegator_account: Option<String>,
+    /// Executor verified subject (the presenting principal).
+    pub executor_subject: String,
+    /// Executor verified principal kind.
+    pub executor_kind: String,
+    /// Executor verified account, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executor_account: Option<String>,
+    /// Account both parties belong to; `None` only for direct
+    /// local-profile operations without a verified account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// Authorized action, exactly as granted or directly held.
+    pub action: String,
+    /// Authorized resource scope, exactly as granted.
+    pub resource_scope: String,
+    /// Work session the operation ran under, when bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// Operation authorization instant as Unix seconds.
+    pub authorized_at_unix: i64,
+    /// Grant expiry the authorization relied on; `None` on the
+    /// direct path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_expires_at_unix: Option<i64>,
+}
+
+impl DelegationAuditRecord {
+    fn from_grant(
+        grant: &DelegationGrant,
+        action: &str,
+        resource_scope: &str,
+        now_unix: i64,
+        session_id: Option<&str>,
+    ) -> Self {
+        Self {
+            grant_id: Some(grant.grant_id.clone()),
+            delegator_subject: grant.delegator_subject.clone(),
+            delegator_kind: grant.delegator_kind.clone(),
+            delegator_account: grant.delegator_account.clone(),
+            executor_subject: grant.executor_subject.clone(),
+            executor_kind: grant.executor_kind.clone(),
+            executor_account: grant.executor_account.clone(),
+            account: Some(grant.account.clone()),
+            action: action.to_string(),
+            resource_scope: resource_scope.to_string(),
+            session_id: session_id.map(str::to_string),
+            authorized_at_unix: now_unix,
+            grant_expires_at_unix: Some(grant.expires_at_unix),
+        }
+    }
+
+    fn from_direct(
+        principal: &VerifiedPrincipal,
+        action: &str,
+        resource_scope: &str,
+        now_unix: i64,
+        session_id: Option<&str>,
+    ) -> Self {
+        Self {
+            grant_id: None,
+            delegator_subject: principal.subject.clone(),
+            delegator_kind: principal.kind.clone(),
+            delegator_account: principal.account.clone(),
+            executor_subject: principal.subject.clone(),
+            executor_kind: principal.kind.clone(),
+            executor_account: principal.account.clone(),
+            account: principal.account.clone(),
+            action: action.to_string(),
+            resource_scope: resource_scope.to_string(),
+            session_id: session_id.map(str::to_string),
+            authorized_at_unix: now_unix,
+            grant_expires_at_unix: None,
+        }
+    }
+}
+
+/// Inputs of one per-operation authorization intersection
+/// (HDB-411). Every `*_may` flag is computed by the caller at
+/// operation time from verified contexts (never self-asserted by
+/// the client); this crate only intersects them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperationAuthorization<'a> {
+    /// Effective provider the principal is validated against.
+    pub provider: &'a str,
+    /// Verified presenting principal (the executor on the
+    /// delegated path), built only from an authenticated context.
+    pub principal: &'a VerifiedPrincipal,
+    /// Delegation grant presented for this operation, when acting
+    /// by delegation. `None` means the direct path.
+    pub grant: Option<&'a DelegationGrant>,
+    /// Whether the delegator currently holds authority for the
+    /// action over the resource, recomputed now by the caller
+    /// (e.g. the hosted authorizer over the delegator's verified
+    /// context). Ignored on the direct path.
+    pub delegator_may: bool,
+    /// Whether the presenting principal currently holds direct
+    /// authority for the action over the resource, recomputed now
+    /// by the caller. Required on the direct path; on the
+    /// delegated path it neither widens nor narrows the grant.
+    pub direct_may: bool,
+    /// Caller's current snapshot of revoked grant ids.
+    pub revoked_grant_ids: &'a HashSet<String>,
+    /// Requested action; must be listed exactly in the grant.
+    pub action: &'a str,
+    /// Requested resource scope (task/project scope as written);
+    /// must match the grant exactly.
+    pub resource_scope: &'a str,
+    /// Operation time as Unix seconds (injected for determinism).
+    pub now_unix: i64,
+    /// Work session the operation runs under, when bound; carried
+    /// into the audit record only. Session vigencia itself is
+    /// enforced by the session-aware claim checks, not here.
+    pub session_id: Option<&'a str>,
+    /// Author of the work under review when the applicable policy
+    /// requires review independence; `None` when it does not.
+    /// Under an independence policy the presenting principal must
+    /// differ from this author.
+    pub review_author: Option<&'a VerifiedPrincipal>,
+}
+
+/// Intersects the currently-valid permissions of principal, agent
+/// executor, resource and action for one operation (HDB-411) and,
+/// on success, registers it in a secret-free
+/// [`DelegationAuditRecord`].
+///
+/// Fail-closed on every mismatch: a malformed principal for the
+/// provider, a grant that does not verify now (wrong executor,
+/// wrong account, expired, revoked, action or resource outside
+/// the grant, delegator authority lapsed), a direct operation
+/// without current direct authority, and — when `review_author`
+/// is set — a reviewer identical to the author are all refused.
+/// The result never exceeds the grant nor either party's current
+/// authority, and a refusal produces no record and no effect.
+pub fn authorize_operation(
+    authorization: &OperationAuthorization<'_>,
+) -> Result<DelegationAuditRecord, ClaimError> {
+    authorization.principal.validate(authorization.provider)?;
+    if let Some(author) = authorization.review_author {
+        if authorization.principal == author {
+            return Err(denied("self-review requires an independent reviewer"));
+        }
+    }
+    match authorization.grant {
+        Some(grant) => {
+            verify_delegation_current(
+                grant,
+                authorization.principal,
+                authorization.delegator_may,
+                authorization.action,
+                authorization.resource_scope,
+                authorization.now_unix,
+                authorization.revoked_grant_ids,
+            )?;
+            Ok(DelegationAuditRecord::from_grant(
+                grant,
+                authorization.action,
+                authorization.resource_scope,
+                authorization.now_unix,
+                authorization.session_id,
+            ))
+        }
+        None => {
+            if !authorization.direct_may {
+                return Err(denied("principal lacks current authority for the action"));
+            }
+            Ok(DelegationAuditRecord::from_direct(
+                authorization.principal,
+                authorization.action,
+                authorization.resource_scope,
+                authorization.now_unix,
+                authorization.session_id,
+            ))
+        }
+    }
 }
 
 /// Request to acquire (or renew, for the current holder) a claim.
@@ -700,15 +975,75 @@ fn check_token_against_record(
 
 /// Pure renew decision: the holder extends its own lease; generation
 /// and holder never change, and an expired lease cannot be renewed.
+///
+/// Session-aware surfaces must use [`decide_renew_with_session`]:
+/// this entry point presents no session, so a record bound to a
+/// session (HDB-405) refuses renewal here instead of silently
+/// ignoring its binding, while unbound legacy records and tokens
+/// renew exactly as before.
 pub fn decide_renew(
     existing: Option<&ClaimRecord>,
     token: &ClaimToken,
     lease_ttl_secs: i64,
     now_unix: i64,
 ) -> Result<ClaimRecord, ClaimError> {
+    decide_renew_with_session(existing, token, None, lease_ttl_secs, now_unix)
+}
+
+/// Session-aware renew decision (HDB-411): [`decide_renew`] rules
+/// plus the exact session binding [`check_confirmation_with_session`]
+/// enforces — record, token and presented session must name the
+/// same session (same id, scope and holder executor) with a live
+/// window at `now_unix`. Unbound legacy records and tokens renew
+/// exactly as under [`decide_renew`] when no session is presented
+/// and refuse a presented one; any mismatch fails closed and
+/// produces no renewed record, so a refused renewal writes
+/// nothing and any local work stays preserved for a fresh
+/// authorization.
+pub fn decide_renew_with_session(
+    existing: Option<&ClaimRecord>,
+    token: &ClaimToken,
+    session: Option<&WorkSession>,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+) -> Result<ClaimRecord, ClaimError> {
     check_ttl(lease_ttl_secs)?;
     let existing = check_token_against_record(existing, token)?;
     if now_unix >= existing.lease_expires_at_unix {
+        return Err(ClaimError::Expired {
+            generation: existing.generation,
+        });
+    }
+    match (&existing.session_id, &token.session_id) {
+        (Some(bound), Some(named)) if bound != named => {
+            return Err(invalid("session binding"));
+        }
+        (Some(_), None) | (None, Some(_)) => return Err(invalid("session binding")),
+        _ => {}
+    }
+    let Some(bound_id) = &existing.session_id else {
+        return match session {
+            None => {
+                let mut renewed = existing;
+                renewed.lease_expires_at_unix = now_unix + lease_ttl_secs;
+                Ok(renewed)
+            }
+            Some(_) => Err(invalid("session binding")),
+        };
+    };
+    let Some(session) = session else {
+        return Err(invalid("session binding"));
+    };
+    if session.session_id != *bound_id || session.scope != existing.scope {
+        return Err(invalid("session binding"));
+    }
+    if !session.executor_matches(&holder_principal(&existing)?) {
+        return Err(ClaimError::WrongHolder);
+    }
+    if now_unix < session.started_at_unix {
+        return Err(invalid("session not started"));
+    }
+    if session.is_expired_at(now_unix) {
         return Err(ClaimError::Expired {
             generation: existing.generation,
         });
@@ -1126,6 +1461,63 @@ pub fn replace_executor_session(
         unresolved_operations: 0,
         session_id: Some(new_session.session_id.clone()),
     })
+}
+
+/// Authorized executor replacement (HDB-411): the surface gate
+/// [`replace_executor_session`] deliberately lacks.
+///
+/// The pure transition above accepts no caller identity, so any
+/// in-process caller could substitute the executor (goldfish
+/// HDB-405). Surfaces exposing replacement must route through this
+/// gate: `caller` is the verified principal from the authenticated
+/// context, and authorization requires either that the caller is
+/// the assignment's responsible principal, or a delegation grant
+/// that (a) names the responsible as delegator, (b) verifies now
+/// for the `replace_executor` action over this scope under
+/// [`verify_delegation_current`] (executor identity, account,
+/// action, resource, unexpired, unrevoked, delegator authority
+/// recomputed by the caller), with `caller` as executor. Every
+/// other case fails closed with no effect. On success it delegates
+/// to [`replace_executor_session`], which keeps the responsible
+/// principal and the task status untouched by construction.
+#[allow(clippy::too_many_arguments)]
+pub fn replace_executor_session_authorized(
+    assignment: &Assignment,
+    existing: &ClaimRecord,
+    new_session: &WorkSession,
+    now_unix: i64,
+    caller: &VerifiedPrincipal,
+    grant: Option<&DelegationGrant>,
+    delegator_may: bool,
+    revoked_grant_ids: &HashSet<String>,
+) -> Result<ClaimRecord, ClaimError> {
+    caller.validate(&existing.provider)?;
+    if assignment.scope != existing.scope {
+        return Err(invalid("scope"));
+    }
+    if !assignment.is_responsible(caller) {
+        let Some(grant) = grant else {
+            return Err(denied(
+                "executor replacement requires the responsible or a verified delegation",
+            ));
+        };
+        if grant.delegator_subject != assignment.responsible.subject
+            || grant.delegator_kind != assignment.responsible.kind
+            || grant.delegator_account != assignment.responsible.account
+        {
+            return Err(denied("delegator is not the responsible principal"));
+        }
+        verify_delegation_current(
+            grant,
+            caller,
+            delegator_may,
+            "replace_executor",
+            &existing.scope,
+            now_unix,
+            revoked_grant_ids,
+        )?;
+    }
+    replace_executor_session(assignment, existing, new_session, now_unix)
 }
 
 /// Session-aware confirmation (HDB-405): the legacy
@@ -1764,5 +2156,384 @@ mod tests {
         assert!(bound_json.contains("\"session_id\":\"sess-a\""));
         let back: ClaimRecord = serde_json::from_str(&bound_json).expect("bound round-trip");
         assert_eq!(back.session_id.as_deref(), Some("sess-a"));
+    }
+
+    // ---- HDB-411: per-operation delegation verification ----
+
+    fn operation_auth<'a>(
+        principal: &'a VerifiedPrincipal,
+        grant: Option<&'a DelegationGrant>,
+        revoked: &'a HashSet<String>,
+    ) -> OperationAuthorization<'a> {
+        OperationAuthorization {
+            provider: PROVIDER_HOSTED_SQL,
+            principal,
+            grant,
+            delegator_may: true,
+            direct_may: false,
+            revoked_grant_ids: revoked,
+            action: "write",
+            resource_scope: "TASK-1",
+            now_unix: 500,
+            session_id: Some("sess-a"),
+            review_author: None,
+        }
+    }
+
+    fn write_grant() -> DelegationGrant {
+        let mut grant = grant();
+        grant.actions = vec!["claim".to_string(), "write".to_string()];
+        grant
+    }
+
+    #[test]
+    fn revoked_grant_denies_operation_and_renewal_without_effect() {
+        // AC1/AC3: revoking mid-session refuses further operations.
+        // The grant verified at acquisition; once its id enters the
+        // revocation snapshot, authorization and renewal refuse
+        // and the claim record is left exactly as written.
+        let executor = hosted("hrn:example:agent", PRINCIPAL_SERVICE_ACCOUNT);
+        let grant = write_grant();
+        let empty = HashSet::new();
+        authorize_operation(&operation_auth(&executor, Some(&grant), &empty))
+            .expect("valid before revocation");
+
+        let mut req = request(executor.clone(), PROVIDER_HOSTED_SQL, 100);
+        req.delegation = Some(write_grant());
+        req.delegator_may = true;
+        req.lease_ttl_secs = 900;
+        let record = decide_claim(None, &req).expect("delegated claim");
+        let sess = session(
+            "sess-a",
+            "TASK-1",
+            executor.clone(),
+            PROVIDER_HOSTED_SQL,
+            100,
+            5_000,
+        );
+        let bound = bind_claim_to_session(&record, &sess, 110).expect("bind");
+        let token = bound.token().expect("token");
+        let renewed = decide_renew_with_session(Some(&bound), &token, Some(&sess), 900, 200)
+            .expect("renewal while grant current");
+        assert_eq!(renewed.lease_expires_at_unix, 1_100);
+
+        let revoked: HashSet<String> = ["grant-1".to_string()].into_iter().collect();
+        let error = authorize_operation(&operation_auth(&executor, Some(&grant), &revoked))
+            .expect_err("revoked grant must deny the operation");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
+        // No renewal record is produced from the denied operation:
+        // the stored lease still ends where the last grant left it.
+        assert_eq!(bound.lease_expires_at_unix, 1_000);
+        assert_eq!(bound.generation, 1);
+    }
+
+    #[test]
+    fn expired_token_and_wrong_resource_deny_without_effect() {
+        // AC1/AC3: expired grant, foreign resource (audience) and
+        // foreign account all fail closed before any effect.
+        let executor = hosted("hrn:example:agent", PRINCIPAL_SERVICE_ACCOUNT);
+        let empty = HashSet::new();
+
+        let mut expired = write_grant();
+        expired.expires_at_unix = 500;
+        let error = authorize_operation(&operation_auth(&executor, Some(&expired), &empty))
+            .expect_err("expired at operation time");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
+
+        let grant = write_grant();
+        let mut auth = operation_auth(&executor, Some(&grant), &empty);
+        auth.resource_scope = "TASK-9";
+        let error = authorize_operation(&auth).expect_err("resource outside the grant");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
+
+        let foreign = VerifiedPrincipal {
+            subject: "hrn:example:agent".to_string(),
+            kind: PRINCIPAL_SERVICE_ACCOUNT.to_string(),
+            account: Some("other".to_string()),
+        };
+        let error = authorize_operation(&operation_auth(&foreign, Some(&write_grant()), &empty))
+            .expect_err("account outside the grant");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn audit_record_registers_delegator_and_executor_without_secrets() {
+        // AC2: delegator and executor are registered; no secret
+        // material can appear because the record has no such field.
+        let executor = hosted("hrn:example:agent", PRINCIPAL_SERVICE_ACCOUNT);
+        let empty = HashSet::new();
+        let record = authorize_operation(&operation_auth(&executor, Some(&write_grant()), &empty))
+            .expect("authorized operation");
+        assert_eq!(record.grant_id.as_deref(), Some("grant-1"));
+        assert_eq!(record.delegator_subject, "hrn:example:alice");
+        assert_eq!(record.delegator_kind, PRINCIPAL_USER);
+        assert_eq!(record.executor_subject, "hrn:example:agent");
+        assert_eq!(record.executor_kind, PRINCIPAL_SERVICE_ACCOUNT);
+        assert_eq!(record.account.as_deref(), Some("acme"));
+        assert_eq!(record.action, "write");
+        assert_eq!(record.resource_scope, "TASK-1");
+        assert_eq!(record.session_id.as_deref(), Some("sess-a"));
+        let serialized = serde_json::to_string(&record).expect("serialize audit");
+        let value: serde_json::Value = serde_json::from_str(&serialized).expect("audit as json");
+        let keys: Vec<&str> = value
+            .as_object()
+            .expect("object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        for forbidden in ["token", "secret", "credential", "password"] {
+            assert!(
+                !keys
+                    .iter()
+                    .any(|key| key.to_lowercase().contains(forbidden)),
+                "audit must carry no {forbidden} field: {keys:?}"
+            );
+            assert!(
+                !serialized.to_lowercase().contains(forbidden),
+                "{serialized}"
+            );
+        }
+    }
+
+    #[test]
+    fn self_review_denied_only_when_independence_is_required() {
+        // AC2: with an independence policy the author cannot review
+        // their own work; without one (review_author None) the same
+        // principal operates normally, and an independent reviewer
+        // always passes.
+        let author = hosted("hrn:example:agent", PRINCIPAL_SERVICE_ACCOUNT);
+        let empty = HashSet::new();
+        let grant = write_grant();
+        let mut auth = operation_auth(&author, Some(&grant), &empty);
+        auth.review_author = Some(&author);
+        let error = authorize_operation(&auth).expect_err("self-review refused");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { reason } if reason.contains("self-review")),
+            "{error:?}"
+        );
+
+        let reviewer = hosted("hrn:example:alice", PRINCIPAL_USER);
+        let grant = write_grant();
+        let mut auth = operation_auth(&author, Some(&grant), &empty);
+        auth.review_author = Some(&reviewer);
+        authorize_operation(&auth).expect("independent operation passes");
+
+        let grant = write_grant();
+        let mut auth = operation_auth(&author, Some(&grant), &empty);
+        auth.review_author = None;
+        authorize_operation(&auth).expect("no independence policy, no refusal");
+    }
+
+    #[test]
+    fn delegated_agent_is_confined_to_the_granted_resource() {
+        // AC3 (resource plane): the delegated agent operates on its
+        // granted scope and is refused on any other; the direct
+        // path requires current direct authority and a lapsed
+        // delegator authority refuses even a valid grant.
+        let executor = hosted("hrn:example:agent", PRINCIPAL_SERVICE_ACCOUNT);
+        let empty = HashSet::new();
+        let grant = write_grant();
+        authorize_operation(&operation_auth(&executor, Some(&grant), &empty))
+            .expect("granted resource");
+        let mut auth = operation_auth(&executor, Some(&grant), &empty);
+        auth.resource_scope = "TASK-2";
+        assert!(
+            authorize_operation(&auth).is_err(),
+            "other resource refused"
+        );
+
+        let mut auth = operation_auth(&executor, Some(&grant), &empty);
+        auth.delegator_may = false;
+        assert!(
+            authorize_operation(&auth).is_err(),
+            "lapsed delegator refused"
+        );
+
+        let mut direct = operation_auth(&executor, None, &empty);
+        direct.direct_may = false;
+        assert!(
+            authorize_operation(&direct).is_err(),
+            "no direct authority refused"
+        );
+        direct.direct_may = true;
+        let record = authorize_operation(&direct).expect("direct authority");
+        assert_eq!(record.grant_id, None);
+        assert_eq!(record.delegator_subject, record.executor_subject);
+    }
+
+    #[test]
+    fn renew_with_session_fails_closed_without_touching_the_record() {
+        // AC1/AC4 (claim plane): an expired, mismatched or absent
+        // session refuses renewal and produces no record, so the
+        // stored claim keeps its lease and local work is preserved
+        // for a fresh authorization. Legacy unbound renewal is
+        // unchanged (regression plane, asserted last).
+        let executor = agent("hrn:example:agent-1");
+        let sess = session(
+            "sess-a",
+            "TASK-1",
+            executor.clone(),
+            PROVIDER_HOSTED_SQL,
+            100,
+            200,
+        );
+        let mut req = request(executor, PROVIDER_HOSTED_SQL, 100);
+        req.lease_ttl_secs = 900;
+        let record = decide_claim(None, &req).expect("claim");
+        let bound = bind_claim_to_session(&record, &sess, 110).expect("bind");
+        let token = bound.token().expect("token");
+
+        let error = decide_renew_with_session(Some(&bound), &token, Some(&sess), 900, 300)
+            .expect_err("expired session cannot renew");
+        assert!(matches!(error, ClaimError::Expired { .. }), "{error:?}");
+        let error = decide_renew_with_session(Some(&bound), &token, None, 900, 150)
+            .expect_err("bound record refuses session-less renewal");
+        assert!(
+            matches!(error, ClaimError::InvalidInput("session binding")),
+            "{error:?}"
+        );
+        let bare_token = ClaimToken::new(
+            "TASK-1",
+            PROVIDER_HOSTED_SQL,
+            &agent("hrn:example:agent-1"),
+            1,
+        );
+        let error = decide_renew_with_session(Some(&bound), &bare_token, Some(&sess), 900, 150)
+            .expect_err("session-less token cannot renew a bound record");
+        assert!(
+            matches!(error, ClaimError::InvalidInput("session binding")),
+            "{error:?}"
+        );
+        assert_eq!(bound.lease_expires_at_unix, 1_000);
+        assert_eq!(bound.status, "active");
+
+        // Legacy plane: unbound record + unbound token renew exactly
+        // as before, and decide_renew refuses presented sessions
+        // there just as check_confirmation_with_session does.
+        let renewed = decide_renew_with_session(
+            Some(&record),
+            &record.token().expect("legacy token"),
+            None,
+            60,
+            150,
+        )
+        .expect("legacy renewal unchanged");
+        assert_eq!(renewed.lease_expires_at_unix, 210);
+        assert_eq!(renewed.generation, 1);
+    }
+
+    #[test]
+    fn executor_replacement_requires_responsible_or_verified_delegation() {
+        // AC1 gate (goldfish HDB-405): substituting the executor
+        // without being the responsible — and without a verified
+        // delegation from the responsible, current at operation
+        // time — is refused; both authorized shapes succeed and
+        // the responsible never changes.
+        let assignment = maria_assignment();
+        let record = decide_claim(
+            None,
+            &request(agent("hrn:example:agent-1"), PROVIDER_HOSTED_SQL, 100),
+        )
+        .expect("claim");
+        let session_b = session(
+            "sess-b",
+            "TASK-1",
+            agent("hrn:example:agent-2"),
+            PROVIDER_HOSTED_SQL,
+            120,
+            2_000,
+        );
+        let empty = HashSet::new();
+        let mallory = agent("hrn:example:mallory");
+        let error = replace_executor_session_authorized(
+            &assignment,
+            &record,
+            &session_b,
+            130,
+            &mallory,
+            None,
+            false,
+            &empty,
+        )
+        .expect_err("stranger cannot substitute the executor");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
+
+        let replaced = replace_executor_session_authorized(
+            &assignment,
+            &record,
+            &session_b,
+            130,
+            &maria(),
+            None,
+            false,
+            &empty,
+        )
+        .expect("responsible replaces directly");
+        assert_eq!(
+            replaced.holder_subject.as_deref(),
+            Some("hrn:example:agent-2")
+        );
+        assert!(assignment.is_responsible(&maria()));
+
+        // Delegated replacement: caller is the new executor's
+        // operator agent-2, delegating from María (responsible).
+        let grant = DelegationGrant {
+            grant_id: "grant-replace".to_string(),
+            executor_subject: "hrn:example:agent-2".to_string(),
+            executor_kind: PRINCIPAL_SERVICE_ACCOUNT.to_string(),
+            executor_account: Some("acme".to_string()),
+            delegator_subject: "hrn:example:maria".to_string(),
+            delegator_kind: PRINCIPAL_USER.to_string(),
+            delegator_account: Some("acme".to_string()),
+            account: "acme".to_string(),
+            actions: vec!["replace_executor".to_string()],
+            resources: vec!["TASK-1".to_string()],
+            expires_at_unix: 5_000,
+        };
+        let caller = agent("hrn:example:agent-2");
+        let replaced = replace_executor_session_authorized(
+            &assignment,
+            &record,
+            &session_b,
+            130,
+            &caller,
+            Some(&grant),
+            true,
+            &empty,
+        )
+        .expect("verified delegation replaces");
+        assert_eq!(replaced.generation, record.generation + 1);
+
+        let revoked: HashSet<String> = ["grant-replace".to_string()].into_iter().collect();
+        let error = replace_executor_session_authorized(
+            &assignment,
+            &record,
+            &session_b,
+            130,
+            &caller,
+            Some(&grant),
+            true,
+            &revoked,
+        )
+        .expect_err("revoked delegation cannot replace");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
     }
 }

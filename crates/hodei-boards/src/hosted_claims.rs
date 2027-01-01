@@ -43,6 +43,22 @@
 //! - A claim never grants read/write permission: claiming requires
 //!   write authority (direct or verified-delegated) up front, and
 //!   mutation confirmation revalidates both layers.
+//! - Per-operation verification (HDB-411): acquisition-time
+//!   verification ages with the session, so renewals and mutation
+//!   confirmations re-intersect current permissions (principal,
+//!   executor, resource, action) through the core
+//!   `authorize_operation`, including expiry and this service's
+//!   revocation snapshot ([`HostedClaimService::revoke_delegation`]).
+//!   Revoking a grant mid-session refuses renewal and confirmation
+//!   from that moment on without rewriting the claim: local
+//!   drafts and provisional intentions stay preserved and resuming
+//!   requires a fresh authorization. Session-aware entry points
+//!   (`claim_with_session`, `renew_authorized`,
+//!   `assert_confirmation_authorized`) take the caller's verified
+//!   work session (built from the authenticated context, never
+//!   from client literals) and enforce the exact claim/session
+//!   binding through the core session-aware checks; the legacy
+//!   entry points stay for unbound records and tokens.
 //! - Recoverable journey (HDB-78 / DIST-CLA2): reserving from two
 //!   machines composes the journal primitives of DIST-SYN2 instead
 //!   of minting a second operation identity. The caller's operation
@@ -80,7 +96,7 @@
 //! original order and with the original guards, so no rule is
 //! duplicated and the private modules form no cycle.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -93,8 +109,9 @@ use hodei_boards_backlog::config::BacklogConfig;
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::task::Task;
 use hodei_boards_core::{
-    check_confirmation, verify_delegation, ClaimError, ClaimRecord, ClaimToken, DelegationGrant,
-    VerifiedPrincipal as ClaimPrincipal, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER,
+    authorize_operation, check_confirmation_with_session, verify_delegation, ClaimError,
+    ClaimRecord, ClaimToken, DelegationAuditRecord, DelegationGrant, OperationAuthorization,
+    VerifiedPrincipal as ClaimPrincipal, WorkSession, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER,
     PROVIDER_HOSTED_SQL,
 };
 use hodei_boards_store::{
@@ -383,6 +400,12 @@ pub struct HostedClaimService {
     registry: Mutex<BTreeMap<String, ClaimRecord>>,
     provisional: Mutex<BTreeMap<String, ProvisionalClaimIntent>>,
     claim_lock: Mutex<()>,
+    /// Revoked delegation grant ids (HDB-411). Ids only — grants
+    /// themselves are presented per operation and never stored
+    /// here with credential material. The snapshot is re-read at
+    /// every acquisition, renewal and authorized confirmation, so
+    /// a revocation refuses operations from that moment on.
+    revoked_grants: Mutex<HashSet<String>>,
 }
 
 impl HostedClaimService {
@@ -396,6 +419,7 @@ impl HostedClaimService {
             registry: Mutex::new(BTreeMap::new()),
             provisional: Mutex::new(BTreeMap::new()),
             claim_lock: Mutex::new(()),
+            revoked_grants: Mutex::new(HashSet::new()),
         }
     }
 
@@ -406,6 +430,57 @@ impl HostedClaimService {
     pub fn with_file_store(mut self, file_store: FileClaimStore) -> Self {
         self.file_store = Some(file_store);
         self
+    }
+
+    /// Revokes one delegation grant id (HDB-411): from this moment
+    /// on, acquisitions, renewals and authorized confirmations
+    /// presenting that grant fail closed. Claims already granted
+    /// keep their records (nothing is rewritten or deleted);
+    /// local drafts and provisional intentions stay preserved, and
+    /// resuming work requires a fresh authorization. Only the id
+    /// is stored — never grant or credential material.
+    pub async fn revoke_delegation(&self, grant_id: &str) {
+        self.revoked_grants
+            .lock()
+            .await
+            .insert(grant_id.to_string());
+    }
+
+    /// Whether `grant_id` is currently revoked (diagnostics/tests).
+    #[must_use]
+    pub async fn is_delegation_revoked(&self, grant_id: &str) -> bool {
+        self.revoked_grants.lock().await.contains(grant_id)
+    }
+
+    pub(super) async fn revoked_grants_snapshot(&self) -> HashSet<String> {
+        self.revoked_grants.lock().await.clone()
+    }
+
+    /// Matches a presented delegator context against the grant it
+    /// claims to act under and recomputes the delegator's current
+    /// write authority for the task (HDB-411). Shared by
+    /// acquisition, renewal and authorized confirmation so the
+    /// delegator plane of the intersection cannot diverge.
+    pub(super) fn delegation_delegator_may(
+        &self,
+        grant: &DelegationGrant,
+        delegator_context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+    ) -> Result<bool, HostedClaimError> {
+        let delegator = claim_principal(delegator_context)?;
+        if delegator.subject != grant.delegator_subject
+            || delegator.kind != grant.delegator_kind
+            || delegator.account != grant.delegator_account
+            || delegator.account.as_deref() != Some(scope.account())
+        {
+            return Err(HostedClaimError::Claim(ClaimError::DelegationDenied {
+                reason: "delegator does not match the grant",
+            }));
+        }
+        Ok(self
+            .authorizer
+            .can_write_task(delegator_context, scope, task_id))
     }
 
     fn registry_key(source_key: &str, task_id: &str) -> String {
@@ -434,7 +509,7 @@ impl HostedClaimService {
     /// and the recoverable/provisional journey so provider
     /// selection by authority cannot diverge between paths. Returns
     /// the validated grant clone and the delegator-may flag.
-    fn verify_claim_authority(
+    async fn verify_claim_authority(
         &self,
         context: &VerifiedContext,
         scope: &TrustedScope,
@@ -448,19 +523,19 @@ impl HostedClaimService {
         }
         match delegation {
             Some((grant, delegator_context)) => {
-                let delegator = claim_principal(delegator_context)?;
-                if delegator.subject != grant.delegator_subject
-                    || delegator.kind != grant.delegator_kind
-                    || delegator.account != grant.delegator_account
-                    || delegator.account.as_deref() != Some(scope.account())
+                let may =
+                    self.delegation_delegator_may(grant, delegator_context, scope, task_id)?;
+                // A grant revoked after issuance never acquires
+                // (HDB-411); the snapshot is re-read on every call.
+                if self
+                    .revoked_grants_snapshot()
+                    .await
+                    .contains(&grant.grant_id)
                 {
                     return Err(HostedClaimError::Claim(ClaimError::DelegationDenied {
-                        reason: "delegator does not match the grant",
+                        reason: "grant revoked",
                     }));
                 }
-                let may = self
-                    .authorizer
-                    .can_write_task(delegator_context, scope, task_id);
                 // verify_delegation also runs inside decide_claim;
                 // surface its verdict before any lease is touched.
                 verify_delegation(grant, &principal, may, "claim", task_id, now_unix)?;
@@ -505,6 +580,46 @@ impl HostedClaimService {
             now_unix,
             observed_revision,
             delegation,
+            None,
+        )
+        .await
+    }
+
+    /// Acquires or renews a hosted claim bound to the caller's
+    /// verified work session (HDB-411). `session` must be built by
+    /// the caller from its authenticated context (executor equal
+    /// to the presenting principal, this task as scope, live
+    /// window) — never from client literals; a session whose
+    /// executor, scope or window does not verify refuses before
+    /// anything is acquired. The returned record (and tokens
+    /// minted from it) carry the binding, so later renewals and
+    /// confirmations through the authorized entry points enforce
+    /// the exact session. The journal lease carries no session
+    /// column: the binding lives in this service's registry
+    /// record and is honored while holder and generation coincide
+    /// with the journal (see `lease` reconciliation).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn claim_with_session(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        lease_ttl_secs: i64,
+        now_unix: i64,
+        observed_revision: Option<String>,
+        delegation: Option<(DelegationGrant, VerifiedContext)>,
+        session: Option<&WorkSession>,
+    ) -> Result<ClaimRecord, HostedClaimError> {
+        acquire::claim(
+            self,
+            context,
+            scope,
+            task_id,
+            lease_ttl_secs,
+            now_unix,
+            observed_revision,
+            delegation,
+            session,
         )
         .await
     }
@@ -646,7 +761,8 @@ impl HostedClaimService {
                 "provisional scope",
             )));
         }
-        self.verify_claim_authority(context, scope, &intent.task_id, now_unix, &None)?;
+        self.verify_claim_authority(context, scope, &intent.task_id, now_unix, &None)
+            .await?;
         let observed = self
             .current_record(scope, &intent.task_id, now_unix)
             .await?;
@@ -740,7 +856,8 @@ impl HostedClaimService {
     ) -> Result<ClaimOperationOutcome, HostedClaimError> {
         Self::check_operation_key(operation_key)?;
         let principal = claim_principal(context)?;
-        self.verify_claim_authority(context, scope, task_id, now_unix, &delegation)?;
+        self.verify_claim_authority(context, scope, task_id, now_unix, &delegation)
+            .await?;
         let source_key = scope.source_hrn().canonical();
         // Consult first (DIST-SYN2): an existing operation under
         // this key is the recovered result, never a re-emission.
@@ -1119,6 +1236,9 @@ impl HostedClaimService {
     }
 
     /// Renews the caller's own lease; generation and holder are fixed.
+    /// Legacy direct entry point: no delegation, no session — a
+    /// session-bound record refuses here (fail-closed) while
+    /// unbound legacy records renew exactly as before.
     pub async fn renew(
         &self,
         context: &VerifiedContext,
@@ -1128,12 +1248,55 @@ impl HostedClaimService {
         lease_ttl_secs: i64,
         now_unix: i64,
     ) -> Result<ClaimRecord, HostedClaimError> {
-        renew::renew(
+        Ok(self
+            .renew_authorized(
+                context,
+                scope,
+                task_id,
+                token,
+                None,
+                None,
+                lease_ttl_secs,
+                now_unix,
+            )
+            .await?
+            .0)
+    }
+
+    /// Renews after intersecting current permissions (HDB-411):
+    /// the token holder must be the verified presenting principal,
+    /// and the operation must authorize now — directly, or by a
+    /// grant that is unexpired, unrevoked, names this principal as
+    /// executor for the `claim` action over this task, and whose
+    /// delegator still holds write authority (recomputed from the
+    /// delegator's verified context). When `session` is presented
+    /// it must be the exact session the claim is bound to with a
+    /// live window. A refusal writes nothing: the stored lease,
+    /// registry record and any local draft stay untouched, and
+    /// resuming requires a fresh authorization. On success the
+    /// renewed record rides with the secret-free
+    /// [`DelegationAuditRecord`] registering delegator and
+    /// executor for this operation.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn renew_authorized(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        token: &ClaimToken,
+        session: Option<&WorkSession>,
+        delegation: Option<(DelegationGrant, VerifiedContext)>,
+        lease_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<(ClaimRecord, DelegationAuditRecord), HostedClaimError> {
+        renew::renew_authorized(
             self,
             context,
             scope,
             task_id,
             token,
+            session,
+            delegation,
             lease_ttl_secs,
             now_unix,
         )
@@ -1158,6 +1321,13 @@ impl HostedClaimService {
     /// Callers running journal operations additionally confirm at the
     /// journal point, where a fenced generation is refused by the
     /// store itself.
+    ///
+    /// Legacy entry point (no verified context, delegation or
+    /// session): it revalidates holder, generation, lease,
+    /// quarantine and revision for unbound records only — a
+    /// session-bound record refuses here. Mutation surfaces that
+    /// hold an authenticated context must use
+    /// [`Self::assert_confirmation_authorized`] instead.
     pub async fn assert_confirmation(
         &self,
         scope: &TrustedScope,
@@ -1167,12 +1337,85 @@ impl HostedClaimService {
         current_revision: Option<&str>,
     ) -> Result<(), HostedClaimError> {
         let existing = self.current_record(scope, task_id, now_unix).await?;
-        Ok(check_confirmation(
+        Ok(check_confirmation_with_session(
             existing.as_ref(),
             token,
+            None,
             now_unix,
             current_revision,
         )?)
+    }
+
+    /// Authorized confirmation for a claim-gated mutation
+    /// (HDB-411): fails closed without effect unless every plane
+    /// intersects now — the token holder is the verified
+    /// presenting principal in this scope's account; the operation
+    /// authorizes directly or by a grant that is unexpired,
+    /// unrevoked, names this principal as executor for the `write`
+    /// action over this task, and whose delegator still holds
+    /// write authority (recomputed from the delegator's verified
+    /// context); and the shared claim contract plus the exact
+    /// work-session binding (when the record is bound) validate
+    /// against the refreshed hosted record. Reports the
+    /// secret-free [`DelegationAuditRecord`] for the confirmed
+    /// operation. A false identity, account or resource, an
+    /// expired or revoked grant, or a dead session refuses before
+    /// any mutation proceeds and leaves the record untouched.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn assert_confirmation_authorized(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        token: &ClaimToken,
+        session: Option<&WorkSession>,
+        delegation: Option<(DelegationGrant, VerifiedContext)>,
+        now_unix: i64,
+        current_revision: Option<&str>,
+    ) -> Result<DelegationAuditRecord, HostedClaimError> {
+        let principal = claim_principal(context)?;
+        if !token.matches_principal(&principal) {
+            return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
+        }
+        if principal.account.as_deref() != Some(scope.account()) {
+            return Err(HostedClaimError::NotFound);
+        }
+        let direct_may = self.authorizer.can_write_task(context, scope, task_id);
+        let (grant, delegator_may) = match &delegation {
+            Some((grant, delegator_context)) => (
+                Some(grant),
+                self.delegation_delegator_may(grant, delegator_context, scope, task_id)?,
+            ),
+            None => (None, false),
+        };
+        if grant.is_none() && !direct_may {
+            return Err(HostedClaimError::NotAuthorized);
+        }
+        let snapshot = self.revoked_grants_snapshot().await;
+        let audit = authorize_operation(&OperationAuthorization {
+            provider: PROVIDER_HOSTED_SQL,
+            principal: &principal,
+            grant,
+            delegator_may,
+            direct_may,
+            revoked_grant_ids: &snapshot,
+            action: "write",
+            resource_scope: task_id,
+            now_unix,
+            session_id: session
+                .map(|session| session.session_id.as_str())
+                .or(token.session_id.as_deref()),
+            review_author: None,
+        })?;
+        let existing = self.current_record(scope, task_id, now_unix).await?;
+        check_confirmation_with_session(
+            existing.as_ref(),
+            token,
+            session,
+            now_unix,
+            current_revision,
+        )?;
+        Ok(audit)
     }
 
     /// Shared eligibility explanation under the hosted provider. The

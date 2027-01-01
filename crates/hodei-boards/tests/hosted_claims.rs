@@ -579,6 +579,8 @@ async fn ranked_next(
 mod authority;
 #[path = "hosted_claims/contention.rs"]
 mod contention;
+#[path = "hosted_claims/delegation.rs"]
+mod delegation;
 #[path = "hosted_claims/recovery.rs"]
 mod recovery;
 #[path = "hosted_claims/why.rs"]

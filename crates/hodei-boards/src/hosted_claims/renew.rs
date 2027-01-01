@@ -1,31 +1,75 @@
-//! Holder lease renewal (HDB-171).
+//! Holder lease renewal with per-operation authorization
+//! (HDB-171 acquisition shape, HDB-411 verification).
 
 use hodei_authz::VerifiedContext;
-use hodei_boards_core::{decide_renew, ClaimError, ClaimRecord, ClaimToken};
+use hodei_boards_core::{
+    authorize_operation, decide_renew_with_session, ClaimError, ClaimRecord, ClaimToken,
+    DelegationAuditRecord, DelegationGrant, OperationAuthorization, WorkSession,
+    PROVIDER_HOSTED_SQL,
+};
 
 use super::{claim_principal, lease, HostedClaimError, HostedClaimService};
 use crate::hosted::TrustedScope;
 
-pub(super) async fn renew(
+/// Renews after intersecting current permissions (see
+/// `HostedClaimService::renew_authorized`). The facade's legacy
+/// `renew` calls this with no session and no delegation, which
+/// preserves the direct-authority-only shape for unbound records.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn renew_authorized(
     service: &HostedClaimService,
     context: &VerifiedContext,
     scope: &TrustedScope,
     task_id: &str,
     token: &ClaimToken,
+    session: Option<&WorkSession>,
+    delegation: Option<(DelegationGrant, VerifiedContext)>,
     lease_ttl_secs: i64,
     now_unix: i64,
-) -> Result<ClaimRecord, HostedClaimError> {
+) -> Result<(ClaimRecord, DelegationAuditRecord), HostedClaimError> {
     let _serial = service.claim_lock.lock().await;
     let principal = claim_principal(context)?;
     if !token.matches_principal(&principal) {
         return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
     }
-    if !service.authorizer.can_write_task(context, scope, task_id) {
+    if principal.account.as_deref() != Some(scope.account()) {
+        return Err(HostedClaimError::NotFound);
+    }
+    let direct_may = service.authorizer.can_write_task(context, scope, task_id);
+    let (grant, delegator_may) = match &delegation {
+        Some((grant, delegator_context)) => (
+            Some(grant),
+            service.delegation_delegator_may(grant, delegator_context, scope, task_id)?,
+        ),
+        None => (None, false),
+    };
+    if grant.is_none() && !direct_may {
         return Err(HostedClaimError::NotAuthorized);
     }
+    // Re-intersect vigencia at operation time (HDB-411): an
+    // expired or revoked grant, or a lapsed delegator authority,
+    // refuses here — before any lease snapshot is read for
+    // mutation — so the refusal writes nothing.
+    let snapshot = service.revoked_grants_snapshot().await;
+    let audit = authorize_operation(&OperationAuthorization {
+        provider: PROVIDER_HOSTED_SQL,
+        principal: &principal,
+        grant,
+        delegator_may,
+        direct_may,
+        revoked_grant_ids: &snapshot,
+        action: "claim",
+        resource_scope: task_id,
+        now_unix,
+        session_id: session
+            .map(|session| session.session_id.as_str())
+            .or(token.session_id.as_deref()),
+        review_author: None,
+    })?;
     let (existing, expected_lease) =
         lease::current_record_and_lease(service, scope, task_id, now_unix).await?;
-    let record = decide_renew(existing.as_ref(), token, lease_ttl_secs, now_unix)?;
+    let record =
+        decide_renew_with_session(existing.as_ref(), token, session, lease_ttl_secs, now_unix)?;
     let source_key = scope.source_hrn().canonical();
     // Persist the renewed expiry in the journal lease row,
     // conditionally on the snapshot the renewal was decided
@@ -61,5 +105,5 @@ pub(super) async fn renew(
     }
     let key = HostedClaimService::registry_key(&source_key, task_id);
     service.registry.lock().await.insert(key, record.clone());
-    Ok(record)
+    Ok((record, audit))
 }
