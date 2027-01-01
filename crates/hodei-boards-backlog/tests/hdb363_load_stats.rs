@@ -15,7 +15,7 @@
 //! free -h   # MemAvailable must stay well above 20 GiB
 //! HDB363_STATS_OUT=/tmp/muse-hdb363-load-stats.json \
 //!   cargo test --release -p hodei-boards-backlog --test hdb363_load_stats \
-//!   --ignored -j2 -- --nocapture
+//!   -j2 -- --ignored --nocapture
 //! ```
 //!
 //! Hosted-mode variant (on-disk cache disabled by
@@ -25,7 +25,7 @@
 //! HDB363_SCALES=10000 HDB363_HOSTED=1 \
 //! HDB363_STATS_OUT=/tmp/muse-hdb363-load-stats-hosted.json \
 //!   cargo test --release -p hodei-boards-backlog --test hdb363_load_stats \
-//!   --ignored -j2 -- --nocapture
+//!   -j2 -- --ignored --nocapture
 //! ```
 //!
 //! `HDB363_SCALES` is a comma list (default `1000,10000,100000`).
