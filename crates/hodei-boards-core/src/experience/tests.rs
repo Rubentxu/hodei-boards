@@ -39,6 +39,7 @@ fn claim(task_id: &str, holder: &str, kind: &str, status: &str, expires: i64) ->
         observed_revision: None,
         quarantined: false,
         unresolved_operations: 0,
+        session_id: None,
     }
 }
 

@@ -26,6 +26,20 @@
 //!   delegator, account, actions, resources and validity, bounded by
 //!   both authorities and by the grant; providers without verifiable
 //!   delegation declare it unsupported instead of announcing it.
+//!
+//! Four concepts are kept apart as separate types (HDB-405 / DOC-5):
+//! an [`Assignment`] names the responsible principal of a task, a
+//! [`WorkSession`] names one executor's attempt, and a [`ClaimRecord`]
+//! is the reservation a session may hold over the task. Each carries
+//! its own vigencia (expiry): an assignment may lapse, a session
+//! expires at its own instant and a claim lease expires at its own.
+//! None of the transitions defined here reads or writes the task's
+//! functional status: expiring a session neither closes the task nor
+//! proves abandonment, and replacing the executor session never
+//! changes the responsible principal of the assignment. A declared
+//! display name is carried for presentation only and is never an
+//! identity: authority always comes from the verified principal a
+//! surface authenticated, never from a self-declared name.
 
 use std::fmt;
 
@@ -170,6 +184,17 @@ pub struct ClaimRecord {
     /// Count of unresolved (prepared/indeterminate) operations.
     #[serde(default)]
     pub unresolved_operations: u64,
+    /// Work session the holder acquired the claim through, when the
+    /// reserving surface binds claims to sessions (HDB-405). Legacy
+    /// records written before the binding existed carry `None` and
+    /// stay readable; session-aware confirmation
+    /// (`check_confirmation_with_session`) enforces the binding,
+    /// while the legacy confirmation path ignores it. Expiring the
+    /// bound session never rewrites this record: the claim keeps its
+    /// own lease vigencia until released or succeeded under the
+    /// shared rules above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
 }
 
 impl ClaimRecord {
@@ -206,6 +231,7 @@ impl ClaimRecord {
             holder_kind: self.holder_kind.clone()?,
             holder_account: self.holder_account.clone(),
             generation: self.generation,
+            session_id: self.session_id.clone(),
         })
     }
 }
@@ -230,6 +256,12 @@ pub struct ClaimToken {
     pub holder_account: Option<String>,
     /// Fencing generation at grant time.
     pub generation: u64,
+    /// Work session the claim was acquired through, when bound
+    /// (HDB-405). Tokens minted before session binding carry `None`;
+    /// a token minted by [`ClaimRecord::token`] carries the record's
+    /// binding so session-aware confirmation can compare them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
 }
 
 impl ClaimToken {
@@ -248,7 +280,15 @@ impl ClaimToken {
             holder_kind: principal.kind.clone(),
             holder_account: principal.account.clone(),
             generation,
+            session_id: None,
         }
+    }
+
+    /// Binds this token to the work session that acquired it.
+    #[must_use]
+    pub fn with_session_id(mut self, session_id: impl Into<String>) -> Self {
+        self.session_id = Some(session_id.into());
+        self
     }
 
     /// Whether this token names `principal` on `scope`/`provider`.
@@ -553,6 +593,7 @@ fn fresh_record(
         observed_revision: request.observed_revision.clone(),
         quarantined: carried_quarantine.0,
         unresolved_operations: carried_quarantine.1,
+        session_id: None,
     }
 }
 
@@ -731,6 +772,415 @@ pub fn with_unresolved(mut record: ClaimRecord, unresolved_operations: u64) -> C
     record.unresolved_operations = unresolved_operations;
     record.quarantined = unresolved_operations > 0;
     record
+}
+
+/// Maximum declared display-name length in bytes.
+pub const MAX_DECLARED_NAME_LEN: usize = 512;
+/// Maximum work-session identifier length in bytes.
+pub const MAX_SESSION_ID_LEN: usize = MAX_SCOPE_LEN;
+
+fn check_declared_name(name: &Option<String>) -> Result<(), ClaimError> {
+    if let Some(name) = name {
+        if name.is_empty()
+            || name.len() > MAX_DECLARED_NAME_LEN
+            || name.chars().any(char::is_control)
+        {
+            return Err(invalid("declared name"));
+        }
+    }
+    Ok(())
+}
+
+fn check_session_id(session_id: &str) -> Result<(), ClaimError> {
+    if session_id.is_empty()
+        || session_id.len() > MAX_SESSION_ID_LEN
+        || session_id
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+    {
+        return Err(invalid("session id"));
+    }
+    Ok(())
+}
+
+fn holder_principal(record: &ClaimRecord) -> Result<VerifiedPrincipal, ClaimError> {
+    Ok(VerifiedPrincipal {
+        subject: record
+            .holder_subject
+            .clone()
+            .ok_or_else(|| invalid("claim holder"))?,
+        kind: record
+            .holder_kind
+            .clone()
+            .ok_or_else(|| invalid("claim holder"))?,
+        account: record.holder_account.clone(),
+    })
+}
+
+/// Functional responsibility for one task (HDB-405 / DOC-5): the
+/// principal the task is assigned to, kept apart from whoever
+/// executes it in a [`WorkSession`] and from any claim reservation.
+///
+/// Vigencia: `expires_at_unix: None` means the assignment stands
+/// until it is explicitly changed; some assignments carry an expiry.
+/// A lapsed assignment lapses on its own clock only: it never closes
+/// the task, and no session or claim expiry lapses it implicitly.
+///
+/// The optional `declared_name` is a self-declared display name. It
+/// is presentation data only: [`Assignment::is_responsible`] compares
+/// verified principals (subject, kind, account) and never consults
+/// it, so a declared name grants no authority.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Assignment {
+    /// Task/scope the responsibility covers.
+    pub scope: String,
+    /// Responsible verified principal.
+    pub responsible: VerifiedPrincipal,
+    /// Self-declared display name, when presented. Never authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_name: Option<String>,
+    /// Assignment expiry as Unix seconds; `None` never expires.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at_unix: Option<i64>,
+}
+
+impl Assignment {
+    /// Builds and validates an assignment for `provider`.
+    pub fn new(
+        scope: impl Into<String>,
+        responsible: VerifiedPrincipal,
+        declared_name: Option<String>,
+        expires_at_unix: Option<i64>,
+        provider: &str,
+    ) -> Result<Self, ClaimError> {
+        let assignment = Self {
+            scope: scope.into(),
+            responsible,
+            declared_name,
+            expires_at_unix,
+        };
+        assignment.validate(provider)?;
+        Ok(assignment)
+    }
+
+    /// Builds assignments from legacy task assignee strings (the
+    /// declared names a Backlog.md `assignee:` list carries).
+    ///
+    /// Blank entries are skipped, as the views already treat them as
+    /// absent. Each surviving name becomes the declared name of a
+    /// local-profile principal: the conversion preserves legacy data
+    /// for display and continuity, it does not verify anyone. A
+    /// surface with authenticated principals must build
+    /// [`Assignment::new`] from the verified principal instead.
+    #[must_use]
+    pub fn from_legacy_assignees(scope: &str, assignees: &[String]) -> Vec<Self> {
+        assignees
+            .iter()
+            .map(|name| name.trim())
+            .filter(|name| !name.is_empty())
+            .filter_map(|name| {
+                Self::new(
+                    scope,
+                    VerifiedPrincipal {
+                        subject: name.to_string(),
+                        kind: PRINCIPAL_LOCAL.to_string(),
+                        account: None,
+                    },
+                    Some(name.to_string()),
+                    None,
+                    PROVIDER_COMPATIBLE_FILE,
+                )
+                .ok()
+            })
+            .collect()
+    }
+
+    /// Validates scope, principal coherence for `provider`, the
+    /// declared name hygiene and the optional expiry.
+    pub fn validate(&self, provider: &str) -> Result<(), ClaimError> {
+        check_scope(&self.scope)?;
+        self.responsible.validate(provider)?;
+        check_declared_name(&self.declared_name)?;
+        if let Some(expires) = self.expires_at_unix {
+            if expires <= 0 {
+                return Err(invalid("assignment expiry"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `principal` is the responsible principal. Compares
+    /// the verified principal (subject, kind, account) only; the
+    /// declared name is never consulted.
+    #[must_use]
+    pub fn is_responsible(&self, principal: &VerifiedPrincipal) -> bool {
+        self.responsible == *principal
+    }
+
+    /// Whether the assignment's own vigencia has lapsed at `now`.
+    #[must_use]
+    pub fn has_expired_at(&self, now_unix: i64) -> bool {
+        self.expires_at_unix
+            .is_some_and(|expires| now_unix >= expires)
+    }
+
+    /// Whether the assignment stands at `now`.
+    #[must_use]
+    pub fn is_current_at(&self, now_unix: i64) -> bool {
+        !self.has_expired_at(now_unix)
+    }
+}
+
+/// One executor's attempt at a task (HDB-405 / DOC-5): a distinct
+/// execution session of a verified executor principal over a scope.
+///
+/// Identity is the `session_id`: two sessions of the same user are
+/// different sessions even when the executor principal and the
+/// declared name coincide. Vigencia is the session's own window
+/// `[started_at_unix, expires_at_unix)`: an expired session can no
+/// longer confirm through the session-aware path, but its expiry
+/// rewrites nothing else — not the assignment, not the claim record
+/// or its lease, and not the task's functional status. Expiry never
+/// proves abandonment; abandonment is not inferred from the clock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkSession {
+    /// Session identity; unique per attempt, never a name.
+    pub session_id: String,
+    /// Task/scope the session attempts.
+    pub scope: String,
+    /// Executor verified principal.
+    pub executor: VerifiedPrincipal,
+    /// Self-declared display name, when presented. Never authority:
+    /// two sessions sharing a declared name remain distinct and no
+    /// check compares names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_name: Option<String>,
+    /// Session start as Unix seconds (inclusive).
+    pub started_at_unix: i64,
+    /// Session expiry as Unix seconds (exclusive).
+    pub expires_at_unix: i64,
+}
+
+impl WorkSession {
+    /// Builds and validates a session for `provider`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        session_id: impl Into<String>,
+        scope: impl Into<String>,
+        executor: VerifiedPrincipal,
+        declared_name: Option<String>,
+        started_at_unix: i64,
+        expires_at_unix: i64,
+        provider: &str,
+    ) -> Result<Self, ClaimError> {
+        let session = Self {
+            session_id: session_id.into(),
+            scope: scope.into(),
+            executor,
+            declared_name,
+            started_at_unix,
+            expires_at_unix,
+        };
+        session.validate(provider)?;
+        Ok(session)
+    }
+
+    /// Validates identifiers, executor coherence for `provider`,
+    /// declared-name hygiene and a positive bounded window.
+    pub fn validate(&self, provider: &str) -> Result<(), ClaimError> {
+        check_session_id(&self.session_id)?;
+        check_scope(&self.scope)?;
+        self.executor.validate(provider)?;
+        check_declared_name(&self.declared_name)?;
+        let ttl = self.expires_at_unix - self.started_at_unix;
+        if self.started_at_unix < 0 || ttl <= 0 || ttl > MAX_LEASE_TTL_SECS {
+            return Err(invalid("session window"));
+        }
+        Ok(())
+    }
+
+    /// Whether this is the same session as `other` (identity is the
+    /// session id; the declared name plays no part).
+    #[must_use]
+    pub fn is_same_session(&self, other: &Self) -> bool {
+        self.session_id == other.session_id
+    }
+
+    /// Whether `principal` is this session's executor. Compares
+    /// verified principals only; the declared name is never consulted.
+    #[must_use]
+    pub fn executor_matches(&self, principal: &VerifiedPrincipal) -> bool {
+        self.executor == *principal
+    }
+
+    /// Whether the session window covers `now`
+    /// (`started_at_unix <= now < expires_at_unix`).
+    #[must_use]
+    pub fn is_active_at(&self, now_unix: i64) -> bool {
+        self.started_at_unix <= now_unix && now_unix < self.expires_at_unix
+    }
+
+    /// Whether the session's own vigencia has lapsed at `now`.
+    /// Expiry says nothing about the task, the assignment or the
+    /// executor's intent.
+    #[must_use]
+    pub fn is_expired_at(&self, now_unix: i64) -> bool {
+        now_unix >= self.expires_at_unix
+    }
+}
+
+/// Binds an active claim record to the work session its holder is
+/// executing through (HDB-405).
+///
+/// Fails closed unless the session is on the claim's scope, its
+/// executor is the recorded holder and the session window covers
+/// `now_unix` (before its start or after its expiry: `Expired` /
+/// invalid input). Binding never changes holder, generation or the
+/// claim lease; rebinding a record already bound to another session
+/// is refused — succession goes through [`replace_executor_session`].
+pub fn bind_claim_to_session(
+    record: &ClaimRecord,
+    session: &WorkSession,
+    now_unix: i64,
+) -> Result<ClaimRecord, ClaimError> {
+    if record.status != "active" {
+        return Err(ClaimError::NotHeld);
+    }
+    if session.scope != record.scope {
+        return Err(invalid("session scope"));
+    }
+    if !session.executor_matches(&holder_principal(record)?) {
+        return Err(ClaimError::WrongHolder);
+    }
+    if now_unix < session.started_at_unix {
+        return Err(invalid("session not started"));
+    }
+    if session.is_expired_at(now_unix) {
+        return Err(ClaimError::Expired {
+            generation: record.generation,
+        });
+    }
+    if let Some(bound) = &record.session_id {
+        if bound != &session.session_id {
+            return Err(invalid("session binding"));
+        }
+    }
+    let mut bound = record.clone();
+    bound.session_id = Some(session.session_id.clone());
+    Ok(bound)
+}
+
+/// Replaces the executor session of a claim (HDB-405): the new
+/// session's executor becomes the claim holder at the next fencing
+/// generation, with the new session's expiry as the new lease.
+///
+/// The [`Assignment`] is borrowed immutably and returned nowhere:
+/// the responsible principal cannot change through this transition,
+/// by construction. The task's functional status is not an input,
+/// so it cannot move either. Every older token is fenced by the
+/// generation increase, exactly as in ordinary succession.
+/// Quarantine blocks the replacement like any succession, and a
+/// replacement under a lapsed assignment is refused.
+pub fn replace_executor_session(
+    assignment: &Assignment,
+    existing: &ClaimRecord,
+    new_session: &WorkSession,
+    now_unix: i64,
+) -> Result<ClaimRecord, ClaimError> {
+    if assignment.scope != existing.scope || new_session.scope != existing.scope {
+        return Err(invalid("scope"));
+    }
+    if assignment.has_expired_at(now_unix) {
+        return Err(invalid("assignment"));
+    }
+    new_session.validate(&existing.provider)?;
+    if existing.status != "active" {
+        return Err(ClaimError::NotHeld);
+    }
+    if existing.quarantined || existing.unresolved_operations > 0 {
+        return Err(ClaimError::Quarantined {
+            unresolved_operations: existing.unresolved_operations.max(1),
+        });
+    }
+    if now_unix < new_session.started_at_unix {
+        return Err(invalid("session not started"));
+    }
+    if new_session.is_expired_at(now_unix) {
+        return Err(ClaimError::Expired {
+            generation: existing.generation,
+        });
+    }
+    Ok(ClaimRecord {
+        scope: existing.scope.clone(),
+        provider: existing.provider.clone(),
+        status: "active".to_string(),
+        holder_subject: Some(new_session.executor.subject.clone()),
+        holder_kind: Some(new_session.executor.kind.clone()),
+        holder_account: new_session.executor.account.clone(),
+        generation: existing.generation + 1,
+        lease_expires_at_unix: new_session.expires_at_unix,
+        observed_revision: existing.observed_revision.clone(),
+        quarantined: false,
+        unresolved_operations: 0,
+        session_id: Some(new_session.session_id.clone()),
+    })
+}
+
+/// Session-aware confirmation (HDB-405): the legacy
+/// [`check_confirmation`] rules plus, when the record is bound to a
+/// work session, the presenting session must be that exact session
+/// (same id, scope and holder executor) with a live window at
+/// `now_unix`, and the token must name the same session. Fail-closed
+/// on every mismatch.
+///
+/// Records and tokens without a binding (`session_id: None`, the
+/// legacy shape) confirm exactly as under [`check_confirmation`]
+/// when no session is presented, and refuse a presented session.
+/// Session expiries fail here without touching the claim record:
+/// its lease keeps its own vigencia, its status stays as written,
+/// and the task status is never consulted.
+pub fn check_confirmation_with_session(
+    existing: Option<&ClaimRecord>,
+    token: &ClaimToken,
+    session: Option<&WorkSession>,
+    now_unix: i64,
+    current_revision: Option<&str>,
+) -> Result<(), ClaimError> {
+    let Some(record) = existing else {
+        return Err(ClaimError::NotHeld);
+    };
+    check_confirmation(existing, token, now_unix, current_revision)?;
+    match (&record.session_id, &token.session_id) {
+        (Some(bound), Some(named)) if bound != named => {
+            return Err(invalid("session binding"));
+        }
+        (Some(_), None) | (None, Some(_)) => return Err(invalid("session binding")),
+        _ => {}
+    }
+    let Some(bound_id) = &record.session_id else {
+        return match session {
+            None => Ok(()),
+            Some(_) => Err(invalid("session binding")),
+        };
+    };
+    let Some(session) = session else {
+        return Err(invalid("session binding"));
+    };
+    if session.session_id != *bound_id || session.scope != record.scope {
+        return Err(invalid("session binding"));
+    }
+    if !session.executor_matches(&holder_principal(record)?) {
+        return Err(ClaimError::WrongHolder);
+    }
+    if now_unix < session.started_at_unix {
+        return Err(invalid("session not started"));
+    }
+    if session.is_expired_at(now_unix) {
+        return Err(ClaimError::Expired {
+            generation: record.generation,
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -987,5 +1437,285 @@ mod tests {
         let token = record.token().expect("token");
         let error = decide_renew(Some(&record), &token, 60, 1_000).expect_err("expired");
         assert!(matches!(error, ClaimError::Expired { .. }), "{error:?}");
+    }
+
+    fn maria() -> VerifiedPrincipal {
+        hosted("hrn:example:maria", PRINCIPAL_USER)
+    }
+
+    fn agent(subject: &str) -> VerifiedPrincipal {
+        hosted(subject, PRINCIPAL_SERVICE_ACCOUNT)
+    }
+
+    fn maria_assignment() -> Assignment {
+        Assignment::new(
+            "TASK-1",
+            maria(),
+            Some("María".to_string()),
+            None,
+            PROVIDER_HOSTED_SQL,
+        )
+        .expect("assignment")
+    }
+
+    fn session(
+        id: &str,
+        scope: &str,
+        executor: VerifiedPrincipal,
+        provider: &str,
+        start: i64,
+        expires: i64,
+    ) -> WorkSession {
+        WorkSession::new(
+            id,
+            scope,
+            executor,
+            Some("María".to_string()),
+            start,
+            expires,
+            provider,
+        )
+        .expect("session")
+    }
+
+    #[test]
+    fn maria_changes_agent_without_changing_responsible() {
+        // AC1: María (responsible) swaps executor agent-1 for agent-2;
+        // the assignment and the functional task status do not move.
+        let assignment = maria_assignment();
+        let before = assignment.clone();
+        let task_status = "In Progress";
+        let session_a = session(
+            "sess-a",
+            "TASK-1",
+            agent("hrn:example:agent-1"),
+            PROVIDER_HOSTED_SQL,
+            100,
+            1_000,
+        );
+        let record = decide_claim(
+            None,
+            &request(agent("hrn:example:agent-1"), PROVIDER_HOSTED_SQL, 100),
+        )
+        .expect("agent-1 claim");
+        let bound = bind_claim_to_session(&record, &session_a, 110).expect("bind session a");
+        assert_eq!(bound.session_id.as_deref(), Some("sess-a"));
+        let old_token = bound.token().expect("old token");
+        assert_eq!(old_token.session_id.as_deref(), Some("sess-a"));
+
+        let session_b = session(
+            "sess-b",
+            "TASK-1",
+            agent("hrn:example:agent-2"),
+            PROVIDER_HOSTED_SQL,
+            120,
+            2_000,
+        );
+        let replaced =
+            replace_executor_session(&assignment, &bound, &session_b, 130).expect("replace");
+        assert_eq!(
+            *replaced.holder_subject.as_ref().expect("holder"),
+            "hrn:example:agent-2"
+        );
+        assert_eq!(replaced.generation, 2);
+        assert_eq!(replaced.session_id.as_deref(), Some("sess-b"));
+        assert_eq!(replaced.lease_expires_at_unix, 2_000);
+        // Responsible unchanged, task status untouched (not an input).
+        assert_eq!(assignment, before);
+        assert!(assignment.is_responsible(&maria()));
+        assert_eq!(task_status, "In Progress");
+        // Old token is fenced by the generation increase.
+        let error = check_confirmation_with_session(
+            Some(&replaced),
+            &old_token,
+            Some(&session_b),
+            140,
+            None,
+        )
+        .expect_err("previous executor token fenced");
+        assert!(
+            matches!(error, ClaimError::StaleGeneration { .. }),
+            "{error:?}"
+        );
+        let new_token = replaced.token().expect("new token");
+        check_confirmation_with_session(Some(&replaced), &new_token, Some(&session_b), 140, None)
+            .expect("new executor session confirms");
+    }
+
+    #[test]
+    fn expiring_session_neither_closes_task_nor_proves_abandonment() {
+        // AC1: expiry is a clock fact about the session only. The
+        // claim record keeps its own lease and status, the assignment
+        // keeps standing, and nothing marks abandonment.
+        let assignment = maria_assignment();
+        let task_status = "In Progress";
+        let executor = agent("hrn:example:agent-1");
+        let sess = session(
+            "sess-a",
+            "TASK-1",
+            executor.clone(),
+            PROVIDER_HOSTED_SQL,
+            100,
+            200,
+        );
+        let mut req = request(executor, PROVIDER_HOSTED_SQL, 100);
+        req.lease_ttl_secs = 900; // claim lease until 1000, session until 200
+        let record = decide_claim(None, &req).expect("claim");
+        let bound = bind_claim_to_session(&record, &sess, 110).expect("bind");
+        let token = bound.token().expect("token");
+
+        assert!(sess.is_active_at(150));
+        assert!(sess.is_expired_at(300));
+        let error = check_confirmation_with_session(Some(&bound), &token, Some(&sess), 300, None)
+            .expect_err("expired session cannot confirm");
+        assert!(matches!(error, ClaimError::Expired { .. }), "{error:?}");
+        // The claim's own vigencia did not lapse with the session:
+        assert_eq!(bound.status, "active");
+        assert_eq!(bound.lease_expires_at_unix, 1_000);
+        check_confirmation(Some(&bound), &token, 300, None)
+            .expect("legacy path: claim lease itself still valid");
+        // Responsibility and functional status are untouched.
+        assert!(assignment.is_current_at(300));
+        assert!(assignment.is_responsible(&maria()));
+        assert_eq!(task_status, "In Progress");
+    }
+
+    #[test]
+    fn two_sessions_of_same_user_are_distinct() {
+        // AC2: same verified user, same declared name, different
+        // session ids and independent vigencias.
+        let a = session("sess-a", "TASK-1", maria(), PROVIDER_HOSTED_SQL, 100, 200);
+        let b = session("sess-b", "TASK-2", maria(), PROVIDER_HOSTED_SQL, 100, 1_000);
+        assert!(!a.is_same_session(&b));
+        assert!(a.executor_matches(&maria()) && b.executor_matches(&maria()));
+
+        let mut req_a = request(maria(), PROVIDER_HOSTED_SQL, 100);
+        req_a.lease_ttl_secs = 900;
+        let claim_a = bind_claim_to_session(&decide_claim(None, &req_a).expect("claim a"), &a, 110)
+            .expect("bind a");
+        let mut req_b = request(maria(), PROVIDER_HOSTED_SQL, 100);
+        req_b.scope = "TASK-2".to_string();
+        req_b.lease_ttl_secs = 900;
+        let claim_b = bind_claim_to_session(&decide_claim(None, &req_b).expect("claim b"), &b, 110)
+            .expect("bind b");
+
+        // Expiring a leaves b (and its claim) fully live.
+        let token_a = claim_a.token().expect("token a");
+        let error = check_confirmation_with_session(Some(&claim_a), &token_a, Some(&a), 300, None)
+            .expect_err("session a expired");
+        assert!(matches!(error, ClaimError::Expired { .. }), "{error:?}");
+        assert!(b.is_active_at(300));
+        let token_b = claim_b.token().expect("token b");
+        check_confirmation_with_session(Some(&claim_b), &token_b, Some(&b), 300, None)
+            .expect("session b unaffected");
+    }
+
+    #[test]
+    fn declared_name_grants_no_authority() {
+        // AC2: a principal whose subject literally equals the
+        // declared display name is not the responsible principal;
+        // only the verified principal matches.
+        let assignment = maria_assignment();
+        assert!(assignment.is_responsible(&maria()));
+        let impostor = VerifiedPrincipal {
+            subject: "María".to_string(),
+            kind: PRINCIPAL_USER.to_string(),
+            account: Some("acme".to_string()),
+        };
+        assert!(!assignment.is_responsible(&impostor));
+        let wrong_kind = hosted("hrn:example:maria", PRINCIPAL_SERVICE_ACCOUNT);
+        assert!(!assignment.is_responsible(&wrong_kind));
+
+        // A session declaring María's name but executed by somebody
+        // else cannot bind to the real holder's claim.
+        let record = decide_claim(
+            None,
+            &request(agent("hrn:example:agent-1"), PROVIDER_HOSTED_SQL, 100),
+        )
+        .expect("claim");
+        let fake = session(
+            "sess-fake",
+            "TASK-1",
+            agent("hrn:example:mallory"),
+            PROVIDER_HOSTED_SQL,
+            100,
+            1_000,
+        );
+        assert_eq!(fake.declared_name.as_deref(), Some("María"));
+        let error = bind_claim_to_session(&record, &fake, 110)
+            .expect_err("declared name is not the holder");
+        assert!(matches!(error, ClaimError::WrongHolder), "{error:?}");
+    }
+
+    #[test]
+    fn replacement_refuses_quarantine_and_lapsed_assignment() {
+        let assignment = maria_assignment();
+        let session_b = session(
+            "sess-b",
+            "TASK-1",
+            agent("hrn:example:agent-2"),
+            PROVIDER_HOSTED_SQL,
+            120,
+            2_000,
+        );
+        let record = decide_claim(
+            None,
+            &request(agent("hrn:example:agent-1"), PROVIDER_HOSTED_SQL, 100),
+        )
+        .expect("claim");
+        let quarantined = with_unresolved(record, 1);
+        let error = replace_executor_session(&assignment, &quarantined, &session_b, 130)
+            .expect_err("quarantine blocks succession");
+        assert!(matches!(error, ClaimError::Quarantined { .. }), "{error:?}");
+        let lapsed = Assignment::new("TASK-1", maria(), None, Some(120), PROVIDER_HOSTED_SQL)
+            .expect("lapsed assignment");
+        let active = decide_claim(
+            None,
+            &request(agent("hrn:example:agent-1"), PROVIDER_HOSTED_SQL, 100),
+        )
+        .expect("claim");
+        let error = replace_executor_session(&lapsed, &active, &session_b, 130)
+            .expect_err("lapsed assignment cannot receive a new executor");
+        assert!(
+            matches!(error, ClaimError::InvalidInput("assignment")),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn legacy_records_and_assignees_remain_readable() {
+        // AC2: pre-HDB-405 serialized shapes (no session_id) still
+        // deserialize, and serialize back without the new key.
+        let legacy_record = r#"{"scope":"TASK-1","provider":"compatible-file","status":"active","holder_subject":"alice","holder_kind":"local","holder_account":null,"generation":3,"lease_expires_at_unix":1000,"observed_revision":null,"quarantined":false,"unresolved_operations":0}"#;
+        let record: ClaimRecord = serde_json::from_str(legacy_record).expect("legacy claim record");
+        assert_eq!(record.session_id, None);
+        let rewritten = serde_json::to_string(&record).expect("serialize");
+        assert!(!rewritten.contains("session_id"), "{rewritten}");
+
+        let legacy_token = r#"{"scope":"TASK-1","provider":"compatible-file","holder_subject":"alice","holder_kind":"local","holder_account":null,"generation":3}"#;
+        let token: ClaimToken = serde_json::from_str(legacy_token).expect("legacy token");
+        assert_eq!(token.session_id, None);
+        check_confirmation(Some(&record), &token, 500, None)
+            .expect("legacy confirmation unchanged");
+
+        // Legacy assignee lists convert without verification claims.
+        let converted = Assignment::from_legacy_assignees(
+            "TASK-1",
+            &["maria".to_string(), "  ".to_string(), "jon".to_string()],
+        );
+        assert_eq!(converted.len(), 2);
+        assert_eq!(converted[0].declared_name.as_deref(), Some("maria"));
+        assert_eq!(converted[0].responsible.kind, PRINCIPAL_LOCAL);
+        assert!(converted[0].is_current_at(i64::MAX));
+
+        // Bound records round-trip with their session binding.
+        let bound_json = serde_json::to_string(&ClaimRecord {
+            session_id: Some("sess-a".to_string()),
+            ..record.clone()
+        })
+        .expect("serialize bound");
+        assert!(bound_json.contains("\"session_id\":\"sess-a\""));
+        let back: ClaimRecord = serde_json::from_str(&bound_json).expect("bound round-trip");
+        assert_eq!(back.session_id.as_deref(), Some("sess-a"));
     }
 }

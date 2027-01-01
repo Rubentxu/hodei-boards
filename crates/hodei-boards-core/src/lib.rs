@@ -25,11 +25,12 @@ pub mod sync_policy;
 pub mod work_item;
 
 pub use claims::{
-    check_confirmation, decide_claim, decide_release, decide_renew, is_claim_provider,
-    is_principal_kind, provider_supports_verified_delegation, verify_delegation, with_unresolved,
-    ClaimError, ClaimRecord, ClaimRequest, ClaimToken, DelegationGrant, VerifiedPrincipal,
-    PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE,
-    PROVIDER_HOSTED_SQL,
+    bind_claim_to_session, check_confirmation, check_confirmation_with_session, decide_claim,
+    decide_release, decide_renew, is_claim_provider, is_principal_kind,
+    provider_supports_verified_delegation, replace_executor_session, verify_delegation,
+    with_unresolved, Assignment, ClaimError, ClaimRecord, ClaimRequest, ClaimToken,
+    DelegationGrant, VerifiedPrincipal, WorkSession, PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT,
+    PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE, PROVIDER_HOSTED_SQL,
 };
 pub use context::{
     approx_tokens_for_bytes, build_bootstrap, build_capsule, context_hrn, AgentBootstrap,

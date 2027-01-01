@@ -598,6 +598,7 @@ fn foreign_execution_is_withheld_and_expired_lease_is_not_stopped() {
         observed_revision: Some(REV.to_string()),
         quarantined: true,
         unresolved_operations: 1,
+        session_id: None,
     });
     let view = build_dossier(input);
     assert!(view.observed.executions.is_empty());
@@ -804,6 +805,7 @@ fn transfer_briefing_recovers_objective_decisions_pending_and_failed_tests() {
         observed_revision: Some(REV.to_string()),
         quarantined: false,
         unresolved_operations: 0,
+        session_id: None,
     });
     let view = build_dossier(input);
     let briefing = build_transfer_briefing(&view);
@@ -916,6 +918,7 @@ fn transfer_resume_without_capsule_declares_unknown_mode() {
         observed_revision: Some(REV.to_string()),
         quarantined: false,
         unresolved_operations: 0,
+        session_id: None,
     });
     let view = build_dossier(input);
     let resume = build_transfer_resume(&view, false, None, Some("bob"));
