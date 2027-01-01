@@ -39,7 +39,7 @@
 (function () {
   "use strict";
 
-  var MANAGED_TOOLS = ["create_task", "search_tasks", "update_task_status"];
+  var MANAGED_TOOLS = ["create_task", "search_tasks", "board_cards", "history_tasks", "update_task_status"];
   var MUTATING_TOOLS = { create_task: true, update_task_status: true };
   var REVOKE_STORAGE_KEY = "hodei-webmcp-revoke-session";
 
