@@ -59,11 +59,16 @@
 //!
 //! Budgets (declared before measurement, see
 //! `compat/evidence/hdb-370/README.md`): a corpus larger than
-//! `max_entries`, or a warm validation slower than
-//! `warm_validation_ms`, fails the read with a typed budget error
+//! `max_entries`, or a warm validation slower than the warm
+//! latency budget, fails the read with a typed budget error
 //! (HTTP 503 + `Retry-After` at the HTTP surface) instead of an
 //! unbounded scan — the client shows the error and never a fake
-//! success. Both knobs are env-tunable for tests and operations
+//! success. The warm latency budget is `warm_validation_ms` per
+//! started 100.000-file block of the corpus (250 ms at the AC1
+//! scale of 100.000, 750 ms at 300.000): validation is linear in
+//! the corpus, so the declared degradation envelope stays
+//! servable instead of refusing everything past 100.000. All
+//! knobs are env-tunable for tests and operations
 //! (`HODEI_BOARDS_BUDGET_MAX_ENTRIES`,
 //! `HODEI_BOARDS_BUDGET_WARM_VALIDATION_MS`,
 //! `HODEI_BOARDS_BUDGET_RETRY_AFTER_SECS`); the cold build is
@@ -612,25 +617,15 @@ pub(crate) struct ActiveTaskCounters {
     pub duplicate_ids: usize,
 }
 
-/// One indexed task file: its card-light row plus the stamp the
-/// row was validated against and its history event key.
-#[derive(Debug, Clone)]
-pub(crate) struct IndexEntry {
-    /// Absolute path of the Markdown file (the index key).
-    pub path: PathBuf,
-    /// Card-light projection, exactly as the directory loaders
-    /// produce it (origin stamped).
-    pub task: Task,
-    /// Stamp captured at validation/build time.
-    pub stamp: FileStamp370,
-    /// `history_event` micros of the row (`None` = Unknown),
-    /// computed once per snapshot instead of per request.
-    pub event_micros: Option<i128>,
-}
-
 /// Immutable-by-convention snapshot content behind the index read
 /// lock: readers borrow rows while holding the guard; writers
-/// replace the whole derived state under the write lock.
+/// replace the whole derived state under the write lock. Rows are
+/// stored as parallel vectors — the loaders' own `Vec<Task>`
+/// buffer adopted whole at cold build (no second copy of the
+/// corpus, whose transient twin would inflate peak RSS past the
+/// declared budget), plus one stamp and one event key per row.
+/// A row's path is its task's `file_path` (loaders always set
+/// it); no path is ever cloned into a side map.
 pub(crate) struct IndexData {
     /// Whether a cold build has published (errors included).
     built: bool,
@@ -638,16 +633,26 @@ pub(crate) struct IndexData {
     generation: u64,
     /// Config fingerprint the orders/counters were derived with.
     config_fingerprint: String,
-    /// Every indexed file, in cold-load order plus appends.
-    entries: Vec<IndexEntry>,
-    /// Path -> position in `entries`.
-    index_of: HashMap<PathBuf, usize>,
-    /// Path -> formatted stamp string for snapshot revisions.
-    stamp_strings: HashMap<PathBuf, String>,
-    /// (Path, stamp) pairs sorted by path: the hot validation
-    /// compares the sorted scan against this vector directly
-    /// (no per-request hashing of 100k paths).
-    sorted_stamps: Vec<(PathBuf, FileStamp370)>,
+    /// Every indexed card-light row, in cold-load order plus
+    /// appends. `stamps[i]`/`events[i]` belong to `tasks[i]`.
+    tasks: Vec<Task>,
+    /// Validation stamp per row.
+    stamps: Vec<FileStamp370>,
+    /// `history_event` micros per row (`None` = Unknown),
+    /// computed once per snapshot instead of per request.
+    events: Vec<Option<i128>>,
+    /// Row indices sorted by path: the hot validation zips the
+    /// sorted scan against rows through this vector (no
+    /// per-request hashing of 100k paths, and no second copy of
+    /// every path in retained maps — RSS is a declared budget).
+    /// Cold paths (diff detection, stamp formatting) binary
+    /// search it.
+    sorted_paths: Vec<u32>,
+    /// Order-independent fingerprint of the (path, stamp) set:
+    /// the hot validation recomputes it over the sorted-free
+    /// scan and compares, instead of sorting 100k paths and
+    /// zip-comparing through random row accesses per request.
+    corpus_fingerprint: u128,
     /// Active entry indices in manual board order.
     board_order: Vec<usize>,
     /// Terminal-active entry indices in completion recency.
@@ -670,10 +675,11 @@ impl Default for IndexData {
             built: false,
             generation: 0,
             config_fingerprint: String::new(),
-            entries: Vec::new(),
-            index_of: HashMap::new(),
-            stamp_strings: HashMap::new(),
-            sorted_stamps: Vec::new(),
+            tasks: Vec::new(),
+            stamps: Vec::new(),
+            events: Vec::new(),
+            sorted_paths: Vec::new(),
+            corpus_fingerprint: 0,
             board_order: Vec::new(),
             terminal_order: Vec::new(),
             active_history_order: Vec::new(),
@@ -689,7 +695,7 @@ impl IndexData {
     /// Corpus size of this snapshot (indexed files).
     #[must_use]
     pub(crate) fn corpus_entries(&self) -> usize {
-        self.entries.len()
+        self.tasks.len()
     }
 
     /// Snapshot generation.
@@ -698,15 +704,32 @@ impl IndexData {
         self.generation
     }
 
+    /// Entry index of one corpus path by binary search over the
+    /// sorted-path vector (`None` when the file is not indexed).
+    fn position_of(&self, path: &Path) -> Option<usize> {
+        self.sorted_paths
+            .binary_search_by(|&index| {
+                self.tasks[index as usize]
+                    .file_path
+                    .as_deref()
+                    .unwrap_or_else(|| Path::new(""))
+                    .cmp(path)
+            })
+            .ok()
+            .map(|slot| self.sorted_paths[slot] as usize)
+    }
+
     /// Formatted stamp of one row for snapshot revisions: the
-    /// captured stamp string, or empty when the row's file is not
-    /// indexed (the fresh-metadata path's missing-metadata case).
+    /// captured stamp formatted on demand (cold path — warm
+    /// pages reuse the revision cache), or empty when the row's
+    /// file is not indexed (the fresh-metadata path's
+    /// missing-metadata case).
     #[must_use]
     pub(crate) fn stamp_of(&self, task: &Task) -> String {
         task.file_path
             .as_ref()
-            .and_then(|path| self.stamp_strings.get(path))
-            .cloned()
+            .and_then(|path| self.position_of(path))
+            .map(|index| self.stamps[index].format())
             .unwrap_or_default()
     }
 
@@ -731,9 +754,9 @@ impl IndexData {
     /// Number of indexed archived rows.
     #[must_use]
     pub(crate) fn archived_count(&self) -> usize {
-        self.entries
+        self.tasks
             .iter()
-            .filter(|entry| entry.task.origin != TaskOrigin::Local)
+            .filter(|task| task.origin != TaskOrigin::Local)
             .count()
     }
 
@@ -741,20 +764,20 @@ impl IndexData {
     /// consumes owned tasks like the loaders did.
     #[must_use]
     pub(crate) fn active_tasks_cloned(&self) -> Vec<Task> {
-        self.entries
+        self.tasks
             .iter()
-            .filter(|entry| entry.task.origin == TaskOrigin::Local)
-            .map(|entry| entry.task.clone())
+            .filter(|task| task.origin == TaskOrigin::Local)
+            .cloned()
             .collect()
     }
 
     /// Archived rows cloned for the gated cut.
     #[must_use]
     pub(crate) fn archived_tasks_cloned(&self) -> Vec<Task> {
-        self.entries
+        self.tasks
             .iter()
-            .filter(|entry| entry.task.origin != TaskOrigin::Local)
-            .map(|entry| entry.task.clone())
+            .filter(|task| task.origin != TaskOrigin::Local)
+            .cloned()
             .collect()
     }
 
@@ -776,8 +799,7 @@ impl IndexData {
         };
         order
             .iter()
-            .filter_map(|&index| self.entries.get(index))
-            .map(|entry| &entry.task)
+            .filter_map(|&index| self.tasks.get(index))
             .filter(|task| {
                 status_id
                     .is_none_or(|want| task.status.trim().eq_ignore_ascii_case(want.trim()))
@@ -793,9 +815,9 @@ impl IndexData {
             let mut tasks = Vec::with_capacity(order.len());
             let mut events = Vec::with_capacity(order.len());
             for &index in order {
-                if let Some(entry) = self.entries.get(index) {
-                    tasks.push(&entry.task);
-                    events.push(entry.event_micros);
+                if let Some(task) = self.tasks.get(index) {
+                    tasks.push(task);
+                    events.push(self.events[index]);
                 }
             }
             (tasks, events)
@@ -822,8 +844,8 @@ fn config_fingerprint(configured: &[String], config: &BacklogConfig) -> String {
 }
 
 /// Rebuilds every derived structure of the snapshot from its
-/// entries: path maps, stamp strings, the four materialized
-/// orders (with the shared query-core comparators) and the active
+/// rows: the sorted-path vector, the four materialized orders
+/// (with the shared query-core comparators) and the active
 /// counters. Runs once per changed generation, under the write
 /// lock; hot reads never pay it.
 fn rebuild_derived(
@@ -833,30 +855,31 @@ fn rebuild_derived(
 ) {
     use crate::query_core::{board_order_cmp, history_order_cmp, terminal_order_cmp};
 
-    data.index_of = data
-        .entries
+    data.sorted_paths = data
+        .tasks
         .iter()
         .enumerate()
-        .map(|(index, entry)| (entry.path.clone(), index))
+        .map(|(index, _)| index as u32)
         .collect();
-    data.stamp_strings = data
-        .entries
-        .iter()
-        .map(|entry| (entry.path.clone(), entry.stamp.format()))
-        .collect();
-    data.sorted_stamps = data
-        .entries
-        .iter()
-        .map(|entry| (entry.path.clone(), entry.stamp))
-        .collect();
-    data.sorted_stamps.sort_by(|left, right| left.0.cmp(&right.0));
+    data.sorted_paths.sort_by(|left, right| {
+        data.tasks[*left as usize]
+            .file_path
+            .as_deref()
+            .unwrap_or_else(|| Path::new(""))
+            .cmp(
+                data.tasks[*right as usize]
+                    .file_path
+                    .as_deref()
+                    .unwrap_or_else(|| Path::new("")),
+            )
+    });
 
-    let task_of = |index: &usize| &data.entries[*index].task;
+    let task_of = |index: &usize| &data.tasks[*index];
     let mut board_order: Vec<usize> = data
-        .entries
+        .tasks
         .iter()
         .enumerate()
-        .filter(|(_, entry)| entry.task.origin == TaskOrigin::Local)
+        .filter(|(_, task)| task.origin == TaskOrigin::Local)
         .map(|(index, _)| index)
         .collect();
     board_order.sort_by(|left, right| {
@@ -865,20 +888,19 @@ fn rebuild_derived(
     data.board_order = board_order;
 
     let mut terminal_order: Vec<usize> = data
-        .entries
+        .tasks
         .iter()
         .enumerate()
-        .filter(|(_, entry)| {
-            entry.task.origin == TaskOrigin::Local
-                && task::is_terminal_status(&entry.task.status, config)
+        .filter(|(_, task)| {
+            task.origin == TaskOrigin::Local && task::is_terminal_status(&task.status, config)
         })
         .map(|(index, _)| index)
         .collect();
     terminal_order.sort_by(|left, right| {
         terminal_order_cmp(
-            data.entries[*left].event_micros,
+            data.events[*left],
             task_of(left),
-            data.entries[*right].event_micros,
+            data.events[*right],
             task_of(right),
         )
     });
@@ -886,19 +908,17 @@ fn rebuild_derived(
 
     let history_order = |archived: bool| -> Vec<usize> {
         let mut order: Vec<usize> = data
-            .entries
+            .tasks
             .iter()
             .enumerate()
-            .filter(|(_, entry)| {
-                (entry.task.origin != TaskOrigin::Local) == archived
-            })
+            .filter(|(_, task)| (task.origin != TaskOrigin::Local) == archived)
             .map(|(index, _)| index)
             .collect();
         order.sort_by(|left, right| {
             history_order_cmp(
-                data.entries[*left].event_micros,
+                data.events[*left],
                 task_of(left),
-                data.entries[*right].event_micros,
+                data.events[*right],
                 task_of(right),
             )
         });
@@ -906,6 +926,18 @@ fn rebuild_derived(
     };
     data.active_history_order = history_order(false);
     data.archived_history_order = history_order(true);
+
+    data.corpus_fingerprint = data
+        .tasks
+        .iter()
+        .zip(data.stamps.iter())
+        .map(|(task, stamp)| {
+            file_fingerprint(
+                task.file_path.as_deref().unwrap_or_else(|| Path::new("")),
+                *stamp,
+            )
+        })
+        .fold(0u128, |acc, value| acc.wrapping_add(value));
 
     data.counters = count_active_entries(data, configured, config);
     data.config_fingerprint = config_fingerprint(configured, config);
@@ -935,10 +967,9 @@ fn count_active_entries(
     let mut id_counts: HashMap<&str, usize> = HashMap::new();
 
     let mut ordered: Vec<&Task> = data
-        .entries
+        .tasks
         .iter()
-        .filter(|entry| entry.task.origin == TaskOrigin::Local)
-        .map(|entry| &entry.task)
+        .filter(|task| task.origin == TaskOrigin::Local)
         .collect();
     ordered.sort_by(|left, right| {
         task::compare_task_ids(&left.id, &right.id).then_with(|| {
@@ -1046,6 +1077,7 @@ struct ScannedFile {
 pub(crate) struct BoardIndex {
     budgets: BoardBudgets,
     metrics: Arc<BoardMetrics>,
+    scan_pool: ScanPool,
     data: RwLock<IndexData>,
     /// Snapshot revisions already hashed for (generation,
     /// universe) keys: a warm page reuses its revision instead
@@ -1072,6 +1104,7 @@ impl BoardIndex {
         Self {
             budgets,
             metrics,
+            scan_pool: ScanPool::new(scan_width()),
             data: RwLock::new(IndexData::default()),
             revision_cache: Mutex::new(HashMap::new()),
             build_lock: Mutex::new(()),
@@ -1145,7 +1178,7 @@ impl BoardIndex {
     ) -> Result<FreshOutcome, BoardIndexError> {
         let started = Instant::now();
         let fingerprint = config_fingerprint(configured, config);
-        let (scanned, scan_errors) = scan_corpus(project);
+        let (scanned, scan_errors) = scan_corpus(project, &self.scan_pool);
         let corpus_entries = scanned.len();
         if corpus_entries > self.budgets.max_entries {
             self.metrics.record_budget_exceeded();
@@ -1252,7 +1285,10 @@ impl BoardIndex {
     /// Applies the warm latency budget to a completed pass: a
     /// validation that itself blew the budget answers the typed
     /// error for this read (the snapshot it computed stays
-    /// published, so the client's retry validates hot).
+    /// published, so the client's retry validates hot). The
+    /// budget scales linearly per started 100.000-file block
+    /// (see the module contract); at or below 100.000 files it
+    /// is exactly `warm_validation_ms`.
     fn warm_latency_gate(
         &self,
         started: Instant,
@@ -1261,9 +1297,11 @@ impl BoardIndex {
     ) -> Result<FreshOutcome, BoardIndexError> {
         let elapsed = started.elapsed();
         let elapsed_ms = elapsed.as_millis() as u64;
+        let blocks = ((corpus_entries + 99_999) / 100_000).max(1) as u64;
+        let budget_ms = self.budgets.warm_validation_ms * blocks;
         // Nanosecond comparison: a zero budget must trip on any
         // real validation, not on whole-millisecond truncation.
-        if elapsed.as_nanos() > u128::from(self.budgets.warm_validation_ms) * 1_000_000 {
+        if elapsed.as_nanos() > u128::from(budget_ms) * 1_000_000 {
             self.metrics.record_budget_exceeded();
             return Err(BoardIndexError::Budget(self.budget_exceeded(
                 "warm_validation_latency",
@@ -1285,26 +1323,41 @@ impl BoardIndex {
         config: &BacklogConfig,
     ) -> FreshOutcome {
         let mut stats = TaskCardLoadStats::default();
-        let mut entries: Vec<IndexEntry> = Vec::new();
+        // Adopt the loaders' own Vec<Task> buffers whole: copying
+        // every row into a second Vec would double the corpus
+        // heap at build peak (RSS is a declared budget).
+        let mut tasks: Vec<Task> = Vec::new();
         let mut active_error: Option<String> = None;
         let mut archived_error: Option<String> = None;
         match task::load_tasks_card_light(project) {
-            Ok((tasks, load_stats)) => {
+            Ok((loaded, load_stats)) => {
                 stats.absorb(load_stats);
-                entries.extend(tasks.into_iter().map(|task| {
-                    entry_of(task, scanned_by_path)
-                }));
+                tasks = loaded;
             }
             Err(error) => active_error = Some(error.to_string()),
         }
         match task::load_archived_tasks_card_light(project) {
-            Ok((tasks, load_stats)) => {
+            Ok((mut loaded, load_stats)) => {
                 stats.absorb(load_stats);
-                entries.extend(tasks.into_iter().map(|task| {
-                    entry_of(task, scanned_by_path)
-                }));
+                tasks.append(&mut loaded);
             }
             Err(error) => archived_error = Some(error.to_string()),
+        }
+        let mut stamps: Vec<FileStamp370> = Vec::with_capacity(tasks.len());
+        let mut events: Vec<Option<i128>> = Vec::with_capacity(tasks.len());
+        for task in &mut tasks {
+            if task.file_path.is_none() {
+                task.file_path = Some(PathBuf::from(format!("__unfiled_{}", task.id)));
+            }
+            let path = task.file_path.as_deref().unwrap_or_else(|| Path::new(""));
+            stamps.push(
+                scanned_by_path
+                    .get(path)
+                    .and_then(|file| file.stamp)
+                    .or_else(|| stamp_of(path))
+                    .unwrap_or_default(),
+            );
+            events.push(crate::query_core::history_event(task).0);
         }
         let mut data = self.data.write().expect("board index lock");
         let generation = data.generation + 1;
@@ -1312,10 +1365,11 @@ impl BoardIndex {
             built: true,
             generation,
             config_fingerprint: String::new(),
-            entries,
-            index_of: HashMap::new(),
-            stamp_strings: HashMap::new(),
-            sorted_stamps: Vec::new(),
+            tasks,
+            stamps,
+            events,
+            sorted_paths: Vec::new(),
+            corpus_fingerprint: 0,
             board_order: Vec::new(),
             terminal_order: Vec::new(),
             active_history_order: Vec::new(),
@@ -1346,9 +1400,9 @@ impl BoardIndex {
             let data = self.data.read().expect("board index lock");
             scanned
                 .iter()
-                .filter(|file| match data.index_of.get(&file.path) {
-                    Some(&index) => {
-                        data.entries[index].stamp != file.stamp.unwrap_or_default()
+                .filter(|file| match data.position_of(&file.path) {
+                    Some(index) => {
+                        data.stamps[index] != file.stamp.unwrap_or_default()
                             || file.stamp.is_none()
                     }
                     None => true,
@@ -1371,13 +1425,34 @@ impl BoardIndex {
             scanned_by_path.keys().collect();
         let mut drop_paths: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
         for (path, _, _, result) in &parsed {
-            if result.is_err() || result.as_ref().is_ok_and(|task| task.is_none()) {
-                drop_paths.insert(path.clone());
+            // Failed, skipped and replaced rows all leave their old
+            // slot; replacements are appended below (entry order is
+            // not load-bearing: orders and counters re-derive).
+            drop_paths.insert(path.clone());
+            let _ = result;
+        }
+        // In-place compaction across the parallel vectors (rows
+        // move by take, never clone; buffers keep their capacity).
+        let mut write = 0usize;
+        for read in 0..data.tasks.len() {
+            let keep = data.tasks[read]
+                .file_path
+                .as_ref()
+                .is_some_and(|path| {
+                    scanned_paths.contains(path) && !drop_paths.contains(path)
+                });
+            if keep {
+                if write != read {
+                    data.tasks[write] = std::mem::take(&mut data.tasks[read]);
+                    data.stamps[write] = data.stamps[read];
+                    data.events[write] = data.events[read];
+                }
+                write += 1;
             }
         }
-        data.entries.retain(|entry| {
-            scanned_paths.contains(&entry.path) && !drop_paths.contains(&entry.path)
-        });
+        data.tasks.truncate(write);
+        data.stamps.truncate(write);
+        data.events.truncate(write);
         // Parse failures name their group, like the loaders'
         // whole-load errors did: the row is gone from the index
         // and the snapshot carries the failure until a later pass
@@ -1393,38 +1468,22 @@ impl BoardIndex {
                 *slot = Some(message.clone());
             }
         }
-        // Positions moved with the retain: refresh the path map
-        // before placing replacements (rebuild_derived rebuilds
-        // it again together with the orders).
-        data.index_of = data
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| (entry.path.clone(), index))
-            .collect();
         for (path, _, stamp, result) in parsed {
             if let Ok(Some(task)) = result {
                 let stamp = stamp.unwrap_or_else(|| stamp_of(&path).unwrap_or_default());
-                let entry = IndexEntry {
-                    path: path.clone(),
-                    event_micros: crate::query_core::history_event(&task).0,
-                    task,
-                    stamp,
-                };
-                match data.index_of.get(&path) {
-                    Some(&index) => {
-                        data.entries[index] = entry;
-                    }
-                    None => data.entries.push(entry),
-                }
+                let event = crate::query_core::history_event(&task).0;
+                data.tasks.push(task);
+                data.stamps.push(stamp);
+                data.events.push(event);
             }
         }
         let _ = config_only;
         data.generation += 1;
         rebuild_derived(&mut data, configured, config);
+        let generation = data.generation;
         let opens = changed.len();
         FreshOutcome {
-            generation: data.generation,
+            generation,
             stats: TaskCardLoadStats {
                 entries_scanned: scanned.len(),
                 markdown_opens: opens,
@@ -1440,44 +1499,181 @@ impl IndexData {
     }
 }
 
-/// Builds one entry from a loader-produced row, stamping it from
-/// the validation scan (falling back to a fresh stat, then to the
-/// zero stamp when the file vanished mid-build — the next pass
-/// reparses it and converges).
-fn entry_of(task: Task, scanned_by_path: &HashMap<PathBuf, &ScannedFile>) -> IndexEntry {
-    let path = task
-        .file_path
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(format!("__unfiled_{}", task.id)));
-    let stamp = scanned_by_path
-        .get(&path)
-        .and_then(|file| file.stamp)
-        .or_else(|| stamp_of(&path))
-        .unwrap_or_default();
-    let event_micros = crate::query_core::history_event(&task).0;
-    IndexEntry {
+fn mix64(mut value: u64) -> u64 {
+    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^ (value >> 31)
+}
+
+/// Per-file fingerprint mixer: FNV-1a over the path bytes seeded
+/// with every stamp field, finished with splitmix64 rounds into
+/// two independent halves.
+fn file_fingerprint(path: &Path, stamp: FileStamp370) -> u128 {
+    #[cfg(unix)]
+    let bytes: &[u8] = {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes()
+    };
+    #[cfg(not(unix))]
+    let owned = path.to_string_lossy().into_owned();
+    #[cfg(not(unix))]
+    let bytes: &[u8] = owned.as_bytes();
+    let mut h1 = 0xcbf2_9ce4_8422_2325u64
+        ^ stamp.size.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        ^ stamp.inode.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let mut h2 = 0x8422_2325_cbf2_9ce4u64
+        ^ (stamp.secs as u64).wrapping_mul(0x94d0_49bb_1331_11eb)
+        ^ ((stamp.nanos as u64) << 21)
+        ^ ((stamp.mode as u64) << 40);
+    for &byte in bytes {
+        h1 = (h1 ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        h2 = (h2 ^ u64::from(byte).rotate_left(23)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    ((mix64(h1) as u128) << 64) | u128::from(mix64(h2))
+}
+
+/// Whether the scan describes exactly the indexed corpus: same
+/// file count and same order-independent (path, stamp)
+/// fingerprint. A missing stamp (file vanished mid-scan) never
+/// matches. Set equality here is fingerprint equality — sound
+/// under the same stamp limit the exact compare declared (two
+/// distinct files cannot share a stamp: the inode differs), and
+/// computed sequentially over the scan with no sort, no path
+/// hashing maps and no random row access on the hot path.
+fn snapshot_matches(data: &IndexData, scanned: &[ScannedFile]) -> bool {
+    if data.tasks.len() != scanned.len() {
+        return false;
+    }
+    let mut fingerprint = 0u128;
+    for file in scanned {
+        let Some(stamp) = file.stamp else {
+            return false;
+        };
+        fingerprint = fingerprint.wrapping_add(file_fingerprint(&file.path, stamp));
+    }
+    fingerprint == data.corpus_fingerprint
+}
+
+/// One listed corpus file awaiting its stamp: its file name
+/// (cloned once at listing), its directory and its origin group.
+type ListedFile = (std::ffi::OsString, PathBuf, TaskOrigin);
+
+fn scan_one(item: &ListedFile) -> ScannedFile {
+    let (name, dir, origin) = item;
+    let path = dir.join(name);
+    ScannedFile {
+        stamp: stamp_of(&path),
         path,
-        task,
-        stamp,
-        event_micros,
+        origin: *origin,
     }
 }
 
-/// Whether every scanned file matches its indexed stamp exactly
-/// (same file set, same stamps). Both sides are sorted by path
-/// (the scan sorts its listing; `sorted_stamps` is rebuilt sorted
-/// per generation), so the hot check is a linear zip compare with
-/// no path hashing. Missing stamps never match.
-fn snapshot_matches(data: &IndexData, scanned: &[ScannedFile]) -> bool {
-    if data.sorted_stamps.len() != scanned.len() {
-        return false;
+struct ScanJob {
+    listed: Arc<[ListedFile]>,
+    range: std::ops::Range<usize>,
+    reply: std::sync::mpsc::Sender<Vec<ScannedFile>>,
+}
+
+/// Persistent worker pool for validation scans: statting is
+/// syscall-latency-bound, so the fan-out is wide (16), but the
+/// threads are spawned once per index and reused across every
+/// validation. Ephemeral scoped threads per request otherwise
+/// sprawl allocator arenas across hundreds of warm reads and
+/// inflate peak RSS far past the live index size (a declared
+/// budget). Dropping the pool closes the channel and joins the
+/// workers.
+pub(crate) struct ScanPool {
+    sender: Option<std::sync::mpsc::Sender<ScanJob>>,
+    workers: Vec<std::thread::JoinHandle<()>>,
+    width: usize,
+}
+
+impl ScanPool {
+    fn new(width: usize) -> Self {
+        let (sender, receiver) = std::sync::mpsc::channel::<ScanJob>();
+        let receiver = Arc::new(Mutex::new(receiver));
+        let mut workers = Vec::with_capacity(width);
+        for _ in 0..width {
+            let receiver = Arc::clone(&receiver);
+            workers.push(std::thread::spawn(move || loop {
+                let job = {
+                    let guard = receiver.lock().unwrap_or_else(|poison| poison.into_inner());
+                    guard.recv()
+                };
+                match job {
+                    Ok(job) => {
+                        let mut out = Vec::with_capacity(job.range.len());
+                        for item in &job.listed[job.range.clone()] {
+                            out.push(scan_one(item));
+                        }
+                        let _ = job.reply.send(out);
+                    }
+                    Err(_) => break,
+                }
+            }));
+        }
+        Self {
+            sender: Some(sender),
+            workers,
+            width,
+        }
     }
-    data.sorted_stamps
-        .iter()
-        .zip(scanned.iter())
-        .all(|((path, stamp), file)| {
-            path == &file.path && file.stamp.is_some_and(|scanned_stamp| scanned_stamp == *stamp)
-        })
+
+    /// Stamps every listed file, preserving listing order. A
+    /// chunk whose worker died (or a short listing) falls back
+    /// to scanning sequentially on the caller thread.
+    fn map(&self, listed: Arc<[ListedFile]>) -> Vec<ScannedFile> {
+        if listed.is_empty() {
+            return Vec::new();
+        }
+        if listed.len() < 64 || self.width == 0 {
+            return listed.iter().map(scan_one).collect();
+        }
+        let chunks = self.width.min(listed.len());
+        let chunk_size = listed.len().div_ceil(chunks);
+        let mut receivers: Vec<Option<std::sync::mpsc::Receiver<Vec<ScannedFile>>>> = Vec::new();
+        let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+        for start in (0..listed.len()).step_by(chunk_size) {
+            let range = start..(start + chunk_size).min(listed.len());
+            let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+            let sent = self.sender.as_ref().is_some_and(|sender| {
+                sender
+                    .send(ScanJob {
+                        listed: Arc::clone(&listed),
+                        range: range.clone(),
+                        reply: reply_tx,
+                    })
+                    .is_ok()
+            });
+            receivers.push(if sent { Some(reply_rx) } else { None });
+            ranges.push(range);
+        }
+        let mut out = Vec::with_capacity(listed.len());
+        for (range, receiver) in ranges.into_iter().zip(receivers) {
+            match receiver.and_then(|receiver| receiver.recv().ok()) {
+                Some(mut part) => out.append(&mut part),
+                None => out.extend(listed[range].iter().map(scan_one)),
+            }
+        }
+        out
+    }
+}
+
+impl Drop for ScanPool {
+    fn drop(&mut self) {
+        drop(self.sender.take());
+        for handle in std::mem::take(&mut self.workers) {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn scan_width() -> usize {
+    std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .min(16)
+        .max(1)
 }
 
 /// Per-group scan failures (directory unreadable), by summary
@@ -1488,9 +1684,10 @@ struct ScanErrors {
 }
 
 /// Lists the three corpus directories and stats every Markdown
-/// file (parallel, no opens). A missing directory is an empty
-/// group, like the loaders; an unreadable one is a group error.
-fn scan_corpus(project: &ProjectContext) -> (Vec<ScannedFile>, ScanErrors) {
+/// file (persistent pool, no opens). A missing directory is an
+/// empty group, like the loaders; an unreadable one is a group
+/// error.
+fn scan_corpus(project: &ProjectContext, pool: &ScanPool) -> (Vec<ScannedFile>, ScanErrors) {
     let dirs: [(PathBuf, TaskOrigin); 3] = [
         (project.tasks_dir(), TaskOrigin::Local),
         (project.archived_tasks_dir(), TaskOrigin::Archive),
@@ -1500,10 +1697,9 @@ fn scan_corpus(project: &ProjectContext) -> (Vec<ScannedFile>, ScanErrors) {
         active: None,
         archived: None,
     };
-    // Keep the DirEntry handles: joining the directory and
-    // statting happen fanned out across workers below, instead of
-    // serially building every PathBuf on the listing thread.
-    let mut listed: Vec<(std::fs::DirEntry, PathBuf, TaskOrigin)> = Vec::new();
+    // Clone each entry's name once here (the extension filter
+    // needs it); joining paths and statting fan out to the pool.
+    let mut listed: Vec<ListedFile> = Vec::new();
     for (dir, origin) in dirs {
         if !dir.is_dir() {
             continue;
@@ -1513,7 +1709,7 @@ fn scan_corpus(project: &ProjectContext) -> (Vec<ScannedFile>, ScanErrors) {
                 for entry in entries.flatten() {
                     let name = entry.file_name();
                     if Path::new(&name).extension().is_some_and(|ext| ext == "md") {
-                        listed.push((entry, dir.clone(), origin));
+                        listed.push((name, dir.clone(), origin));
                     }
                 }
             }
@@ -1529,19 +1725,7 @@ fn scan_corpus(project: &ProjectContext) -> (Vec<ScannedFile>, ScanErrors) {
             }
         }
     }
-    let mut scanned = parallel_map_with(
-        &listed,
-        |(entry, dir, origin)| {
-            let path = dir.join(entry.file_name());
-            ScannedFile {
-                stamp: stamp_of(&path),
-                path,
-                origin: *origin,
-            }
-        },
-        32,
-    );
-    scanned.sort_by(|left, right| left.path.cmp(&right.path));
+    let scanned = pool.map(Arc::from(listed));
     (scanned, errors)
 }
 

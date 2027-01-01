@@ -14325,6 +14325,11 @@ fn run_doctor_metrics() -> ExitCode {
     let mut board_samples: Vec<f64> = Vec::with_capacity(SAMPLES);
     let mut history_samples: Vec<f64> = Vec::with_capacity(SAMPLES);
     let mut summary_samples: Vec<f64> = Vec::with_capacity(SAMPLES);
+    // Warm serves reuse the revision cache exactly like the
+    // server handlers: the first serve per endpoint hashes the
+    // corpus revision, the rest page against the cached value.
+    let mut board_revision: Option<String> = None;
+    let mut history_revision: Option<String> = None;
     for _ in 0..SAMPLES {
         let started = Instant::now();
         let served = index.with_read(|data| {
@@ -14337,12 +14342,15 @@ fn run_doctor_metrics() -> ExitCode {
                 &identity,
                 &board_request,
                 &stamp_of,
-                None,
+                board_revision.as_deref(),
             )
-            .is_ok()
+            .map(|page| page.snapshot_revision)
         });
         board_samples.push(started.elapsed().as_secs_f64() * 1000.0);
-        debug_assert!(served);
+        match served {
+            Ok(revision) => board_revision = Some(revision),
+            Err(_) => debug_assert!(false, "board serve failed"),
+        }
 
         let started = Instant::now();
         let served = index.with_read(|data| {
@@ -14358,12 +14366,15 @@ fn run_doctor_metrics() -> ExitCode {
                 &identity,
                 &history_request,
                 &stamp_of,
-                None,
+                history_revision.as_deref(),
             )
-            .is_ok()
+            .map(|page| page.snapshot_revision)
         });
         history_samples.push(started.elapsed().as_secs_f64() * 1000.0);
-        debug_assert!(served);
+        match served {
+            Ok(revision) => history_revision = Some(revision),
+            Err(_) => debug_assert!(false, "history serve failed"),
+        }
 
         let started = Instant::now();
         let counted = index.with_read(|data| data.counters().active_count);
