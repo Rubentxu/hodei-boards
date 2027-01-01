@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hodei_boards_core::{
-    check_confirmation, decide_claim, decide_release, decide_renew, with_unresolved, ClaimError,
-    ClaimRecord, ClaimRequest, ClaimToken, PROVIDER_COMPATIBLE_FILE,
+    bind_claim_to_session, check_confirmation_with_session, decide_claim, decide_release,
+    decide_renew_with_session, with_unresolved, ClaimError, ClaimRecord, ClaimRequest, ClaimToken,
+    WorkSession, PROVIDER_COMPATIBLE_FILE,
 };
 
 use super::locking::ClaimMutex;
@@ -306,6 +307,21 @@ impl FileClaimStore {
     /// and a hosted provider request is refused here instead of
     /// creating a second independent reservation.
     pub fn claim(&self, request: ClaimRequest) -> Result<ClaimRecord, ClaimStoreError> {
+        self.claim_with_session(request, None)
+    }
+
+    /// Acquires or renews a claim, binding it to `session` when one
+    /// is presented (HDB-411). The session must be built by the
+    /// caller from an authenticated context — never from client
+    /// literals — and its executor must be the request principal:
+    /// [`bind_claim_to_session`] refuses any other shape before
+    /// anything is written, so a mismatched session leaves no
+    /// record behind. `None` keeps the legacy unbound shape.
+    pub fn claim_with_session(
+        &self,
+        request: ClaimRequest,
+        session: Option<&WorkSession>,
+    ) -> Result<ClaimRecord, ClaimStoreError> {
         self.ensure_pinned_checkout_current()?;
         if request.provider != PROVIDER_COMPATIBLE_FILE {
             return Err(ClaimError::ProviderMismatch {
@@ -316,23 +332,44 @@ impl FileClaimStore {
         }
         let _mutex = ClaimMutex::acquire(self.mutex_path(&request.scope), &request.scope)?;
         let existing = self.current(&request.scope)?;
-        let record = decide_claim(existing.as_ref(), &request)?;
+        let decided = decide_claim(existing.as_ref(), &request)?;
+        let record = match session {
+            Some(session) => bind_claim_to_session(&decided, session, request.now_unix)?,
+            None => decided,
+        };
         self.write_record(&record)?;
         Ok(record)
     }
 
     /// Renews the lease of the token's holder without changing its
-    /// generation.
+    /// generation. Legacy entry point: presents no session, so a
+    /// session-bound record refuses here (fail-closed) while
+    /// unbound legacy records renew exactly as before.
     pub fn renew(
         &self,
         token: &ClaimToken,
         lease_ttl_secs: i64,
         now_unix: i64,
     ) -> Result<ClaimRecord, ClaimStoreError> {
+        self.renew_with_session(token, None, lease_ttl_secs, now_unix)
+    }
+
+    /// Renews only when the exact session binding still validates
+    /// (HDB-411): record, token and `session` must name the same
+    /// live session. A refusal writes nothing, so the stored
+    /// lease and any local draft stay untouched.
+    pub fn renew_with_session(
+        &self,
+        token: &ClaimToken,
+        session: Option<&WorkSession>,
+        lease_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<ClaimRecord, ClaimStoreError> {
         self.ensure_pinned_checkout_current()?;
         let _mutex = ClaimMutex::acquire(self.mutex_path(&token.scope), &token.scope)?;
         let existing = self.current(&token.scope)?;
-        let record = decide_renew(existing.as_ref(), token, lease_ttl_secs, now_unix)?;
+        let record =
+            decide_renew_with_session(existing.as_ref(), token, session, lease_ttl_secs, now_unix)?;
         self.write_record(&record)?;
         Ok(record)
     }
@@ -378,10 +415,34 @@ impl FileClaimStore {
         current_revision: Option<&str>,
         mutate: impl FnOnce() -> T,
     ) -> Result<T, ClaimStoreError> {
+        self.confirm_mutation_with_session(token, None, now_unix, current_revision, mutate)
+    }
+
+    /// Runs `mutate` only when `token` and the exact bound session
+    /// still confirm (HDB-411): the session-aware core check runs
+    /// under the claim mutex before the closure, so a revoked,
+    /// expired or substituted session never runs it and any local
+    /// evidence produced beforehand stays preserved. Unbound
+    /// legacy records and tokens confirm exactly as under
+    /// [`Self::confirm_mutation`] when no session is presented.
+    pub fn confirm_mutation_with_session<T>(
+        &self,
+        token: &ClaimToken,
+        session: Option<&WorkSession>,
+        now_unix: i64,
+        current_revision: Option<&str>,
+        mutate: impl FnOnce() -> T,
+    ) -> Result<T, ClaimStoreError> {
         self.ensure_pinned_checkout_current()?;
         let _mutex = ClaimMutex::acquire(self.mutex_path(&token.scope), &token.scope)?;
         let existing = self.current(&token.scope)?;
-        check_confirmation(existing.as_ref(), token, now_unix, current_revision)?;
+        check_confirmation_with_session(
+            existing.as_ref(),
+            token,
+            session,
+            now_unix,
+            current_revision,
+        )?;
         Ok(mutate())
     }
 }
@@ -689,6 +750,183 @@ mod tests {
             !shared.exists(),
             "nothing is written for a changed checkout"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn local_session(
+        id: &str,
+        subject: &str,
+        start: i64,
+        expires: i64,
+    ) -> hodei_boards_core::WorkSession {
+        hodei_boards_core::WorkSession::new(
+            id,
+            "TASK-1",
+            local(subject),
+            None,
+            start,
+            expires,
+            PROVIDER_COMPATIBLE_FILE,
+        )
+        .expect("local session")
+    }
+
+    #[test]
+    fn session_bound_claim_preserves_local_evidence_when_refused() {
+        // AC4/AC1: bound at acquisition from the caller's session;
+        // renewing and confirming refuse once the session lapses,
+        // the mutation closure never runs, the stored lease is
+        // untouched and the local draft survives verbatim.
+        let root = scratch("session-preserve");
+        let store = FileClaimStore::new(root.join("backlog"));
+        let sess = local_session("sess-a", "alice", 100, 200);
+        let mut req = claim_request("alice", 100);
+        req.lease_ttl_secs = 900;
+        let record = store
+            .claim_with_session(req, Some(&sess))
+            .expect("bound claim");
+        assert_eq!(record.session_id.as_deref(), Some("sess-a"));
+        let token = record.token().expect("token");
+        assert_eq!(token.session_id.as_deref(), Some("sess-a"));
+
+        let draft = root.join("local-evidence.txt");
+        fs::write(&draft, "work produced during the session").expect("draft");
+        let marker = root.join("mutated.txt");
+
+        let error = store
+            .renew_with_session(&token, Some(&sess), 900, 300)
+            .expect_err("expired session cannot renew");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::Expired { .. })
+            ),
+            "{error:?}"
+        );
+        let error = store
+            .confirm_mutation_with_session(&token, Some(&sess), 300, None, || {
+                fs::write(&marker, "must-not-run").expect("write");
+            })
+            .expect_err("expired session cannot confirm");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::Expired { .. })
+            ),
+            "{error:?}"
+        );
+        assert!(
+            !marker.exists(),
+            "refused confirmation never runs the mutation"
+        );
+        assert_eq!(
+            fs::read_to_string(&draft).expect("draft"),
+            "work produced during the session",
+            "local evidence survives the refusal"
+        );
+        let stored = store.current("TASK-1").expect("current").expect("record");
+        assert_eq!(stored.lease_expires_at_unix, 1_000, "refusals wrote nothing");
+        assert_eq!(stored.session_id.as_deref(), Some("sess-a"));
+
+        // Inside the window the same session renews and confirms.
+        store
+            .renew_with_session(&token, Some(&sess), 900, 150)
+            .expect("live session renews");
+        store
+            .confirm_mutation_with_session(&token, Some(&sess), 150, None, || {
+                fs::write(&marker, "confirmed").expect("write");
+            })
+            .expect("live session confirms");
+        assert_eq!(fs::read_to_string(&marker).expect("marker"), "confirmed");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn false_session_or_identity_fails_without_effect() {
+        // AC1: a session of another executor, a session-less legacy
+        // renewal over a bound record, and a foreign holder token
+        // all refuse without running mutations or writing leases.
+        let root = scratch("session-false");
+        let store = FileClaimStore::new(root.join("backlog"));
+        let sess = local_session("sess-a", "alice", 100, 5_000);
+        let mut req = claim_request("alice", 100);
+        req.lease_ttl_secs = 900;
+        let record = store
+            .claim_with_session(req, Some(&sess))
+            .expect("bound claim");
+        let token = record.token().expect("token");
+        let marker = root.join("mutated.txt");
+
+        let foreign_sess = local_session("sess-b", "mallory", 100, 5_000);
+        let error = store
+            .confirm_mutation_with_session(&token, Some(&foreign_sess), 150, None, || {
+                fs::write(&marker, "must-not-run").expect("write");
+            })
+            .expect_err("foreign session refused");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::InvalidInput("session binding"))
+            ),
+            "{error:?}"
+        );
+        let error = store
+            .renew(&token, 900, 150)
+            .expect_err("legacy renewal over a bound record refused");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::InvalidInput("session binding"))
+            ),
+            "{error:?}"
+        );
+        let mallory_token = ClaimToken::new(
+            "TASK-1",
+            PROVIDER_COMPATIBLE_FILE,
+            &local("mallory"),
+            1,
+        )
+        .with_session_id("sess-a");
+        let error = store
+            .confirm_mutation_with_session(&mallory_token, Some(&sess), 150, None, || {
+                fs::write(&marker, "must-not-run").expect("write");
+            })
+            .expect_err("foreign holder refused");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::WrongHolder)
+            ),
+            "{error:?}"
+        );
+        assert!(!marker.exists(), "no refused path ran a mutation");
+        let stored = store.current("TASK-1").expect("current").expect("record");
+        assert_eq!(stored.lease_expires_at_unix, 1_000, "nothing was written");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn boards_claim_flow_needs_no_git_checkout() {
+        // AC4 frontier: claim, renew and confirm run entirely on
+        // Boards storage with no Git checkout present, and checking
+        // them creates no repository. Boards access therefore
+        // neither needs nor grants Git access in this path.
+        let root = scratch("no-git");
+        assert!(!root.join(".git").exists());
+        let store = FileClaimStore::new(root.join("backlog"));
+        let record = store
+            .claim(claim_request("alice", 100))
+            .expect("claim without git");
+        let token = record.token().expect("token");
+        store.renew(&token, 60, 110).expect("renew without git");
+        let marker = root.join("confirmed.txt");
+        store
+            .confirm_mutation(&token, 120, None, || {
+                fs::write(&marker, "boards-only").expect("write");
+            })
+            .expect("confirm without git");
+        assert_eq!(fs::read_to_string(&marker).expect("marker"), "boards-only");
+        assert!(!root.join(".git").exists(), "claim flow created no repository");
         let _ = fs::remove_dir_all(&root);
     }
 }
