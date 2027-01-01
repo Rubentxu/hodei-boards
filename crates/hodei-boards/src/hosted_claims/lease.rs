@@ -33,6 +33,7 @@ pub(super) fn record_from_lease(
         observed_revision: None,
         quarantined: false,
         unresolved_operations: 0,
+        session_id: None,
     })
 }
 

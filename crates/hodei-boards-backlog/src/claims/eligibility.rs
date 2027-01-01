@@ -464,6 +464,7 @@ mod tests {
             observed_revision: None,
             quarantined: false,
             unresolved_operations: 0,
+            session_id: None,
         };
         let report = explain_eligibility(EligibilityInput {
             task: &tasks[0],
@@ -523,6 +524,7 @@ mod tests {
             observed_revision: None,
             quarantined,
             unresolved_operations: unresolved,
+            session_id: None,
         }
     }
 

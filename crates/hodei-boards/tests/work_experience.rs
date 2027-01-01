@@ -413,6 +413,7 @@ fn my_work_agent_execution_is_reference_never_role() {
             observed_revision: None,
             quarantined: false,
             unresolved_operations: 0,
+            session_id: None,
         }),
     );
     let agent_view = hodei_boards_core::project_work_item(
