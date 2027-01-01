@@ -97,7 +97,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const PROTOCOL_HEADER: &str = "x-hodei-boards-protocol";
 
 /// Help text for `serve-team`.
-pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n       hodei-boards serve-team --plan [--json] [init options]\n       hodei-boards serve-team --init [--json] [init options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281). The --plan and --init forms are the single initializer shared by every installer (HDB-423): --plan validates prerequisites and prints the step plan without writing a byte; --init provisions the managed store, minimal default-deny Cedar bundle and initial identity with an external one-use secret, resuming after interruption without re-emitting credentials and refusing unknown or foreign partial state with an explicit recovery requirement.\n\nServe mode (explicit):\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n\nServe mode (managed volume):\n  --data-dir <path>      Serve an initialized managed volume (derives project, account, source, project-id, policy, identities and one-use initial identity metadata). Refuses an uninitialized or partial volume; run --init first. Explicit identity flags must match managed state.\n\nTLS (required in every serve form; --plan/--init validate it before writing):\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nInitialization (--plan/--init):\n  --data-dir <path>      Managed data directory (empty for a first install)\n  --account <account>    Account owning workspace and first project\n  --workspace <slug>     Workspace (space) path segment and default name\n  --workspace-name <n>   Workspace display name (default: --workspace)\n  --project-id <id>      First project path segment\n  --project-name <n>     First project display name (default: --project-id)\n  --source <sourceId>    Backlog source identifier to register\n  --initial-secret-file <file>  External one-use initial owner secret (file reference)\n  --admin-secret-file <file>    External admin listener secret (file reference)\n  --initial-secret-ttl-seconds <n>  Initial one-use secret lifetime (default 86400)\n  --json                 Machine-readable plan or result\n\nServe options:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1; managed state value when derived)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  HODEI_BOARDS_PG_APP_URL  PostgreSQL application-identity URL from the environment only (never an argument; hosted-postgres builds): when set, reservations (MCP task_claim and the gated browser claim routes) are fenced by the PostgreSQL journal lease with a single live writer generation per scope; when unset, no SQL claim provider is composed and reservation writes refuse. A set URL that cannot open (unreachable, schema behind, wrong role, or TLS below verify-full outside loopback) refuses startup; there is no fallback to a local provider\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  --mcp-audience <id>    Expected delegated audience for the remote MCP endpoint at /mcp/{account}/{project} (HDB-295; default: the served project HRN)\n  --mcp-allowed-origin <o>  Additional Origin value admitted by the remote MCP endpoint (repeatable, HDB-295; loopback and --public-host are always admitted)\n  -h, --help             Display this help\n\nEffects:\n  Serve mode publishes the policy, registers the configured source and project for the configured account, and serves. Missing keys, identities, policy or project refuse to start (exit 1); the local single-user browser is never used as a fallback. The initial owner secret is external and one-use: once consumed or expired it refuses re-entry, and repeating --init never reopens it.\n";
+pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n       hodei-boards serve-team --plan [--json] [init options]\n       hodei-boards serve-team --init [--json] [init options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281). The --plan and --init forms are the single initializer shared by every installer (HDB-423): --plan validates prerequisites and prints the step plan without writing a byte; --init provisions the managed store, minimal default-deny Cedar bundle and initial identity with an external one-use secret, resuming after interruption without re-emitting credentials and refusing unknown or foreign partial state with an explicit recovery requirement.\n\nServe mode (explicit):\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Durable identity digests: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line. A managed volume's one-use initial secret is never a durable row and is still enforced when managed state is detected\n\nServe mode (managed volume):\n  --data-dir <path>      Serve an initialized managed volume (derives project, account, source, project-id, policy, identities and one-use initial identity metadata). Refuses an uninitialized or partial volume; run --init first. Explicit identity flags must match managed state.\n\nTLS (required in every serve form; --plan/--init validate it before writing):\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nInitialization (--plan/--init):\n  --data-dir <path>      Managed data directory (empty for a first install)\n  --account <account>    Account owning workspace and first project\n  --workspace <slug>     Workspace (space) path segment and default name\n  --workspace-name <n>   Workspace display name (default: --workspace)\n  --project-id <id>      First project path segment\n  --project-name <n>     First project display name (default: --project-id)\n  --source <sourceId>    Backlog source identifier to register\n  --initial-secret-file <file>  External one-use initial owner secret (file reference)\n  --admin-secret-file <file>    External admin listener secret (file reference)\n  --initial-secret-ttl-seconds <n>  Initial one-use secret lifetime (default 86400)\n  --json                 Machine-readable plan or result\n\nServe options:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1; with --data-dir an explicit value must match managed state or startup refuses)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  HODEI_BOARDS_PG_APP_URL  PostgreSQL application-identity URL from the environment only (never an argument; hosted-postgres builds): when set, reservations (MCP task_claim and the gated browser claim routes) are fenced by the PostgreSQL journal lease with a single live writer generation per scope; when unset, no SQL claim provider is composed and reservation writes refuse. A set URL that cannot open (unreachable, schema behind, wrong role, or TLS below verify-full outside loopback) refuses startup; there is no fallback to a local provider\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  --mcp-audience <id>    Expected delegated audience for the remote MCP endpoint at /mcp/{account}/{project} (HDB-295; default: the served project HRN)\n  --mcp-allowed-origin <o>  Additional Origin value admitted by the remote MCP endpoint (repeatable, HDB-295; loopback and --public-host are always admitted)\n  -h, --help             Display this help\n\nEffects:\n  Serve mode publishes the policy, registers the configured source and project for the configured account, and serves. Missing keys, identities, policy or project refuse to start (exit 1); the local single-user browser is never used as a fallback. The initial owner secret is external and one-use: once consumed or expired it refuses re-entry on every surface and in every serve mode that detects managed state (--data-dir or explicit flags over a managed volume), and repeating --init never reopens it.\n";
 
 /// Configuration of the explicit team server process.
 #[derive(Debug, Clone)]
@@ -328,8 +328,32 @@ pub fn load_identities(path: &Path, account: &str) -> Result<Identities, String>
     load_identities_str(&text, account)
 }
 
+/// Loads a managed identities file whose durable rows may not list a
+/// user yet: the one-use initial identity supplies the account user
+/// (HDB-423). Admin-only durable files stay valid only through this
+/// managed path and always require an admin digest.
+pub fn load_identities_with_initial(path: &Path, account: &str) -> Result<Identities, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read identities file {}: {e}", path.display()))?;
+    load_identities_with_initial_str(&text, account)
+}
+
 /// Parses identity digests from text (see [`load_identities`]).
 pub fn load_identities_str(text: &str, account: &str) -> Result<Identities, String> {
+    load_identities_text(text, account, false)
+}
+
+/// Parses a managed durable identities file where the one-use initial
+/// identity supplies the account user (HDB-423).
+pub fn load_identities_with_initial_str(text: &str, account: &str) -> Result<Identities, String> {
+    load_identities_text(text, account, true)
+}
+
+fn load_identities_text(
+    text: &str,
+    account: &str,
+    allow_initial_only_user: bool,
+) -> Result<Identities, String> {
     let mut entries: Vec<Identity> = Vec::new();
     let mut digests = std::collections::BTreeSet::new();
     let mut subjects = std::collections::BTreeSet::new();
@@ -400,7 +424,7 @@ pub fn load_identities_str(text: &str, account: &str) -> Result<Identities, Stri
         });
     }
     let identities = Identities { entries };
-    if identities.first_user(account).is_none() {
+    if !allow_initial_only_user && identities.first_user(account).is_none() {
         return Err(format!(
             "identities file has no user identity for account '{account}'"
         ));
@@ -491,28 +515,40 @@ impl PrincipalAuthenticator for DigestAuthenticator {
         if is_revoked(&self.revoked, &digest) {
             return Err(AuthenticationError::InvalidCredentials);
         }
-        let matched = self.identities.user_by_digest(&digest);
-        let Some(entry) = matched else {
-            return Err(AuthenticationError::InvalidCredentials);
-        };
-        if let Some(gate) = &self.initial_identity {
+        // The one-use initial identity is consulted before durable
+        // identities in every mode that carries its gate (HDB-423):
+        // a consumed or expired secret refuses re-entry even if the
+        // digest was somehow copied into the durable file, while any
+        // other digest continues to durable authentication.
+        let initial_claims = if let Some(gate) = &self.initial_identity {
             match gate.check_and_consume(&digest, crate::team_init::unix_now_seconds()) {
-                crate::team_init::InitialGateOutcome::NotInitial
-                | crate::team_init::InitialGateOutcome::Consumed => {}
-                crate::team_init::InitialGateOutcome::Used => {
+                crate::team_init::InitialGateOutcome::Consumed => {
+                    Some((gate.subject(), gate.account().to_string()))
+                }
+                crate::team_init::InitialGateOutcome::Used
+                | crate::team_init::InitialGateOutcome::Unavailable(_) => {
                     return Err(AuthenticationError::InvalidCredentials);
                 }
                 crate::team_init::InitialGateOutcome::Expired => {
                     return Err(AuthenticationError::Expired);
                 }
-                crate::team_init::InitialGateOutcome::Unavailable(_) => {
-                    return Err(AuthenticationError::InvalidCredentials);
-                }
+                crate::team_init::InitialGateOutcome::NotInitial => None,
             }
-        }
-        let subject = PrincipalId::new(entry.subject.clone())
+        } else {
+            None
+        };
+        let (subject_raw, account_raw) = match initial_claims {
+            Some((subject, account)) => (subject, account),
+            None => {
+                let Some(entry) = self.identities.user_by_digest(&digest) else {
+                    return Err(AuthenticationError::InvalidCredentials);
+                };
+                (entry.subject.clone(), entry.account.clone())
+            }
+        };
+        let subject = PrincipalId::new(subject_raw)
             .map_err(|_| AuthenticationError::InvalidCredentials)?;
-        let account = AccountId::new(entry.account.clone())
+        let account = AccountId::new(account_raw)
             .map_err(|_| AuthenticationError::InvalidCredentials)?;
         Ok(PrincipalClaims::new(subject, account))
     }
@@ -710,15 +746,12 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
         identities,
         managed.as_ref().map(|state| state.identities.clone()),
     )?;
-    let policy_revision = policy_revision.unwrap_or_else(|| {
-        managed
-            .as_ref()
-            .map(|state| state.policy_revision.clone())
-            .unwrap_or_else(|| "team-1".to_string())
-    });
-    let initial_identity = managed
-        .as_ref()
-        .map(|state| state.initial_identity.clone());
+    let policy_revision = merge_string(
+        "policy-revision",
+        policy_revision,
+        managed.as_ref().map(|state| state.policy_revision.clone()),
+    )?
+    .unwrap_or_else(|| "team-1".to_string());
 
     let required_path = |name: &str, value: Option<PathBuf>| -> Result<PathBuf, String> {
         value.ok_or_else(|| {
@@ -749,6 +782,14 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
     if policy_revision.trim().is_empty() {
         return Err("--policy-revision must not be empty".to_string());
     }
+    // One-use initial identity metadata is intrinsic to a managed
+    // volume: besides --data-dir, explicit flags pointing at a managed
+    // volume must detect and enforce it so the initial secret cannot
+    // be replayed as a durable credential (HDB-423).
+    let initial_identity = match &managed {
+        Some(state) => Some(state.initial_identity.clone()),
+        None => detect_managed_initial_identity(&project, &identities)?,
+    };
 
     Ok(TeamConfig {
         host,
@@ -782,6 +823,62 @@ fn same_argument_path(left: &Path, right: &Path) -> bool {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
+}
+
+/// Detects managed one-use initial identity metadata when serving
+/// with explicit flags instead of --data-dir. A managed state
+/// directory without initial-identity.json fails closed; two
+/// different candidates are rejected as ambiguous.
+fn detect_managed_initial_identity(
+    project: &Path,
+    identities: &Path,
+) -> Result<Option<PathBuf>, String> {
+    use crate::team_init::{
+        INITIAL_IDENTITY_FILE_NAME, INIT_STATE_FILE_NAME, STATE_DIR_NAME,
+    };
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let mut missing: Vec<PathBuf> = Vec::new();
+    if let Some(parent) = identities.parent() {
+        let initial = parent.join(INITIAL_IDENTITY_FILE_NAME);
+        if initial.is_file() {
+            candidates.push(initial);
+        } else if parent.join(INIT_STATE_FILE_NAME).is_file() {
+            missing.push(initial);
+        }
+    }
+    let state_dir = project.join(STATE_DIR_NAME);
+    let initial = state_dir.join(INITIAL_IDENTITY_FILE_NAME);
+    if initial.is_file() {
+        candidates.push(initial);
+    } else if state_dir.join(INIT_STATE_FILE_NAME).is_file() {
+        missing.push(initial);
+    }
+    let mut unique: Vec<PathBuf> = Vec::new();
+    for candidate in candidates {
+        let canonical = std::fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
+        let duplicate = unique.iter().any(|existing| {
+            std::fs::canonicalize(existing).unwrap_or_else(|_| existing.clone()) == canonical
+        });
+        if !duplicate {
+            unique.push(candidate);
+        }
+    }
+    if unique.len() > 1 {
+        return Err(
+            "managed initial identity state is ambiguous across --project and --identities paths"
+                .to_string(),
+        );
+    }
+    if let Some(found) = unique.into_iter().next() {
+        return Ok(Some(found));
+    }
+    if let Some(missing_path) = missing.into_iter().next() {
+        return Err(format!(
+            "managed state is missing {}; explicit recovery required",
+            missing_path.display()
+        ));
+    }
+    Ok(None)
 }
 fn parse_host(raw: &str) -> Result<IpAddr, String> {
     if raw.eq_ignore_ascii_case("localhost") {
@@ -1084,33 +1181,30 @@ async fn compose_with_code_mode_worker_and_sql(
         worker = worker.with_audit_file(path.clone());
     }
     validate(config)?;
-    let identities = Arc::new(load_identities(&config.identities, &config.account)?);
-    let revoked = new_revoked_digests();
-    let base_authenticator: Arc<dyn PrincipalAuthenticator> = Arc::new(
-        DigestAuthenticator::with_revocation(Arc::clone(&identities), Arc::clone(&revoked)),
-    );
-    // One-use initial identity (HDB-423): the metadata must describe
-    // a configured user digest; an unknown or mismatched state is a
-    // startup refusal (fail closed). The gated authenticator enforces
-    // consumption; the base authenticator is kept for the remote MCP
-    // tool core so one request consumes the secret exactly once while
-    // its in-request re-authentication stays authorized.
+    // One-use initial identity (HDB-423): when managed metadata is
+    // present (via --data-dir or detected from explicit flags), its
+    // state must be valid and belong to the served account. The
+    // initial secret is not a durable identity: its digest is never
+    // required in identities.tsv, and authentication consults the
+    // one-use gate before durable users.
     let initial_gate = match &config.initial_identity {
         Some(path) => {
             let gate = Arc::new(crate::team_init::InitialIdentityGate::load(path)?);
-            let digest = gate.token_digest();
-            let entry = identities.user_by_digest(&digest).ok_or_else(|| {
-                "initial identity secret is not present in the identities file".to_string()
-            })?;
-            if entry.subject != gate.subject() {
-                return Err(
-                    "initial identity metadata does not match the identities file".to_string(),
-                );
+            if gate.account() != config.account.as_str() {
+                return Err("initial identity metadata belongs to another account".to_string());
             }
             Some(gate)
         }
         None => None,
     };
+    let identities = Arc::new(match &initial_gate {
+        Some(_) => load_identities_with_initial(&config.identities, &config.account)?,
+        None => load_identities(&config.identities, &config.account)?,
+    });
+    let revoked = new_revoked_digests();
+    let base_authenticator: Arc<dyn PrincipalAuthenticator> = Arc::new(
+        DigestAuthenticator::with_revocation(Arc::clone(&identities), Arc::clone(&revoked)),
+    );
     let authenticator: Arc<dyn PrincipalAuthenticator> = match &initial_gate {
         Some(gate) => Arc::new(DigestAuthenticator::with_initial_identity(
             Arc::clone(&identities),
@@ -1149,17 +1243,30 @@ async fn compose_with_code_mode_worker_and_sql(
         Arc::clone(&audit),
     ));
 
-    // Registration actor: the first configured user of the served
-    // account, minted through verify_principal from trusted config.
-    let registrar_entry = identities
-        .first_user(&config.account)
-        .ok_or_else(|| format!("no user identity for account '{}'", config.account))?;
-    let registrar_claims = PrincipalClaims::new(
-        PrincipalId::new(registrar_entry.subject.clone())
-            .map_err(|_| "invalid registrar subject".to_string())?,
-        AccountId::new(registrar_entry.account.clone())
-            .map_err(|_| "invalid registrar account".to_string())?,
-    );
+    // Registration actor: the first durable user of the served
+    // account or, on a managed volume before durable users exist, the
+    // one-use initial owner subject, minted through verify_principal
+    // from trusted config.
+    let registrar_claims = if let Some(entry) = identities.first_user(&config.account) {
+        PrincipalClaims::new(
+            PrincipalId::new(entry.subject.clone())
+                .map_err(|_| "invalid registrar subject".to_string())?,
+            AccountId::new(entry.account.clone())
+                .map_err(|_| "invalid registrar account".to_string())?,
+        )
+    } else if let Some(gate) = &initial_gate {
+        PrincipalClaims::new(
+            PrincipalId::new(gate.subject())
+                .map_err(|_| "invalid initial registrar subject".to_string())?,
+            AccountId::new(gate.account().to_string())
+                .map_err(|_| "invalid initial registrar account".to_string())?,
+        )
+    } else {
+        return Err(format!(
+            "no user identity for account '{}'",
+            config.account
+        ));
+    };
     let registrar = verify_principal(
         &TrustedClaimsAuthenticator(registrar_claims),
         &Credentials::bearer("team-server-startup-registration"),

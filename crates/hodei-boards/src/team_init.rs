@@ -18,18 +18,31 @@
 //!   one project (the registry manifest consumed by the server);
 //! - \`.hodei-boards/policy.cedar\`: minimal default-deny bundle
 //!   permitting only the initial owner the declared Boards actions;
-//! - \`.hodei-boards/identities.tsv\`: initial owner digest (from the
-//!   external one-use secret file) plus the admin listener digest
-//!   (from its external secret file);
+//! - \`.hodei-boards/identities.tsv\`: durable identity digests only
+//!   (the admin listener digest at first install); the one-use
+//!   initial owner secret is never persisted there as a durable
+//!   credential;
 //! - \`.hodei-boards/initial-identity.json\`: one-use/expiry metadata
-//!   of the initial owner; consumed exactly once at runtime.
+//!   of the initial owner (digest, subject, expiry and consumption
+//!   instant); consumed exactly once at runtime.
 //!
 //! External secret references, never arguments: the initial owner
 //! secret and the admin secret are read from operator-provided
 //! files and only their SHA-256 digests reach managed state. The
 //! one-use secret is never printed, logged or re-emitted by a
 //! resume, and repeating the install never resets its consumed
-//! marker.
+//! marker. Authentication consults \`initial-identity.json\` before
+//! durable identities in every serve mode that detects managed
+//! state (\`--data-dir\` or explicit flags pointing at the managed
+//! volume), so a consumed or expired initial secret refuses re-entry
+//! on every surface and mode; durable identities keep working.
+//!
+//! A cut inside the store step with matching init-state is resumable
+//! without reissuing credentials when the partial backlog tree only
+//! holds the pristine directories the initializer creates, or when
+//! the project corpus is valid and only the registry manifest is
+//! missing. Foreign or corrupt partial content still requires
+//! explicit recovery (fail-closed).
 //!
 //! Unknown state or a foreign partial volume (existing backlog
 //! without managed state, unknown files, state from another
@@ -53,8 +66,8 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -66,7 +79,7 @@ use hodei_hrn::Hrn;
 
 use crate::authz::{DEFAULT_PARTITION, DEFAULT_REGION};
 use crate::hosted::PolicyBundleDraft;
-use crate::team_server::load_identities_str;
+use crate::team_server::load_identities_with_initial_str;
 
 /// Schema version of the managed initialization state.
 pub const INIT_SCHEMA_VERSION: u32 = 1;
@@ -96,9 +109,14 @@ pub const MANAGED_POLICY_REVISION: &str = "team-1";
 pub const DEFAULT_INITIAL_SECRET_TTL_SECONDS: u64 = 86_400;
 
 const LOCK_DIR_NAME: &str = ".hodei-boards-init.lock";
+const LOCK_REAPER_DIR_NAME: &str = ".hodei-boards-init.lock.reap";
+const LOCK_OWNER_FILE_NAME: &str = "owner.json";
 const LOCK_TIMEOUT_MS: u64 = 15_000;
 const LOCK_RETRY_MS: u64 = 50;
-const LOCK_STALE_MS: u64 = 30_000;
+const LOCK_STALE_MS: u64 = 5_000;
+const LOCK_HEARTBEAT_MS: u64 = 200;
+const LOCK_CREATE_GRACE_MS: u64 = 2_000;
+const LOCK_REAPER_STALE_MS: u64 = 5_000;
 const ADMIN_SERVICE: &str = "iam";
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -341,6 +359,7 @@ pub enum InitialGateOutcome {
 pub struct InitialIdentityGate {
     path: PathBuf,
     state: Mutex<InitialIdentityState>,
+    account: String,
 }
 
 impl InitialIdentityGate {
@@ -351,10 +370,25 @@ impl InitialIdentityGate {
         let state: InitialIdentityState = serde_json::from_str(&text)
             .map_err(|_| "initial identity state is malformed".to_string())?;
         validate_initial_state(&state)?;
+        let hrn: Hrn = state
+            .subject
+            .parse()
+            .map_err(|_| "initial identity subject is not a valid HRN".to_string())?;
+        let account = hrn.account().to_string();
+        if account.trim().is_empty() {
+            return Err("initial identity subject has no account".to_string());
+        }
         Ok(Self {
             path: path.to_path_buf(),
             state: Mutex::new(state),
+            account,
         })
+    }
+
+    /// Account derived from the initial owner subject HRN.
+    #[must_use]
+    pub fn account(&self) -> &str {
+        &self.account
     }
 
     /// Initial owner subject HRN.
@@ -770,7 +804,7 @@ fn inspect_layout(data_dir: &Path, expected: &InitState) -> Layout {
             };
         };
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == LOCK_DIR_NAME {
+        if name == LOCK_DIR_NAME || name == LOCK_REAPER_DIR_NAME {
             continue;
         }
         top_level.push(name);
@@ -890,10 +924,7 @@ fn expected_policy(state: &InitState) -> String {
 
 fn expected_identities(state: &InitState) -> String {
     format!(
-        "# Managed team identities (digests only); generated by serve-team init.\n{}\t{}\tuser\t{}\n{}\t{}\tadmin\t{}\n",
-        state.initial_identity.subject,
-        state.account,
-        state.initial_identity.token_digest,
+        "# Managed durable identities (digests only); generated by serve-team init.\n# The one-use initial owner secret is validated against initial-identity.json and is never listed here.\n{}\t{}\tadmin\t{}\n",
         state.admin_identity.subject,
         state.account,
         state.admin_identity.token_digest
@@ -966,8 +997,139 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), InitError> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LockOwner {
+    pid: u32,
+    token: String,
+    heartbeat_at_unix_ms: u64,
+}
+
 struct InitLock {
     path: PathBuf,
+    token: String,
+    stop: Arc<AtomicBool>,
+    heartbeat: Option<std::thread::JoinHandle<()>>,
+}
+
+static LOCK_TOKEN_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn new_lock_token() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let sequence = LOCK_TOKEN_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{nanos}-{sequence}", std::process::id())
+}
+
+fn unix_now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+fn read_lock_owner(path: &Path) -> Option<LockOwner> {
+    let text = fs::read_to_string(path.join(LOCK_OWNER_FILE_NAME)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn write_lock_owner(path: &Path, owner: &LockOwner) -> Result<(), InitError> {
+    let encoded = serialize_json(owner, "lock owner")?;
+    write_atomic(&path.join(LOCK_OWNER_FILE_NAME), encoded.as_bytes())
+}
+
+fn process_is_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Path::new("/proc").join(pid.to_string()).exists()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        true
+    }
+}
+
+fn path_age(path: &Path) -> Option<Duration> {
+    fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .elapsed()
+        .ok()
+}
+
+fn lock_is_stale(path: &Path) -> bool {
+    let Some(age) = path_age(path) else {
+        return false;
+    };
+    match read_lock_owner(path) {
+        Some(owner) => {
+            if !process_is_alive(owner.pid) {
+                return true;
+            }
+            let heartbeat_age = unix_now_millis().saturating_sub(owner.heartbeat_at_unix_ms);
+            heartbeat_age > LOCK_STALE_MS
+        }
+        None => age > Duration::from_millis(LOCK_CREATE_GRACE_MS),
+    }
+}
+
+fn start_lock_heartbeat(
+    path: &Path,
+    token: &str,
+    stop: Arc<AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    let path = path.to_path_buf();
+    let token = token.to_string();
+    std::thread::spawn(move || {
+        while !stop.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(LOCK_HEARTBEAT_MS));
+            if stop.load(Ordering::SeqCst) {
+                break;
+            }
+            let Some(owner) = read_lock_owner(&path) else {
+                break;
+            };
+            if owner.token != token {
+                break;
+            }
+            let refreshed = LockOwner {
+                heartbeat_at_unix_ms: unix_now_millis(),
+                ..owner
+            };
+            let _ = write_lock_owner(&path, &refreshed);
+        }
+    })
+}
+
+fn try_reap_stale(data_dir: &Path, lock_path: &Path) -> bool {
+    let reaper = data_dir.join(LOCK_REAPER_DIR_NAME);
+    match fs::create_dir(&reaper) {
+        Ok(()) => {
+            let removed = if lock_is_stale(lock_path) {
+                fs::remove_dir_all(lock_path).is_ok()
+            } else {
+                false
+            };
+            let _ = fs::remove_dir(&reaper);
+            removed
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            if path_age(&reaper).is_some_and(|age| age > Duration::from_millis(LOCK_REAPER_STALE_MS))
+            {
+                let _ = fs::remove_dir_all(&reaper);
+            }
+            false
+        }
+        Err(_) => false,
+    }
 }
 
 impl InitLock {
@@ -979,13 +1141,31 @@ impl InitLock {
             ))
         })?;
         let path = data_dir.join(LOCK_DIR_NAME);
+        let token = new_lock_token();
         let started = Instant::now();
         loop {
             match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self { path }),
+                Ok(()) => {
+                    let owner = LockOwner {
+                        pid: std::process::id(),
+                        token: token.clone(),
+                        heartbeat_at_unix_ms: unix_now_millis(),
+                    };
+                    if let Err(error) = write_lock_owner(&path, &owner) {
+                        let _ = fs::remove_dir_all(&path);
+                        return Err(error);
+                    }
+                    let stop = Arc::new(AtomicBool::new(false));
+                    let heartbeat = start_lock_heartbeat(&path, &token, Arc::clone(&stop));
+                    return Ok(Self {
+                        path,
+                        token,
+                        stop,
+                        heartbeat: Some(heartbeat),
+                    });
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if lock_is_stale(&path) {
-                        let _ = fs::remove_dir(&path);
+                    if lock_is_stale(&path) && try_reap_stale(data_dir, &path) {
                         continue;
                     }
                     if started.elapsed() >= Duration::from_millis(LOCK_TIMEOUT_MS) {
@@ -1006,26 +1186,21 @@ impl InitLock {
     }
 }
 
-fn lock_is_stale(path: &Path) -> bool {
-    let Ok(metadata) = fs::metadata(path) else {
-        return false;
-    };
-    let Ok(modified) = metadata.modified() else {
-        return false;
-    };
-    modified
-        .elapsed()
-        .map(|age| age > Duration::from_millis(LOCK_STALE_MS))
-        .unwrap_or(false)
-}
-
 impl Drop for InitLock {
     fn drop(&mut self) {
-        let _ = fs::remove_dir(&self.path);
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.heartbeat.take() {
+            let _ = handle.join();
+        }
+        let ours = read_lock_owner(&self.path).is_some_and(|owner| owner.token == self.token);
+        if ours {
+            let _ = fs::remove_file(self.path.join(LOCK_OWNER_FILE_NAME));
+            let _ = fs::remove_dir(&self.path);
+        }
     }
 }
 
-fn verify_store(config: &InitConfig, state: &InitState) -> Result<(), InitError> {
+fn verify_project_corpus(config: &InitConfig, state: &InitState) -> Result<(), InitError> {
     let project = ProjectContext::open(&config.data_dir).map_err(|error| {
         InitError::RecoveryRequired(format!(
             "managed project corpus is missing or unreadable ({error}); explicit recovery required"
@@ -1042,6 +1217,11 @@ fn verify_store(config: &InitConfig, state: &InitState) -> Result<(), InitError>
             "managed project corpus is not filesystem-only; explicit recovery required".to_string(),
         ));
     }
+    Ok(())
+}
+
+fn verify_store(config: &InitConfig, state: &InitState) -> Result<(), InitError> {
+    verify_project_corpus(config, state)?;
     let expected = serialize_json(&expected_registry(state), "registry manifest")?;
     let found = fs::read_to_string(registry_path(&config.data_dir)).map_err(|_| {
         InitError::RecoveryRequired(
@@ -1057,28 +1237,95 @@ fn verify_store(config: &InitConfig, state: &InitState) -> Result<(), InitError>
     Ok(())
 }
 
+/// Whether a partial `backlog/` tree can only come from an interrupt
+/// inside `initialize_project` under an owned init-state: an empty
+/// directory or only the known empty directories it creates. Any
+/// file or unknown directory keeps the fail-closed recovery refusal.
+fn backlog_directory_is_pristine_partial(dir: &Path) -> bool {
+    fn check(dir: &Path, allowed: &[&str]) -> bool {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                return false;
+            };
+            let Ok(file_type) = entry.file_type() else {
+                return false;
+            };
+            if !file_type.is_dir() {
+                return false;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !allowed.contains(&name.as_str()) {
+                return false;
+            }
+            let children: &[&str] = if name == "archive" {
+                &["drafts", "milestones", "tasks"]
+            } else {
+                &[]
+            };
+            if !check(&entry.path(), children) {
+                return false;
+            }
+        }
+        true
+    }
+    check(
+        dir,
+        &["archive", "decisions", "docs", "drafts", "milestones", "tasks"],
+    )
+}
+
+fn init_project_options(state: &InitState) -> InitOptions {
+    InitOptions {
+        project_name: state.project.name.clone(),
+        no_git: true,
+        include_remote: Some(false),
+        check_branches: Some(false),
+        ..InitOptions::default()
+    }
+}
+
 fn ensure_store(
     config: &InitConfig,
     state: &InitState,
     execute: bool,
 ) -> Result<&'static str, InitError> {
-    let config_file = config.data_dir.join("backlog").join("config.yml");
     let backlog_dir = config.data_dir.join("backlog");
+    let config_file = backlog_dir.join("config.yml");
     if config_file.is_file() {
+        // Owned state with a valid corpus but missing registry manifest
+        // is the crash window inside the store step: finish the step
+        // without reissuing credentials.
+        verify_project_corpus(config, state)?;
+        if execute && !registry_path(&config.data_dir).exists() {
+            let encoded = serialize_json(&expected_registry(state), "registry manifest")?;
+            write_atomic(&registry_path(&config.data_dir), encoded.as_bytes())?;
+        }
         verify_store(config, state)?;
-    } else if backlog_dir.exists() {
-        return Err(InitError::RecoveryRequired(
-            "partial backlog directory without config.yml; explicit recovery required".to_string(),
-        ));
+        return Ok("project corpus and registry manifest provisioned");
+    }
+    if backlog_dir.exists() {
+        if !backlog_directory_is_pristine_partial(&backlog_dir) {
+            return Err(InitError::RecoveryRequired(
+                "partial backlog directory holds foreign content; explicit recovery required"
+                    .to_string(),
+            ));
+        }
+        if !execute {
+            return Err(InitError::RecoveryRequired(
+                "managed project corpus is missing; explicit recovery required".to_string(),
+            ));
+        }
+        // Re-running the idempotent layout initializer over a pristine
+        // partial tree is safe: it only creates missing directories and
+        // writes the configuration file.
+        initialize_project(&config.data_dir, &init_project_options(state)).map_err(|error| {
+            InitError::Io(format!("cannot initialize project corpus: {error}"))
+        })?;
     } else if execute {
-        let options = InitOptions {
-            project_name: state.project.name.clone(),
-            no_git: true,
-            include_remote: Some(false),
-            check_branches: Some(false),
-            ..InitOptions::default()
-        };
-        initialize_project(&config.data_dir, &options).map_err(|error| {
+        initialize_project(&config.data_dir, &init_project_options(state)).map_err(|error| {
             InitError::Io(format!("cannot initialize project corpus: {error}"))
         })?;
     } else {
@@ -1162,7 +1409,7 @@ fn verify_identity(config: &InitConfig, state: &InitState) -> Result<(), InitErr
                 .to_string(),
         ));
     }
-    load_identities_str(&found, &state.account).map_err(|error| {
+    load_identities_with_initial_str(&found, &state.account).map_err(|error| {
         InitError::RecoveryRequired(format!(
             "managed identities file is invalid ({error}); explicit recovery required"
         ))
@@ -1213,7 +1460,7 @@ fn ensure_identity(
         verify_identity_rows(config, state)?;
     } else {
         let expected = expected_identities(state);
-        load_identities_str(&expected, &state.account).map_err(|error| {
+        load_identities_with_initial_str(&expected, &state.account).map_err(|error| {
             InitError::Prerequisites(format!("provisioned identities do not validate: {error}"))
         })?;
         write_atomic(&identities, expected.as_bytes())?;
@@ -1492,8 +1739,20 @@ pub fn execute_until(
     validate_tls(config)?;
     let expected = expected_state(config, &material)?;
 
+    // Foreign volumes or non-directory paths refuse before touching
+    // them. Any existing managed state (including a concurrent
+    // initializer that has created .hodei-boards/ or is publishing a
+    // file atomically) is serialized on the lock and re-inspected so
+    // transient partial writes are not mistaken for corrupt state.
     if let Layout::Blocked { detail } = inspect_layout(&config.data_dir, &expected) {
-        return Err(InitError::RecoveryRequired(detail));
+        let clearly_foreign = detail.starts_with("data path ")
+            || detail.starts_with("cannot read data directory")
+            || detail.starts_with("cannot inspect data directory entries")
+            || detail.starts_with("data directory holds foreign content")
+            || detail.starts_with("existing backlog data without managed state");
+        if clearly_foreign {
+            return Err(InitError::RecoveryRequired(detail));
+        }
     }
 
     let lock = InitLock::acquire(&config.data_dir)?;
@@ -1797,5 +2056,56 @@ fn render_report(report: &InitReport) -> String {
         out.push_str(&format!("  - {}: {} ({})\n", step.id, step.outcome, step.detail));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "hodei-boards-hdb423-lock-{label}-{}-{}",
+            std::process::id(),
+            new_lock_token()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create test dir");
+        dir
+    }
+
+    #[test]
+    fn long_run_heartbeat_keeps_lock_owned_and_foreign_lock_is_not_removed() {
+        let dir = test_dir("heartbeat");
+        let lock = InitLock::acquire(&dir).expect("acquire lock");
+        let lock_path = dir.join(LOCK_DIR_NAME);
+        let first = read_lock_owner(&lock_path).expect("initial owner");
+        std::thread::sleep(Duration::from_millis(LOCK_STALE_MS + LOCK_HEARTBEAT_MS * 3));
+        let refreshed = read_lock_owner(&lock_path).expect("refreshed owner");
+        assert_eq!(refreshed.token, first.token);
+        assert!(
+            refreshed.heartbeat_at_unix_ms > first.heartbeat_at_unix_ms,
+            "heartbeat must advance during a long run"
+        );
+        assert!(
+            !lock_is_stale(&lock_path),
+            "a live heartbeat keeps the lock owned past the stale window"
+        );
+        let foreign = LockOwner {
+            pid: std::process::id(),
+            token: "foreign-token".to_string(),
+            heartbeat_at_unix_ms: unix_now_millis(),
+        };
+        write_lock_owner(&lock_path, &foreign).expect("write foreign owner");
+        drop(lock);
+        assert!(
+            lock_path.exists(),
+            "drop must not remove a lock owned by another token"
+        );
+        assert_eq!(
+            read_lock_owner(&lock_path).expect("foreign owner").token,
+            "foreign-token"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 

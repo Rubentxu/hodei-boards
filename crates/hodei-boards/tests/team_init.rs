@@ -10,18 +10,24 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Barrier};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tower::ServiceExt;
 
+use hodei_boards::audit::InMemoryAuditSink;
 use hodei_boards::team_init::{
     execute_until, InitConfig, InitStep, DEFAULT_INITIAL_SECRET_TTL_SECONDS,
 };
+use hodei_boards::team_server::{compose, parse_args};
 
 const INITIAL_SECRET: &str = "synthetic-initial-one-use-secret-hdb423";
 const ADMIN_SECRET: &str = "synthetic-admin-local-secret-hdb423";
 const OTHER_SECRET: &str = "synthetic-other-user-secret-hdb423";
+const DURABLE_SECRET: &str = "synthetic-durable-owner-secret-hdb423";
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -93,7 +99,7 @@ struct Fixture {
     key: PathBuf,
 }
 
-fn fixture(label: &str) -> Fixture {
+fn new_fixture(label: &str) -> Fixture {
     let root = unique_dir(label);
     let data_dir = root.join("data");
     let initial_secret_file = root.join("secrets").join("initial.txt");
@@ -176,6 +182,69 @@ fn init_bin(fixture: &Fixture) -> Output {
     run_bin(&fixture.init_args("--init"))
 }
 
+fn append_durable_owner(fixture: &Fixture) {
+    let path = fixture.data_dir.join(".hodei-boards/identities.tsv");
+    let mut identities = std::fs::read_to_string(&path).expect("identities");
+    identities.push_str(&format!(
+        "hrn:hodei:iam:global:acme:User/owner\tacme\tuser\t{}\n",
+        digest(DURABLE_SECRET)
+    ));
+    std::fs::write(&path, identities).expect("append durable owner");
+}
+
+fn explicit_args(fixture: &Fixture) -> Vec<String> {
+    let state = fixture.data_dir.join(".hodei-boards");
+    vec![
+        "--project".to_string(),
+        fixture.data_dir.to_string_lossy().into_owned(),
+        "--account".to_string(),
+        "acme".to_string(),
+        "--source".to_string(),
+        "src-main".to_string(),
+        "--project-id".to_string(),
+        "primary".to_string(),
+        "--policy".to_string(),
+        state.join("policy.cedar").to_string_lossy().into_owned(),
+        "--identities".to_string(),
+        state.join("identities.tsv").to_string_lossy().into_owned(),
+        "--tls-cert".to_string(),
+        fixture.cert.to_string_lossy().into_owned(),
+        "--tls-key".to_string(),
+        fixture.key.to_string_lossy().into_owned(),
+    ]
+}
+
+fn reset_store_step_state(fixture: &Fixture) {
+    let path = fixture.data_dir.join(".hodei-boards/init-state.json");
+    let mut state = state_json(fixture);
+    state["completedSteps"] = json!([]);
+    state["ready"] = json!(false);
+    std::fs::write(
+        &path,
+        format!("{}\n", serde_json::to_string_pretty(&state).expect("state json")),
+    )
+    .expect("rewrite state");
+}
+
+fn write_lock_owner(fixture: &Fixture, pid: u32, token: &str) {
+    let dir = fixture.data_dir.join(".hodei-boards-init.lock");
+    std::fs::create_dir_all(&dir).expect("lock dir");
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    let owner = json!({
+        "pid": pid,
+        "token": token,
+        "heartbeatAtUnixMs": now_ms,
+    });
+    std::fs::write(
+        dir.join("owner.json"),
+        format!("{}\n", serde_json::to_string_pretty(&owner).expect("owner json")),
+    )
+    .expect("write lock owner");
+}
+
 fn state_json(fixture: &Fixture) -> Value {
     let path = fixture.data_dir.join(".hodei-boards/init-state.json");
     serde_json::from_str(&std::fs::read_to_string(path).expect("state file")).expect("state json")
@@ -195,7 +264,7 @@ fn initial_identity_json(fixture: &Fixture) -> Value {
 
 #[test]
 fn plan_writes_nothing_and_init_creates_space_project_without_git() {
-    let fixture = fixture("empty-init");
+    let fixture = new_fixture("empty-init");
     std::fs::create_dir_all(&fixture.data_dir).expect("empty data dir");
     assert!(std::fs::read_dir(&fixture.data_dir).unwrap().next().is_none());
 
@@ -237,17 +306,23 @@ fn plan_writes_nothing_and_init_creates_space_project_without_git() {
     assert_eq!(registry["projects"][0]["workspaceHrn"], registry["workspace"]["hrn"]);
     assert_eq!(registry["projects"][0]["ownerSource"], "src-main");
 
-    // Digests only; the initial identity is unconsumed and expiring.
+    // Digests only; the one-use initial secret is separate metadata
+    // and never a durable user row; the admin digest is durable.
     let identities = std::fs::read_to_string(fixture.data_dir.join(".hodei-boards/identities.tsv"))
         .expect("identities");
-    assert_eq!(identities.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).count(), 2);
-    assert!(identities.contains(&digest(INITIAL_SECRET)));
+    assert_eq!(
+        identities.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).count(),
+        1,
+        "durable identities hold only the admin row: {identities}"
+    );
+    assert!(!identities.contains(&digest(INITIAL_SECRET)), "initial digest is not durable: {identities}");
     assert!(identities.contains(&digest(ADMIN_SECRET)));
     assert!(!identities.contains(INITIAL_SECRET));
     assert!(!identities.contains(ADMIN_SECRET));
     let initial = initial_identity_json(&fixture);
     assert!(initial["usedAtUnix"].is_null());
     assert_eq!(initial["subject"], "hrn:hodei:iam:global:acme:User/owner");
+    assert_eq!(initial["tokenDigest"], digest(INITIAL_SECRET));
 
     let state = state_json(&fixture);
     assert_eq!(state["ready"], true);
@@ -263,7 +338,7 @@ fn plan_writes_nothing_and_init_creates_space_project_without_git() {
 
 #[test]
 fn two_concurrent_starts_create_single_identity_and_single_source() {
-    let fixture = fixture("concurrent");
+    let fixture = new_fixture("concurrent");
     std::fs::create_dir_all(&fixture.data_dir).expect("empty data dir");
     let args = arc_args(&fixture.init_args("--init"));
     let barrier = Arc::new(Barrier::new(3));
@@ -295,8 +370,10 @@ fn two_concurrent_starts_create_single_identity_and_single_source() {
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .collect();
-    assert_eq!(rows.len(), 2, "exactly one initial user and one admin: {rows:?}");
-    assert_eq!(rows.iter().filter(|row| row.contains("\tuser\t")).count(), 1);
+    assert_eq!(rows.len(), 1, "exactly one durable admin row; initial is one-use metadata: {rows:?}");
+    assert_eq!(rows.iter().filter(|row| row.contains("\tadmin\t")).count(), 1);
+    assert_eq!(rows.iter().filter(|row| row.contains("\tuser\t")).count(), 0);
+    assert!(!identities.contains(&digest(INITIAL_SECRET)));
     let state = state_json(&fixture);
     assert_eq!(state["ready"], true);
     let steps = state["completedSteps"].as_array().unwrap();
@@ -314,7 +391,7 @@ fn arc_args(args: &[String]) -> Arc<Vec<String>> {
 #[test]
 fn interrupt_after_each_step_resumes_without_reemitting_credentials() {
     for halt in InitStep::ALL {
-        let fixture = fixture(&format!("halt-{}", halt.id()));
+        let fixture = new_fixture(&format!("halt-{}", halt.id()));
         let config = fixture.config();
         let (first, artifacts_before) = if halt == InitStep::Store {
             let report = execute_until(&config, Some(halt)).expect("first pass");
@@ -371,7 +448,7 @@ fn interrupt_after_each_step_resumes_without_reemitting_credentials() {
     }
 
     // CLI resume after an interrupted store step also works and prints no secret.
-    let fixture = fixture("halt-cli-resume");
+    let fixture = new_fixture("halt-cli-resume");
     let config = fixture.config();
     let report = execute_until(&config, Some(InitStep::Store)).expect("halt store");
     assert_eq!(report.state, "interrupted");
@@ -387,7 +464,7 @@ fn interrupt_after_each_step_resumes_without_reemitting_credentials() {
 #[test]
 fn unknown_or_foreign_partial_volume_requires_explicit_recovery() {
     // Foreign partial volume: existing backlog without managed state.
-    let foreign = fixture("foreign-backlog");
+    let foreign = new_fixture("foreign-backlog");
     write_text(&foreign.data_dir.join("backlog/sentinel.txt"), "keep me\n");
     let out = init_bin(&foreign);
     assert!(!out.status.success(), "foreign backlog must refuse");
@@ -400,7 +477,7 @@ fn unknown_or_foreign_partial_volume_requires_explicit_recovery() {
     assert!(!foreign.data_dir.join(".hodei-boards").exists(), "no state written");
 
     // Unknown managed state directory.
-    let unknown = fixture("unknown-state");
+    let unknown = new_fixture("unknown-state");
     write_text(&unknown.data_dir.join(".hodei-boards/foreign.txt"), "foreign\n");
     let out = init_bin(&unknown);
     assert!(!out.status.success());
@@ -418,7 +495,7 @@ fn unknown_or_foreign_partial_volume_requires_explicit_recovery() {
     assert_eq!(plan_json["recoveryRequired"], true);
 
     // External secret changed on resume: never overwrite or reissue.
-    let changed = fixture("changed-secret");
+    let changed = new_fixture("changed-secret");
     let config = changed.config();
     execute_until(&config, Some(InitStep::Store)).expect("halt store");
     write_text(&changed.initial_secret_file, "different-secret-value\n");
@@ -428,7 +505,7 @@ fn unknown_or_foreign_partial_volume_requires_explicit_recovery() {
     assert!(!changed.data_dir.join(".hodei-boards/identities.tsv").exists());
 
     // Different account/source on the same volume: refuses untouched.
-    let mismatch = fixture("mismatch-source");
+    let mismatch = new_fixture("mismatch-source");
     let mut config = mismatch.config();
     execute_until(&config, None).expect("init");
     let registry_before = std::fs::read(mismatch.data_dir.join(".hodei-boards/registry.json")).unwrap();
@@ -503,6 +580,43 @@ fn start_server(
     )
 }
 
+fn start_explicit_server(
+    fixture: &Fixture,
+    extra: &[(&str, String)],
+) -> (ServerGuard, SocketAddr, SocketAddr) {
+    let port = free_port();
+    let admin_port = free_port();
+    let mut args = vec!["serve-team".to_string()];
+    args.extend(explicit_args(fixture));
+    args.extend([
+        "--host".to_string(),
+        "127.0.0.1".to_string(),
+        "--port".to_string(),
+        port.to_string(),
+        "--admin-host".to_string(),
+        "127.0.0.1".to_string(),
+        "--admin-port".to_string(),
+        admin_port.to_string(),
+        "--audit-file".to_string(),
+        fixture.root.join("audit-explicit.jsonl").to_string_lossy().into_owned(),
+    ]);
+    for (flag, value) in extra {
+        args.push(flag.to_string());
+        args.push(value.clone());
+    }
+    let child = Command::new(env!("CARGO_BIN_EXE_hodei-boards"))
+        .args(&args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn explicit serve-team");
+    (
+        ServerGuard { child },
+        SocketAddr::new(IpAddr::from([127, 0, 0, 1]), port),
+        SocketAddr::new(IpAddr::from([127, 0, 0, 1]), admin_port),
+    )
+}
+
 async fn connect_retry(addr: SocketAddr) -> tokio::net::TcpStream {
     for _ in 0..300 {
         if let Ok(stream) = tokio::net::TcpStream::connect(addr).await {
@@ -568,7 +682,7 @@ async fn plain_http_against(addr: SocketAddr) -> String {
 
 #[tokio::test]
 async fn managed_server_enforces_tls_local_admin_default_deny_and_one_use_secret() {
-    let fixture = fixture("managed-serve");
+    let fixture = new_fixture("managed-serve");
     let out = init_bin(&fixture);
     assert!(out.status.success(), "init failed: {}", String::from_utf8_lossy(&out.stderr));
     let cert_pem = std::fs::read_to_string(&fixture.cert).expect("cert pem");
@@ -662,7 +776,7 @@ async fn managed_server_enforces_tls_local_admin_default_deny_and_one_use_secret
 
 #[tokio::test]
 async fn minimal_policy_denies_principals_other_than_the_initial_owner() {
-    let fixture = fixture("default-deny");
+    let fixture = new_fixture("default-deny");
     assert!(init_bin(&fixture).status.success());
     // Append a second account user to the identities fixture; the
     // minimal policy must still deny every action for it.
@@ -702,7 +816,7 @@ async fn minimal_policy_denies_principals_other_than_the_initial_owner() {
 
 #[tokio::test]
 async fn expired_initial_secret_is_rejected() {
-    let fixture = fixture("expired");
+    let fixture = new_fixture("expired");
     let mut config = fixture.config();
     config.initial_secret_ttl_seconds = 1;
     execute_until(&config, None).expect("init with 1s ttl");
@@ -722,4 +836,357 @@ async fn expired_initial_secret_is_rejected() {
         "expired secret is rejected, not consumed: {state}"
     );
     drop(guard);
+}
+
+#[tokio::test]
+async fn explicit_mode_enforces_one_use_initial_secret_and_keeps_durable_users() {
+    // Explicit flags over an unconsumed managed volume consume once.
+    let fixture = new_fixture("explicit-one-use");
+    assert!(init_bin(&fixture).status.success());
+    append_durable_owner(&fixture);
+    let cert_pem = std::fs::read_to_string(&fixture.cert).expect("cert pem");
+    let (guard, public_addr, _admin) = start_explicit_server(&fixture, &[]);
+    let health = https_get(public_addr, &cert_pem, "/healthz", None).await;
+    assert!(health.starts_with("HTTP/1.1 200"), "explicit healthz: {health}");
+    let first = https_get(public_addr, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
+    assert!(first.starts_with("HTTP/1.1 200"), "explicit first initial use: {first}");
+    let second = https_get(public_addr, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
+    assert!(
+        second.starts_with("HTTP/1.1 401"),
+        "explicit mode must refuse a consumed initial secret: {second}"
+    );
+    let durable = https_get(public_addr, &cert_pem, "/api/tasks", Some(DURABLE_SECRET)).await;
+    assert!(
+        durable.starts_with("HTTP/1.1 200"),
+        "durable credential must still work: {durable}"
+    );
+    drop(guard);
+
+    // Reviewer reproduction: consume through --data-dir, then restart
+    // with explicit flags over the same volume (no --data-dir).
+    let consumed = new_fixture("explicit-consumed-repro");
+    assert!(init_bin(&consumed).status.success());
+    append_durable_owner(&consumed);
+    let consumed_cert = std::fs::read_to_string(&consumed.cert).expect("cert pem");
+    let (guard, public_addr, _admin) = start_server(&consumed, &[]);
+    let health = https_get(public_addr, &consumed_cert, "/healthz", None).await;
+    assert!(health.starts_with("HTTP/1.1 200"), "managed healthz: {health}");
+    let first = https_get(public_addr, &consumed_cert, "/api/tasks", Some(INITIAL_SECRET)).await;
+    assert!(first.starts_with("HTTP/1.1 200"), "managed first initial use: {first}");
+    assert!(
+        initial_identity_json(&consumed)["usedAtUnix"].is_u64(),
+        "managed use persists consumption"
+    );
+    drop(guard);
+    let (guard, public_addr, _admin) = start_explicit_server(&consumed, &[]);
+    let health = https_get(public_addr, &consumed_cert, "/healthz", None).await;
+    assert!(
+        health.starts_with("HTTP/1.1 200"),
+        "explicit healthz over consumed volume: {health}"
+    );
+    let rejected = https_get(public_addr, &consumed_cert, "/api/tasks", Some(INITIAL_SECRET)).await;
+    assert!(
+        rejected.starts_with("HTTP/1.1 401"),
+        "explicit mode over consumed managed volume must reject initial secret: {rejected}"
+    );
+    let durable = https_get(public_addr, &consumed_cert, "/api/tasks", Some(DURABLE_SECRET)).await;
+    assert!(
+        durable.starts_with("HTTP/1.1 200"),
+        "durable credential works on explicit mode: {durable}"
+    );
+    drop(guard);
+
+    // Expired initial secret in explicit mode: 401, not consumed.
+    let expired = new_fixture("explicit-expired");
+    let mut config = expired.config();
+    config.initial_secret_ttl_seconds = 1;
+    execute_until(&config, None).expect("init short ttl");
+    append_durable_owner(&expired);
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let expired_cert = std::fs::read_to_string(&expired.cert).expect("cert pem");
+    let (guard, public_addr, _admin) = start_explicit_server(&expired, &[]);
+    let health = https_get(public_addr, &expired_cert, "/healthz", None).await;
+    assert!(health.starts_with("HTTP/1.1 200"), "expired explicit healthz: {health}");
+    let rejected = https_get(public_addr, &expired_cert, "/api/tasks", Some(INITIAL_SECRET)).await;
+    assert!(
+        rejected.starts_with("HTTP/1.1 401"),
+        "explicit mode must reject an expired initial secret: {rejected}"
+    );
+    let durable = https_get(public_addr, &expired_cert, "/api/tasks", Some(DURABLE_SECRET)).await;
+    assert!(
+        durable.starts_with("HTTP/1.1 200"),
+        "durable credential works when initial expired: {durable}"
+    );
+    assert!(
+        initial_identity_json(&expired)["usedAtUnix"].is_null(),
+        "expired initial secret is not consumed"
+    );
+    drop(guard);
+
+    // Explicit mode detects managed state and enforces the gate.
+    let parsed = parse_args(&explicit_args(&fixture)).expect("explicit parse");
+    assert!(
+        parsed.initial_identity.is_some(),
+        "explicit flags over a managed volume detect one-use metadata"
+    );
+    // Managed --data-dir mode rejects a conflicting --policy-revision
+    // instead of silently overriding the provisioned state.
+    let managed_args = |revision: &str| {
+        vec![
+            "--data-dir".to_string(),
+            fixture.data_dir.to_string_lossy().into_owned(),
+            "--tls-cert".to_string(),
+            fixture.cert.to_string_lossy().into_owned(),
+            "--tls-key".to_string(),
+            fixture.key.to_string_lossy().into_owned(),
+            "--policy-revision".to_string(),
+            revision.to_string(),
+        ]
+    };
+    let error = parse_args(&managed_args("other-rev"))
+        .expect_err("conflicting policy revision must fail");
+    assert!(
+        error.contains("--policy-revision 'other-rev' conflicts with managed state 'team-1'"),
+        "conflict error: {error}"
+    );
+    assert!(
+        parse_args(&managed_args("team-1")).is_ok(),
+        "matching policy revision is accepted"
+    );
+}
+
+async fn mcp_post_initialize(
+    fixture: &Fixture,
+    token: &str,
+    label: &str,
+) -> (StatusCode, String, Vec<Value>) {
+    let config = parse_args(&explicit_args(fixture)).expect("explicit parse");
+    let audit = Arc::new(InMemoryAuditSink::new());
+    let composition = compose(&config, audit).await.expect("compose explicit");
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": label, "version": "0.1.0"}
+        }
+    });
+    let request = Request::builder()
+        .method("POST")
+        .uri("/mcp/acme/primary")
+        .header("host", "127.0.0.1:6420")
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::from(body.to_string()))
+        .expect("request");
+    let response = composition
+        .public_router
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("mcp response");
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (
+        status,
+        String::from_utf8_lossy(&bytes).to_string(),
+        composition.mcp_state.receipts(),
+    )
+}
+
+#[tokio::test]
+async fn mcp_explicit_mode_enforces_initial_one_use_and_expiry() {
+    let fixture = new_fixture("mcp-explicit-one-use");
+    assert!(init_bin(&fixture).status.success());
+    append_durable_owner(&fixture);
+    let (status, body, _receipts) = mcp_post_initialize(&fixture, INITIAL_SECRET, "first").await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "first MCP initialize with the initial secret: {body}"
+    );
+    let (status, body, receipts) = mcp_post_initialize(&fixture, INITIAL_SECRET, "second").await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "second MCP use of the initial secret must be 401: {body}"
+    );
+    assert!(
+        receipts.iter().any(|entry| entry["outcome"] == "credential_used"),
+        "MCP receipt records credential_used: {receipts:?}"
+    );
+    let (status, body, _receipts) = mcp_post_initialize(&fixture, DURABLE_SECRET, "durable").await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "durable credential works on MCP: {body}"
+    );
+
+    let expired = new_fixture("mcp-explicit-expired");
+    let mut config = expired.config();
+    config.initial_secret_ttl_seconds = 1;
+    execute_until(&config, None).expect("init short ttl");
+    append_durable_owner(&expired);
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let (status, body, receipts) = mcp_post_initialize(&expired, INITIAL_SECRET, "expired").await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "expired initial secret on MCP must be 401: {body}"
+    );
+    assert!(
+        receipts.iter().any(|entry| entry["outcome"] == "credential_expired"),
+        "MCP receipt records credential_expired: {receipts:?}"
+    );
+    let (status, body, _receipts) = mcp_post_initialize(&expired, DURABLE_SECRET, "durable-expired").await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "durable credential works when initial expired: {body}"
+    );
+}
+
+#[test]
+fn orphan_lock_from_dead_process_is_reaped_without_waiting_stale_window() {
+    let fixture = new_fixture("orphan-lock");
+    std::fs::create_dir_all(&fixture.data_dir).expect("data dir");
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg("exit 0")
+        .spawn()
+        .expect("spawn short-lived child");
+    let dead_pid = child.id();
+    let _ = child.wait();
+    write_lock_owner(&fixture, dead_pid, "orphan-token");
+    let started = Instant::now();
+    let out = init_bin(&fixture);
+    let elapsed = started.elapsed();
+    assert!(
+        out.status.success(),
+        "init over dead-pid lock failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "orphan lock must not wait the stale window, took {elapsed:?}"
+    );
+    assert!(
+        !fixture.data_dir.join(".hodei-boards-init.lock").exists(),
+        "lock released after init"
+    );
+}
+
+#[test]
+fn live_foreign_lock_is_not_removed_and_recovers_when_owner_dies() {
+    let fixture = new_fixture("foreign-lock");
+    std::fs::create_dir_all(&fixture.data_dir).expect("data dir");
+    let mut holder = Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .expect("spawn lock holder");
+    write_lock_owner(&fixture, holder.id(), "foreign-live-token");
+    let mut init = Command::new(env!("CARGO_BIN_EXE_hodei-boards"))
+        .args(fixture.init_args("--init"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn init");
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(
+        init.try_wait().expect("poll init").is_none(),
+        "init must wait for a live foreign lock"
+    );
+    let owner_text = std::fs::read_to_string(
+        fixture.data_dir.join(".hodei-boards-init.lock/owner.json"),
+    )
+    .expect("foreign lock owner still present");
+    let owner: Value = serde_json::from_str(&owner_text).expect("owner json");
+    assert_eq!(
+        owner["token"], "foreign-live-token",
+        "foreign lock ownership must not be overwritten"
+    );
+    let _ = holder.kill();
+    let _ = holder.wait();
+    let killed = Instant::now();
+    let out = init.wait_with_output().expect("wait init");
+    let elapsed = killed.elapsed();
+    assert!(
+        out.status.success(),
+        "init after holder death failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "dead holder lock must recover quickly, took {elapsed:?}"
+    );
+}
+
+#[test]
+fn resumes_cut_inside_store_step_when_owned_and_rejects_foreign_partial() {
+    // Empty backlog directory without config.yml and matching init-state.
+    let empty_partial = new_fixture("store-empty-backlog");
+    let config = empty_partial.config();
+    let first = execute_until(&config, Some(InitStep::Store)).expect("halt after store");
+    assert_eq!(first.state, "interrupted");
+    reset_store_step_state(&empty_partial);
+    std::fs::remove_file(empty_partial.data_dir.join(".hodei-boards/registry.json"))
+        .expect("remove registry");
+    let backlog = empty_partial.data_dir.join("backlog");
+    std::fs::remove_dir_all(&backlog).expect("clear backlog");
+    std::fs::create_dir_all(&backlog).expect("empty backlog dir");
+    let resumed = execute_until(&config, None).expect("resume empty partial backlog");
+    assert!(resumed.ready);
+    assert!(backlog.join("config.yml").is_file());
+    assert!(empty_partial.data_dir.join(".hodei-boards/registry.json").is_file());
+
+    // Valid backlog corpus without registry manifest.
+    let missing_registry = new_fixture("store-missing-registry");
+    let config = missing_registry.config();
+    let first = execute_until(&config, Some(InitStep::Store)).expect("halt after store");
+    assert_eq!(first.state, "interrupted");
+    reset_store_step_state(&missing_registry);
+    std::fs::remove_file(missing_registry.data_dir.join(".hodei-boards/registry.json"))
+        .expect("remove registry");
+    let resumed = execute_until(&config, None).expect("resume missing registry");
+    assert!(resumed.ready);
+    assert!(missing_registry.data_dir.join(".hodei-boards/registry.json").is_file());
+    let identities_before = std::fs::read(missing_registry.data_dir.join(".hodei-boards/identities.tsv"))
+        .expect("identities");
+    let initial_before = std::fs::read(missing_registry.data_dir.join(".hodei-boards/initial-identity.json"))
+        .expect("initial metadata");
+    let again = execute_until(&config, None).expect("idempotent resume");
+    assert!(again.ready);
+    assert_eq!(
+        std::fs::read(missing_registry.data_dir.join(".hodei-boards/identities.tsv")).expect("identities"),
+        identities_before,
+        "resume must not rewrite durable identities"
+    );
+    assert_eq!(
+        std::fs::read(missing_registry.data_dir.join(".hodei-boards/initial-identity.json"))
+            .expect("initial metadata"),
+        initial_before,
+        "resume must not reissue one-use metadata"
+    );
+
+    // Foreign content inside a partial backlog stays fail-closed.
+    let foreign = new_fixture("store-foreign-backlog");
+    let config = foreign.config();
+    execute_until(&config, Some(InitStep::Store)).expect("halt after store");
+    reset_store_step_state(&foreign);
+    std::fs::remove_file(foreign.data_dir.join(".hodei-boards/registry.json"))
+        .expect("remove registry");
+    std::fs::remove_file(foreign.data_dir.join("backlog/config.yml")).expect("remove config");
+    write_text(&foreign.data_dir.join("backlog/foreign.txt"), "foreign\n");
+    let error = execute_until(&config, None).expect_err("foreign partial backlog must refuse");
+    assert!(error.recovery_required());
+    assert!(error.to_string().contains("recovery"));
+    assert_eq!(
+        std::fs::read_to_string(foreign.data_dir.join("backlog/foreign.txt")).unwrap(),
+        "foreign\n"
+    );
 }

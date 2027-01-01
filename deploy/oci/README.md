@@ -195,16 +195,26 @@ proyecto sin Git y `.hodei-boards/` guarda `init-state.json` (máquina de
 estados reanudable), `registry.json` (un espacio, una fuente y un
 proyecto), `policy.cedar` (denegación por defecto; solo la identidad
 inicial recibe las acciones declaradas de Boards), `identities.tsv`
-(solo digests) e `initial-identity.json` (caducidad y consumo del
-secreto inicial). Los secretos inicial y de administración se leen como
-referencias externas a ficheros y nunca se imprimen ni se guardan en
-claro. Interrumpir la ejecución entre pasos y reanudarla no reemite
-credenciales ni reinicia el consumo; repetir `--init` tampoco reabre el
-acceso. Un estado desconocido o un volumen parcial ajeno (contenido
+(solo digests durables; la identidad inicial de un uso nunca se guarda
+ahí como credencial durable) e `initial-identity.json` (caducidad y
+consumo del secreto inicial). Los secretos inicial y de administración
+se leen como referencias externas a ficheros y nunca se imprimen ni se
+guardan en claro. Interrumpir la ejecución entre pasos y reanudarla no
+reemite credenciales ni reinicia el consumo; un corte dentro del paso
+de almacén con `init-state.json` propio se reanuda si `backlog/` solo
+contiene directorios vacíos creados por el inicializador o si el corpus
+es válido y falta `registry.json`; cualquier contenido ajeno o
+corrupto exige recuperación explícita. Repetir `--init` tampoco reabre
+el acceso. Un estado desconocido o un volumen parcial ajeno (contenido
 previo sin estado gestionado, ficheros extraños o un secreto externo
-distinto) se rechaza con recuperación explícita y sin escribir. El
-secreto inicial es de un uso y caduca: consumido o vencido no permite
-volver a entrar por ninguna superficie.
+distinto) se rechaza con recuperación explícita. El servidor consulta
+la identidad inicial de un uso antes que las identidades durables en
+cualquier modo que detecte estado gestionado (`--data-dir` o banderas
+explícitas sobre el volumen, sin `--data-dir`), de modo que consumido o
+vencido no permite volver a entrar (401) por ninguna superficie ni modo
+de servicio; las credenciales durables siguen funcionando. Un
+`--policy-revision` explícito distinto del estado gestionado se rechaza
+como conflicto en vez de ganar en silencio.
 
 Límites declarados de este corte: el inicializador valida el material
 TLS como prerrequisito pero no lo copia al estado gestionado; el

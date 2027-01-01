@@ -270,9 +270,13 @@ solo en loopback del pod (6421, sin Service), una réplica y un
 certificado TLS y política Cedar). La capa PostgreSQL externa está
 declarada pero aún no cableada en este proceso (`enabled: false`).
 
-**Instalación copiable.** Este perfil no tiene bootstrap: el
-operador restaura antes el checkout del proyecto en el volumen y
-crea el Secret; después instala:
+**Instalación copiable.** Este perfil no tiene bootstrap en el
+chart: el operador restaura antes el checkout del proyecto en el
+volumen y crea el Secret; después instala. El inicializador
+compartido (`hodei-boards serve-team --plan` / `--init --data-dir`,
+HDB-423) aprovisiona un volumen gestionado vacío y sin Git (espacio,
+primer proyecto, política mínima e identidad inicial con secreto
+externo de un uso); el chart aún no lo invoca (HDB-428).
 
 ```sh
 kubectl -n hodei-boards create secret generic hodei-boards-team \
@@ -290,7 +294,12 @@ helm install hodei-boards deploy/helm/hodei-boards \
 
 **Primera tarea.** Con el proyecto restaurado en el volumen, las
 tareas se crean contra la API autorizada (o con la CLI remota
-autenticada, `hodei-boards remote`, HDB-287). El `browser` local
+autenticada, `hodei-boards remote`, HDB-287). El secreto inicial de
+un uso y el de administración son referencias externas: el inicial
+se rechaza en cuanto se consume o caduca en todas las superficies y
+modos de servicio, incluido el arranque explícito sobre el volumen
+gestionado; después hacen falta credenciales durables (las
+invitaciones de colaboradores son HDB-430). El `browser` local
 monousuario está rechazado en este perfil a propósito: el proceso
 `serve-team` es el único que sirve el navegador con puerta. Si un
 agente necesita MCP, en el perfil de equipo no hay MCP stdio en el

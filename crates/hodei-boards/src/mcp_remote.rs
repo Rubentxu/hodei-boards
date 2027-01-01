@@ -76,7 +76,9 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
-use hodei_authz::{Credentials, PrincipalAuthenticator};
+use hodei_authz::{
+    AccountId, AuthenticationError, Credentials, PrincipalAuthenticator, PrincipalClaims, PrincipalId,
+};
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_core::SourceId;
 use hodei_hrn::Hrn;
@@ -267,16 +269,19 @@ impl McpClock for SystemMcpClock {
 /// Configuration and shared state of the remote MCP endpoint.
 #[derive(Clone)]
 pub struct McpRemoteConfig {
-    /// Authenticator port over the team identity digests; tool
-    /// calls re-authenticate through it, so revocation and Cedar
-    /// scope apply inside the hosted core as well.
+    /// Authenticator port over durable team identity digests; tool
+    /// calls re-authenticate through it so revocation and Cedar scope
+    /// apply inside the hosted core as well (a one-use initial
+    /// credential uses a request-scoped adapter instead of consulting
+    /// the gate twice).
     pub authenticator: Arc<dyn PrincipalAuthenticator>,
     /// Loaded team identities (digest lookup, audience, scope).
     pub identities: Arc<Identities>,
     /// Shared hot-revocation set.
     pub revoked: RevokedDigests,
     /// Optional one-use initial identity gate (HDB-423); when set,
-    /// the initial digest is consumed exactly once per request.
+    /// it is consulted before durable identities and consumes the
+    /// initial secret exactly once per request.
     pub initial_identity: Option<Arc<InitialIdentityGate>>,
     /// Hosted query service behind `tools/call`.
     pub hosted: Arc<HostedQueryService>,
@@ -1002,6 +1007,34 @@ struct Authenticated {
     project_id: String,
     token_digest: String,
     raw_token: String,
+    /// Authenticated through the one-use initial gate on this request.
+    initial: bool,
+}
+
+/// Request-scoped authenticator carrying the principal already
+/// authorized by `authorize`. It lets a one-use initial credential
+/// reach the hosted tool core in the same request that consumed the
+/// gate without consulting (and re-consuming) the gate again.
+struct RequestClaimsAuthenticator {
+    token_digest: String,
+    claims: PrincipalClaims,
+}
+
+#[async_trait::async_trait]
+impl PrincipalAuthenticator for RequestClaimsAuthenticator {
+    async fn authenticate(
+        &self,
+        credentials: &Credentials,
+    ) -> Result<PrincipalClaims, AuthenticationError> {
+        match credentials {
+            Credentials::Bearer(token)
+                if !token.is_empty() && sha256_hex(token.as_bytes()) == self.token_digest =>
+            {
+                Ok(self.claims.clone())
+            }
+            _ => Err(AuthenticationError::InvalidCredentials),
+        }
+    }
 }
 
 /// Outcome of the pre-dispatch authorization pipeline.
@@ -1097,49 +1130,77 @@ fn authorize(
             None,
         );
     }
-    let Some(identity) = state.config.identities.user_by_digest(&digest) else {
-        return reject(
-            StatusCode::UNAUTHORIZED,
-            "unauthenticated",
-            -32001,
-            "invalid bearer credential",
-            None,
-        );
-    };
-    if let Some(gate) = &state.config.initial_identity {
-        match gate.check_and_consume(&digest, crate::team_init::unix_now_seconds()) {
-            InitialGateOutcome::NotInitial | InitialGateOutcome::Consumed => {}
-            InitialGateOutcome::Used => {
+    let mut initial_credential = false;
+    let (subject, credential_account, allows_audience, allows_project) =
+        if let Some(gate) = &state.config.initial_identity {
+            match gate.check_and_consume(&digest, crate::team_init::unix_now_seconds()) {
+                InitialGateOutcome::Consumed => {
+                    initial_credential = true;
+                    (gate.subject(), gate.account().to_string(), true, true)
+                }
+                InitialGateOutcome::Used => {
+                    return reject(
+                        StatusCode::UNAUTHORIZED,
+                        "credential_used",
+                        -32001,
+                        "initial credential already used",
+                        None,
+                    );
+                }
+                InitialGateOutcome::Expired => {
+                    return reject(
+                        StatusCode::UNAUTHORIZED,
+                        "credential_expired",
+                        -32001,
+                        "initial credential expired",
+                        None,
+                    );
+                }
+                InitialGateOutcome::Unavailable(_) => {
+                    return reject(
+                        StatusCode::UNAUTHORIZED,
+                        "credential_unavailable",
+                        -32001,
+                        "initial credential state unavailable",
+                        None,
+                    );
+                }
+                InitialGateOutcome::NotInitial => {
+                    let Some(identity) = state.config.identities.user_by_digest(&digest) else {
+                        return reject(
+                            StatusCode::UNAUTHORIZED,
+                            "unauthenticated",
+                            -32001,
+                            "invalid bearer credential",
+                            None,
+                        );
+                    };
+                    (
+                        identity.subject.clone(),
+                        identity.account.clone(),
+                        identity.allows_audience(&state.config.audience),
+                        identity.allows_project(project_id),
+                    )
+                }
+            }
+        } else {
+            let Some(identity) = state.config.identities.user_by_digest(&digest) else {
                 return reject(
                     StatusCode::UNAUTHORIZED,
-                    "credential_used",
+                    "unauthenticated",
                     -32001,
-                    "initial credential already used",
+                    "invalid bearer credential",
                     None,
                 );
-            }
-            InitialGateOutcome::Expired => {
-                return reject(
-                    StatusCode::UNAUTHORIZED,
-                    "credential_expired",
-                    -32001,
-                    "initial credential expired",
-                    None,
-                );
-            }
-            InitialGateOutcome::Unavailable(_) => {
-                return reject(
-                    StatusCode::UNAUTHORIZED,
-                    "credential_unavailable",
-                    -32001,
-                    "initial credential state unavailable",
-                    None,
-                );
-            }
-        }
-    }
-    let subject = identity.subject.clone();
-    if identity.account != account {
+            };
+            (
+                identity.subject.clone(),
+                identity.account.clone(),
+                identity.allows_audience(&state.config.audience),
+                identity.allows_project(project_id),
+            )
+        };
+    if credential_account != account {
         return reject(
             StatusCode::FORBIDDEN,
             "account_mismatch",
@@ -1148,7 +1209,7 @@ fn authorize(
             Some(subject),
         );
     }
-    if !identity.allows_audience(&state.config.audience) {
+    if !allows_audience {
         return reject(
             StatusCode::FORBIDDEN,
             "audience_rejected",
@@ -1157,7 +1218,7 @@ fn authorize(
             Some(subject),
         );
     }
-    if !identity.allows_project(project_id) {
+    if !allows_project {
         return reject(
             StatusCode::FORBIDDEN,
             "project_out_of_scope",
@@ -1172,6 +1233,7 @@ fn authorize(
         project_id: project_id.to_string(),
         token_digest: digest,
         raw_token,
+        initial: initial_credential,
     })
 }
 
@@ -1676,8 +1738,50 @@ async fn handle_tool_call(
         name: name.clone(),
         arguments,
     };
+    let initial_authenticator = if auth.initial {
+        let Ok(subject) = PrincipalId::new(auth.subject.clone()) else {
+            state.receipt(
+                Some(&auth.subject),
+                Some(session_id),
+                request_id.as_ref(),
+                "tools/call",
+                "unauthenticated",
+            );
+            return rpc_error(
+                StatusCode::UNAUTHORIZED,
+                request_id,
+                -32001,
+                "unauthenticated",
+            );
+        };
+        let Ok(account) = AccountId::new(auth.account.clone()) else {
+            state.receipt(
+                Some(&auth.subject),
+                Some(session_id),
+                request_id.as_ref(),
+                "tools/call",
+                "unauthenticated",
+            );
+            return rpc_error(
+                StatusCode::UNAUTHORIZED,
+                request_id,
+                -32001,
+                "unauthenticated",
+            );
+        };
+        Some(RequestClaimsAuthenticator {
+            token_digest: auth.token_digest.clone(),
+            claims: PrincipalClaims::new(subject, account),
+        })
+    } else {
+        None
+    };
+    let authenticator: &dyn PrincipalAuthenticator = match &initial_authenticator {
+        Some(authenticator) => authenticator,
+        None => state.config.authenticator.as_ref(),
+    };
     let outcome = call_hosted_tool(
-        state.config.authenticator.as_ref(),
+        authenticator,
         &Credentials::bearer(&auth.raw_token),
         state.config.hosted.as_ref(),
         call,
