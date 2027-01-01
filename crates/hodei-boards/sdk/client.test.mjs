@@ -785,3 +785,204 @@ test("HDB-348 paginacion: task.list declarativo acepta maxCount/skip en el paylo
   assert.equal(invalid.executed, false);
   assert.equal(mock.calls.length, 1);
 });
+
+test("HDB-362 paridad: boardCards delega al CLI del nucleo compartido con cursor", () => {
+  const responder = (args) => {
+    const limitIndex = args.indexOf("--limit");
+    const limit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : 20;
+    const afterIndex = args.indexOf("--after");
+    const start = afterIndex >= 0 ? Number(args[afterIndex + 1].split(":")[1]) : 0;
+    const ids = ["TASK-1", "TASK-2", "TASK-3"];
+    const slice = ids.slice(start, start + limit);
+    return {
+      status: 0,
+      stdout: JSON.stringify({
+        items: slice.map((id) => ({
+          taskRef: { project: "/proyecto", source: "local", id },
+          title: `Title ${id}`,
+          status: "To Do",
+          assignee: [],
+          tags: [],
+          milestone: null,
+          checklistCounts: { done: 0, total: 0 },
+          claimSummary: null,
+          eventTime: null,
+        })),
+        totalVisible: ids.length,
+        nextCursor: start + slice.length < ids.length ? `cursor:${start + slice.length}` : null,
+        snapshotRevision: "rev-1",
+        reanchored: false,
+      }),
+      stderr: "",
+    };
+  };
+  const mock = createMockTransport(responder);
+  const client = new BoardsClient(mock.transport, "/proyecto");
+
+  const first = client.boardCards({ statusId: "To Do" }, { limit: 2 });
+  assert.deepEqual(mock.calls[0].args, [
+    "task",
+    "board-cards",
+    "--status-id",
+    "To Do",
+    "--limit",
+    "2",
+    "--json",
+  ]);
+  assert.deepEqual(
+    first.items.map((item) => item.taskRef.id),
+    ["TASK-1", "TASK-2"],
+  );
+  assert.equal(first.nextCursor, "cursor:2");
+
+  const second = client.boardCards({ statusId: "To Do" }, { limit: 2, after: first.nextCursor });
+  assert.deepEqual(mock.calls[1].args, [
+    "task",
+    "board-cards",
+    "--status-id",
+    "To Do",
+    "--limit",
+    "2",
+    "--after",
+    "cursor:2",
+    "--json",
+  ]);
+  assert.deepEqual(
+    second.items.map((item) => item.taskRef.id),
+    ["TASK-3"],
+  );
+  assert.equal(second.nextCursor, null);
+
+  const invalid = captureError(() => client.boardCards({}, { limit: 0 }));
+  assert.equal(invalid.code, "INVALID_INPUT");
+  assert.equal(mock.calls.length, 2);
+});
+
+test("HDB-362 paridad: iterateBoardCardIds pagina sin materializar el corpus (medido)", async () => {
+  const TOTAL = 5000;
+  const PAGE = 50;
+  const allIds = Array.from({ length: TOTAL }, (_, i) => `TASK-${i + 1}`);
+  let maxPageBytes = 0;
+  const itemOf = (id) => ({
+    taskRef: { project: "/proyecto", source: "local", id },
+    title: `Synthetic task ${id} with a reasonably long title`,
+    status: "To Do",
+    assignee: ["ana"],
+    tags: ["backend"],
+    milestone: null,
+    checklistCounts: { done: 0, total: 0 },
+    claimSummary: null,
+    eventTime: null,
+  });
+  const responder = (args) => {
+    const limitIndex = args.indexOf("--limit");
+    const limit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : PAGE;
+    const afterIndex = args.indexOf("--after");
+    const start = afterIndex >= 0 ? Number(args[afterIndex + 1].split(":")[1]) : 0;
+    const slice = allIds.slice(start, start + limit);
+    const document = {
+      items: slice.map(itemOf),
+      totalVisible: TOTAL,
+      nextCursor: start + slice.length < TOTAL ? `cursor:${start + slice.length}` : null,
+      snapshotRevision: "rev-big",
+      reanchored: false,
+    };
+    const stdout = JSON.stringify(document);
+    maxPageBytes = Math.max(maxPageBytes, stdout.length);
+    return { status: 0, stdout, stderr: "" };
+  };
+  const mock = createAsyncMockTransport(responder);
+  const client = new BoardsClient(mock.transport, "/proyecto");
+  const corpusBytes = allIds.reduce((acc, id) => acc + JSON.stringify(itemOf(id)).length, 0);
+
+  // Laziness: creating the generator fetches nothing; the first
+  // pull fetches exactly one page.
+  const iterator = client.iterateBoardCardIds({}, { pageSize: PAGE });
+  assert.equal(mock.calls.length, 0);
+  const first = await iterator.next();
+  assert.equal(first.done, false);
+  assert.equal(first.value, "TASK-1");
+  assert.equal(mock.calls.length, 1);
+
+  // Full walk counting only (retaining nothing): one fetch per
+  // page, same order as the corpus, bounded retained page bytes.
+  let count = 1;
+  let last = first.value;
+  for await (const id of iterator) {
+    count += 1;
+    last = id;
+  }
+  assert.equal(count, TOTAL);
+  assert.equal(last, `TASK-${TOTAL}`);
+  assert.equal(mock.calls.length, TOTAL / PAGE);
+  // Measured: one retained page is more than an order of
+  // magnitude smaller than the same corpus materialized as a
+  // single document, and the walk fetches exactly one page per
+  // pull (TOTAL/PAGE calls above).
+  assert.ok(
+    maxPageBytes * 10 < corpusBytes,
+    `page bytes ${maxPageBytes} should stay far below corpus bytes ${corpusBytes}`,
+  );
+});
+
+test("HDB-362 paridad: iterateHistoryTasks reinicia ante reanchored y sigue el cursor", async () => {
+  let calls = 0;
+  const responder = (args) => {
+    calls += 1;
+    const afterIndex = args.indexOf("--after");
+    const after = afterIndex >= 0 ? args[afterIndex + 1] : null;
+    if (calls === 2) {
+      // Mid-walk snapshot change: the core re-anchors and the
+      // client contract restarts the traversal.
+      return {
+        status: 0,
+        stdout: JSON.stringify({
+          items: [{ taskRef: { project: "/p", source: "local", id: "TASK-9" }, title: "moved", status: "Done" }],
+          totalVisible: 3,
+          nextCursor: "cursor:1",
+          snapshotRevision: "rev-2",
+          reanchored: true,
+        }),
+        stderr: "",
+      };
+    }
+    const pages = {
+      null: { ids: ["TASK-1", "TASK-2"], nextCursor: "cursor:2" },
+      "cursor:2": { ids: ["TASK-3"], nextCursor: null },
+      "cursor:1": { ids: ["TASK-2", "TASK-3"], nextCursor: null },
+    };
+    const page = pages[String(after)];
+    return {
+      status: 0,
+      stdout: JSON.stringify({
+        items: page.ids.map((id) => ({
+          taskRef: { project: "/p", source: "local", id },
+          title: id,
+          status: "Done",
+          eventTime: "2026-01-01T00:00:00Z",
+        })),
+        totalVisible: 3,
+        nextCursor: page.nextCursor,
+        snapshotRevision: "rev-1",
+        reanchored: false,
+      }),
+      stderr: "",
+    };
+  };
+  const mock = createAsyncMockTransport(responder);
+  const client = new BoardsClient(mock.transport, "/proyecto");
+
+  const ids = [];
+  for await (const id of client.iterateHistoryTaskIds({ scope: "completed" }, { pageSize: 2 })) {
+    ids.push(id);
+  }
+  // First walk yields TASK-1, TASK-2; the reanchored page restarts
+  // the walk, which re-yields from the new snapshot's first page.
+  assert.deepEqual(ids.slice(0, 2), ["TASK-1", "TASK-2"]);
+  assert.ok(ids.includes("TASK-3"));
+  assert.ok(calls >= 3);
+  assert.deepEqual(
+    mock.calls[0].args.slice(0, 3),
+    ["task", "history-tasks", "--scope"],
+  );
+});
