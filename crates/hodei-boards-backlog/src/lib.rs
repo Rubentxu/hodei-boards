@@ -125,8 +125,8 @@ pub use project::{
     EXPLAIN_SCHEMA_VERSION, PERSONAL_ASSOCIATION_ENV,
 };
 pub use proposals::{
-    FileProposalStore, ProposalStoreError, StoredDraft, StoredOperation, StoredPreview,
-    StoredPreviewItem, PROPOSALS_SCHEMA_VERSION,
+    FileProposalStore, ProposalStoreError, StoredConflict, StoredDraft, StoredOperation,
+    StoredPreview, StoredPreviewItem, StoredResolution, PROPOSALS_SCHEMA_VERSION,
 };
 pub use render::{
     render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,

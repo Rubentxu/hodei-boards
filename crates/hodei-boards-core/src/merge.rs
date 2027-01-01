@@ -538,7 +538,19 @@ pub fn merge_tasks_with_resolutions(
                 if local == base_task {
                     MergeOutcome::Converged(None)
                 } else {
-                    MergeOutcome::Conflicted(vec![delete_vs_edit_conflict(base_task, local)])
+                    // Remote deletion facing a local edit keeps both
+                    // candidates; only an explicit task-level side
+                    // resolves it (local keeps the edited candidate,
+                    // remote confirms the deletion).
+                    match resolutions.get(FIELD_TASK) {
+                        Some(MergeSide::Local) => {
+                            MergeOutcome::Converged(Some(Box::new(local.clone())))
+                        }
+                        Some(MergeSide::Remote) => MergeOutcome::Converged(None),
+                        None => {
+                            MergeOutcome::Conflicted(vec![delete_vs_edit_conflict(base_task, local)])
+                        }
+                    }
                 }
             }
         },
@@ -835,6 +847,62 @@ mod tests {
         .expect("present");
         assert_eq!(merged.title, "Beta");
         assert_eq!(merged.status, "In Progress");
+    }
+
+    #[test]
+    fn delete_vs_edit_resolution_keeps_or_accepts_the_chosen_side() {
+        let base = base_task();
+        let mut local = base.clone();
+        local.title = "Beta".to_string();
+        let mut keep_local = BTreeMap::new();
+        keep_local.insert(FIELD_TASK.to_string(), MergeSide::Local);
+        let merged =
+            converged(&merge_tasks_with_resolutions(Some(&base), &local, None, &keep_local))
+                .expect("local candidate stands");
+        assert_eq!(merged.title, "Beta");
+        let mut accept_delete = BTreeMap::new();
+        accept_delete.insert(FIELD_TASK.to_string(), MergeSide::Remote);
+        let outcome = merge_tasks_with_resolutions(Some(&base), &local, None, &accept_delete);
+        assert_eq!(outcome, MergeOutcome::Converged(None));
+        // Without an explicit task-level choice the conflict stays.
+        let outcome = merge_tasks_with_resolutions(Some(&base), &local, None, &BTreeMap::new());
+        assert_eq!(outcome.conflicts()[0].kind, MergeConflictKind::DeleteVsEdit);
+    }
+
+    #[test]
+    fn divergent_priority_keeps_independent_comments_and_all_three_versions() {
+        let base = base_task();
+        let mut local = base.clone();
+        local.priority = Some("High".to_string());
+        local
+            .comments
+            .push(comment("alice", "2026-01-03 11:00", "local note"));
+        let mut remote = base.clone();
+        remote.priority = Some("Low".to_string());
+        remote
+            .comments
+            .push(comment("bob", "2026-01-03 12:00", "remote note"));
+        let outcome = merge_tasks_with_resolutions(Some(&base), &local, Some(&remote), &BTreeMap::new());
+        let conflicts = outcome.conflicts();
+        assert_eq!(conflicts.len(), 1, "{conflicts:?}");
+        assert_eq!(conflicts[0].field, "priority");
+        assert_eq!(conflicts[0].kind, MergeConflictKind::ValueDiverged);
+        assert_eq!(conflicts[0].base, "<none>");
+        assert_eq!(conflicts[0].local, "High");
+        assert_eq!(conflicts[0].remote, "Low");
+        // Resolving the priority keeps both independent comments.
+        let mut resolutions = BTreeMap::new();
+        resolutions.insert("priority".to_string(), MergeSide::Local);
+        let merged = converged(&merge_tasks_with_resolutions(
+            Some(&base),
+            &local,
+            Some(&remote),
+            &resolutions,
+        ))
+        .expect("resolved");
+        assert_eq!(merged.priority.as_deref(), Some("High"));
+        let bodies: Vec<&str> = merged.comments.iter().map(|c| c.body.as_str()).collect();
+        assert_eq!(bodies, vec!["base note", "local note", "remote note"]);
     }
 
     #[test]

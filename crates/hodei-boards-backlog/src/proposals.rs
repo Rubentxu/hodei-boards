@@ -7,6 +7,7 @@
 //! confined to the backlog directory and refuses planted symbolic links
 //! (same fail-closed pattern as the evidence store, HDB-33).
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -212,6 +213,102 @@ pub struct StoredDraft {
     pub reason: String,
     /// Preservation instant (Unix seconds).
     pub preserved_at_unix: i64,
+}
+
+/// Durable record of one conflicted task's common base, local
+/// candidate and observed remote candidate. Stored separately from the
+/// local proposal preview so resolving after a restart still sees all
+/// three versions, including a remote deletion tombstone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredConflict {
+    /// Sidecar schema version.
+    pub schema_version: u32,
+    /// Stable deterministic identity of this observed conflict.
+    pub conflict_id: String,
+    /// Preview token of the local proposal that conflicts.
+    pub token: String,
+    /// Targeted task identifier.
+    pub task_id: String,
+    /// Merge outcome reported for the conflict.
+    pub outcome: String,
+    /// Observation instant (Unix seconds).
+    pub recorded_at_unix: i64,
+    /// Revision of the common base content.
+    pub base_revision: String,
+    /// Revision of the local candidate content.
+    pub local_revision: String,
+    /// Revision of the observed remote content when present.
+    pub remote_revision: Option<String>,
+    /// Whether the observed remote side is a deletion tombstone.
+    pub remote_deleted: bool,
+    /// Common base document.
+    pub base_content: String,
+    /// Local candidate document.
+    pub local_content: String,
+    /// Observed remote document, absent on a tombstone.
+    pub remote_content: Option<String>,
+    /// Per-field conflicts as reported to the caller.
+    pub conflicts: Value,
+}
+
+/// Durable attributed decision that resolved conflicted fields of a
+/// proposal, kept apart from the local proposal it resolves. The
+/// identity derives from the inputs (token, task, actor, expected
+/// remote revision and chosen sides), so a retry after a restart reuses
+/// the stored decision instead of minting another event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredResolution {
+    /// Sidecar schema version.
+    pub schema_version: u32,
+    /// Stable deterministic decision identity.
+    pub decision_id: String,
+    /// Preview token of the resolved proposal.
+    pub token: String,
+    /// Binder that presented the resolution.
+    pub binding: ProposalBinding,
+    /// Attributed deciding actor.
+    pub actor: String,
+    /// Decision instant (Unix seconds).
+    pub decided_at_unix: i64,
+    /// Remote revision the decision was validated against.
+    pub expected_remote_revision: String,
+    /// Targeted task identifier.
+    pub task_id: String,
+    /// Chosen side per field (local or remote).
+    pub fields: BTreeMap<String, String>,
+    /// Merge outcome after applying the decision.
+    pub outcome: String,
+    /// Decision lifecycle: decided until publication confirms it,
+    /// confirmed afterwards.
+    pub state: String,
+    /// Merged preview token produced by the decision, when converged.
+    pub merged_preview_token: Option<String>,
+    /// Revision of the merged document when converged.
+    pub proposed_revision: Option<String>,
+    /// Common base revision.
+    pub base_revision: String,
+    /// Local candidate revision.
+    pub local_revision: String,
+    /// Observed remote revision, when present.
+    pub remote_revision: Option<String>,
+    /// Whether the remote side was a deletion tombstone.
+    pub remote_deleted: bool,
+    /// Common base document preserved with the decision.
+    pub base_content: String,
+    /// Local candidate document preserved with the decision.
+    pub local_content: String,
+    /// Observed remote document preserved with the decision.
+    pub remote_content: Option<String>,
+    /// Per-item report produced when the decision was computed.
+    pub item_report: Value,
+    /// Publication instant when confirmed (Unix seconds).
+    pub confirmed_at_unix: Option<i64>,
+    /// Resulting task revision once publication confirmed the decision.
+    pub resulting_revision: Option<String>,
+    /// Related stored conflict identity, when one was observed.
+    pub conflict_id: Option<String>,
 }
 
 /// Durable per-item operation record used to reconcile a lost response
@@ -516,6 +613,193 @@ impl FileProposalStore {
             }
         }
         Ok(best)
+    }
+
+    /// Saves one observed conflict candidate record atomically under
+    /// its mutex. Rewriting the same deterministic identity is
+    /// idempotent and preserves the record's content.
+    pub fn save_conflict(&self, conflict: &StoredConflict) -> Result<(), ProposalStoreError> {
+        self.confined_dir("conflicts", true)?;
+        let key = conflict.conflict_id.clone();
+        let lock = self.lock_path("conflicts", &key)?;
+        let _guard = ProposalMutex::acquire(lock, &key)?;
+        if self.read_json::<StoredConflict>("conflicts", &key)?.is_some() {
+            return Ok(());
+        }
+        self.write_json("conflicts", &key, conflict)
+    }
+
+    /// Loads one stored conflict record by identity.
+    pub fn load_conflict(
+        &self,
+        conflict_id: &str,
+    ) -> Result<Option<StoredConflict>, ProposalStoreError> {
+        let Some(conflict) = self.read_json::<StoredConflict>("conflicts", conflict_id)? else {
+            return Ok(None);
+        };
+        if conflict.conflict_id != conflict_id {
+            let path = self.record_path("conflicts", conflict_id)?;
+            return Err(ProposalStoreError::IdentityMismatch {
+                path: path.display().to_string(),
+            });
+        }
+        Ok(Some(conflict))
+    }
+
+    /// Finds the latest stored conflict for a token and task.
+    pub fn latest_conflict(
+        &self,
+        token: &str,
+        task_id: &str,
+    ) -> Result<Option<StoredConflict>, ProposalStoreError> {
+        let dir = self.confined_dir("conflicts", false)?;
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(io(&dir, error)),
+        };
+        let mut best: Option<StoredConflict> = None;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(conflict) = serde_json::from_str::<StoredConflict>(&content) else {
+                continue;
+            };
+            if conflict.token == token && conflict.task_id == task_id {
+                let replace = match &best {
+                    None => true,
+                    Some(current) => {
+                        (conflict.recorded_at_unix, conflict.conflict_id.clone())
+                            > (current.recorded_at_unix, current.conflict_id.clone())
+                    }
+                };
+                if replace {
+                    best = Some(conflict);
+                }
+            }
+        }
+        Ok(best)
+    }
+
+    /// Saves one attributed resolution decision atomically under its
+    /// mutex. An existing decision with the same deterministic identity
+    /// is reused unchanged, so a retry after a restart emits no new
+    /// decision.
+    pub fn save_resolution(&self, resolution: &StoredResolution) -> Result<(), ProposalStoreError> {
+        self.confined_dir("resolutions", true)?;
+        let key = resolution.decision_id.clone();
+        let lock = self.lock_path("resolutions", &key)?;
+        let _guard = ProposalMutex::acquire(lock, &key)?;
+        if self.read_json::<StoredResolution>("resolutions", &key)?.is_some() {
+            return Ok(());
+        }
+        self.write_json("resolutions", &key, resolution)
+    }
+
+    /// Replaces an existing resolution decision under its own mutex
+    /// (used only to confirm the same decision after publication).
+    pub fn update_resolution(&self, resolution: &StoredResolution) -> Result<(), ProposalStoreError> {
+        self.confined_dir("resolutions", true)?;
+        let key = resolution.decision_id.clone();
+        let lock = self.lock_path("resolutions", &key)?;
+        let _guard = ProposalMutex::acquire(lock, &key)?;
+        self.write_json("resolutions", &key, resolution)
+    }
+
+    /// Loads one resolution decision by identity.
+    pub fn load_resolution(
+        &self,
+        decision_id: &str,
+    ) -> Result<Option<StoredResolution>, ProposalStoreError> {
+        let Some(resolution) = self.read_json::<StoredResolution>("resolutions", decision_id)? else {
+            return Ok(None);
+        };
+        if resolution.decision_id != decision_id {
+            let path = self.record_path("resolutions", decision_id)?;
+            return Err(ProposalStoreError::IdentityMismatch {
+                path: path.display().to_string(),
+            });
+        }
+        Ok(Some(resolution))
+    }
+
+    /// Lists every stored resolution decision bound to a merged preview
+    /// token (publication confirms them by task identity).
+    pub fn resolutions_for_preview(
+        &self,
+        merged_preview_token: &str,
+    ) -> Result<Vec<StoredResolution>, ProposalStoreError> {
+        let dir = self.confined_dir("resolutions", false)?;
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(io(&dir, error)),
+        };
+        let mut resolutions = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(resolution) = serde_json::from_str::<StoredResolution>(&content) else {
+                continue;
+            };
+            if resolution.merged_preview_token.as_deref() == Some(merged_preview_token) {
+                resolutions.push(resolution);
+            }
+        }
+        resolutions.sort_by(|left, right| left.decision_id.cmp(&right.decision_id));
+        Ok(resolutions)
+    }
+
+    /// Deterministic conflict identity over the three candidate
+    /// revisions and the reported outcome.
+    #[must_use]
+    pub fn conflict_id(
+        token: &str,
+        task_id: &str,
+        base_revision: &str,
+        local_revision: &str,
+        remote_revision: Option<&str>,
+        remote_deleted: bool,
+        outcome: &str,
+    ) -> String {
+        let remote_key = remote_revision.unwrap_or(if remote_deleted {
+            "<deleted>"
+        } else {
+            "<absent>"
+        });
+        let seed = format!(
+            "{token}|{task_id}|{base_revision}|{local_revision}|{remote_key}|{remote_deleted}|{outcome}"
+        );
+        format!("conflict-{}", &sha256_hex(seed.as_bytes())[..32])
+    }
+
+    /// Deterministic decision identity over the resolution inputs. The
+    /// chosen sides are serialized in sorted field order.
+    #[must_use]
+    pub fn resolution_id(
+        token: &str,
+        task_id: &str,
+        actor: &str,
+        expected_remote_revision: &str,
+        fields: &BTreeMap<String, String>,
+    ) -> String {
+        let chosen = fields
+            .iter()
+            .map(|(field, side)| format!("{field}={side}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let seed = format!("{token}|{task_id}|{actor}|{expected_remote_revision}|{chosen}");
+        format!("decision-{}", &sha256_hex(seed.as_bytes())[..32])
     }
 
     /// Saves (creates or updates) one item operation record under its
