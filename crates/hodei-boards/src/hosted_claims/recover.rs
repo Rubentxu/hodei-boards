@@ -25,7 +25,9 @@ pub(super) async fn provisional_intent(
     now_unix: i64,
 ) -> Result<ProvisionalClaimIntent, HostedClaimError> {
     let principal = claim_principal(context)?;
-    service.verify_claim_authority(context, scope, task_id, now_unix, &None)?;
+    service
+        .verify_claim_authority(context, scope, task_id, now_unix, &None)
+        .await?;
     service
         .register_provisional(
             principal,

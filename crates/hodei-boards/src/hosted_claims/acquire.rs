@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use hodei_authz::VerifiedContext;
 use hodei_boards_core::{
-    decide_claim, ClaimError, ClaimRecord, ClaimRequest, DelegationGrant, PROVIDER_HOSTED_SQL,
+    bind_claim_to_session, decide_claim, ClaimError, ClaimRecord, ClaimRequest, DelegationGrant,
+    WorkSession, PROVIDER_HOSTED_SQL,
 };
 use tokio::sync::Mutex;
 
@@ -32,6 +33,7 @@ pub(super) async fn claim(
     now_unix: i64,
     observed_revision: Option<String>,
     delegation: Option<(DelegationGrant, VerifiedContext)>,
+    session: Option<&WorkSession>,
 ) -> Result<ClaimRecord, HostedClaimError> {
     let _process_serial = HOSTED_CLAIM_SERIAL
         .get_or_init(|| Arc::new(Mutex::new(())))
@@ -39,8 +41,9 @@ pub(super) async fn claim(
         .await;
     let _serial = service.claim_lock.lock().await;
     let principal = claim_principal(context)?;
-    let (grant, delegator_may) =
-        service.verify_claim_authority(context, scope, task_id, now_unix, &delegation)?;
+    let (grant, delegator_may) = service
+        .verify_claim_authority(context, scope, task_id, now_unix, &delegation)
+        .await?;
     let request = ClaimRequest {
         scope: task_id.to_string(),
         provider: PROVIDER_HOSTED_SQL.to_string(),
@@ -97,6 +100,21 @@ pub(super) async fn claim(
         }
     }
     let decided = decide_claim(existing.as_ref(), &request)?;
+    // Bind the verified session before the CAS (HDB-411): the
+    // session executor must be the presenting principal itself,
+    // and binding refuses a record already bound to another
+    // session — succession goes through the authorized
+    // replacement gate, never a silent rebind. A refusal here
+    // happens before any lease is touched.
+    let decided = match session {
+        Some(session) => {
+            if !session.executor_matches(&principal) {
+                return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
+            }
+            bind_claim_to_session(&decided, session, now_unix)?
+        }
+        None => decided,
+    };
     // Conditional acquisition: the store commits only if the
     // journal lease is still the snapshot this decision was
     // taken against (holder, generation, durable expiry). A
