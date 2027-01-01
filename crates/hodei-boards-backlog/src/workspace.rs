@@ -3,9 +3,10 @@
 //!
 //! This module is the public facade: responsibilities live in private
 //! submodules (`manifest`, `discovery`, `promotion`, `dirs`,
-//! `worktrees`, `import_preview`, `catalog`) and every public item keeps its
+//! `worktrees`, `import_preview`, `catalog`, `active`) and every public item keeps its
 //! historical `workspace::` path through the re-exports below.
 
+mod active;
 mod catalog;
 mod dirs;
 mod discovery;
@@ -14,6 +15,16 @@ mod manifest;
 mod promotion;
 mod worktrees;
 
+pub use active::{
+    active_project_preference_path, bind_session_project, clear_active_project_preference,
+    detach_session_project, discover_projects_under, explain_active_project,
+    load_active_project_preference, load_session_binding, require_writable_active_project,
+    resolve_active_project, save_active_project_preference, session_binding_path,
+    ActiveProjectCandidate, ActiveProjectError, ActiveProjectExplanation, ActiveProjectIdentity,
+    ActiveProjectRequest, ActiveProjectSource, DiscoveredProject, ExplicitProjectRef,
+    ProjectDiscovery, SessionBinding, SessionConflictExplanation, StoredProjectRef,
+    ACTIVE_PROJECT_SCHEMA_VERSION, ACTIVE_SESSION_ENV,
+};
 pub use catalog::{
     personal_workspace_for, CatalogError, GroupEntry, LocalCatalog, LocalProjectEntry, PathStatus,
     ProjectEntry, ReassignmentPolicy, RebuildReport, RefreshReport, WorkspaceEntry,

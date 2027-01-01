@@ -191,7 +191,8 @@ fn catalog_io(path: &Path, error: std::io::Error) -> CatalogError {
 /// The status is recorded at rebuild/refresh time from the real
 /// filesystem. `Missing` never triggers creation: the catalog
 /// describes directories, the store creates them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum PathStatus {
     /// The directory exists below `projects/`.
     Present,
