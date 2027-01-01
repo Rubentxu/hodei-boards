@@ -1414,16 +1414,23 @@ fn inventory_backlogmd_v2_elements(
     workspace: &BacklogMd2xWorkspace,
     out: &mut Vec<RawElement>,
 ) -> Result<(), ImportPreviewError> {
-    let mut prune_abs: Vec<PathBuf> = Vec::new();
-    for project in &workspace.projects {
-        if project.error.is_none() {
-            if let Ok(canonical) = fs::canonicalize(&project.path) {
-                prune_abs.push(canonical);
+    // Canonical member directories, indexed like workspace.projects.
+    let member_dirs: Vec<Option<PathBuf>> = workspace
+        .projects
+        .iter()
+        .map(|project| {
+            if project.error.is_none() {
+                fs::canonicalize(&project.path)
+                    .ok()
+                    .or_else(|| Some(project.path.clone()))
+            } else {
+                None
             }
-        }
-    }
+        })
+        .collect();
+    let prune_abs: Vec<PathBuf> = member_dirs.iter().flatten().cloned().collect();
     inventory_project_elements(base, "", origin_root, context, &prune_abs, out)?;
-    for project in &workspace.projects {
+    for (index, project) in workspace.projects.iter().enumerate() {
         if let Some(error) = &project.error {
             out.push(RawElement {
                 element: ImportElement {
@@ -1446,7 +1453,28 @@ fn inventory_backlogmd_v2_elements(
         match open_project_readonly(&project.path) {
             Ok(member) => {
                 let prefix = format!("{}/", project.tree_path);
-                inventory_project_elements(&project.path, &prefix, &project.id, &member, &[], out)?;
+                // Nested mounts live inside their parent member's tree: prune
+                // descendant mounts from this walk so every file is inventoried
+                // once, under the deepest mount's own origin and tree path.
+                let descendant_prunes: Vec<PathBuf> = member_dirs
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, _)| *other != index)
+                    .filter_map(|(_, other)| other.clone())
+                    .filter(|other| {
+                        member_dirs[index].as_ref().is_some_and(|member_dir| {
+                            other != member_dir && other.starts_with(member_dir)
+                        })
+                    })
+                    .collect();
+                inventory_project_elements(
+                    &project.path,
+                    &prefix,
+                    &project.id,
+                    &member,
+                    &descendant_prunes,
+                    out,
+                )?;
             }
             Err(message) => {
                 out.push(RawElement {

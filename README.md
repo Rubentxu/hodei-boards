@@ -1811,7 +1811,7 @@ El port declara su contrato frente a Backlog.md 2.x en
 [`docs/compatibilidad-backlog-md-2x.md`](docs/compatibilidad-backlog-md-2x.md)
 y en la matriz ejecutable `compat/parity/backlog-md-2x.json`: fixtures 2.x y
 migrados versionados en `compat/fixtures/hdb376-*` con su procedencia, recibo
-`compat/runner/hdb376_receipt.py` e evidencia en
+`compat/runner/hdb376_receipt.py` y evidencia en
 `compat/evidence/hdb-376/receipt.json`. Cubre lectura y edición preservadora
 de tareas, decisiones promovidas, etiquetas, hitos, documentos y
 configuración; round-trip de la migración de categorías a etiquetas y de la

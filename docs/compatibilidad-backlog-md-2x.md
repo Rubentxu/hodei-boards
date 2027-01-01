@@ -62,8 +62,13 @@ contra 2.0.0 queda `NOT_RUN` y no cuenta como `PASS`. El recibo solo marca
 - **Disposición multiproyecto.** `read_backlogmd_v2_workspace` resuelve los
   mounts de `backlog/config.yml` en solo lectura (ids slug, profundidad 16,
   ciclos, directorios de datos duplicados y errores por entrada) y
-  `preview_import` inventaría raíz y miembros con su origen sin escribir ni
-  crear `backlog-workspace.yml` ni locks.
+  `preview_import` inventaría raíz y miembros con su origen y `tree_path`
+  (`apps` y su hijo `apps/web`) podando los mounts descendientes en el walk
+  de cada miembro para no inventariar dos veces ningún fichero, sin escribir
+  ni crear `backlog-workspace.yml` ni locks. Pruebas unitarias:
+  `nested_mounts_inventory_once_with_their_own_tree_paths`,
+  `categories_with_plain_directories_are_not_mounts` y
+  `bare_directory_mount_requires_a_backlog_configuration`.
 - **Groma.** Los bytes de `groma/` se preservan; su presencia se detecta en
   mounts pero nunca se interpreta como autoridad ni cambia la identidad de
   tareas.
@@ -82,10 +87,14 @@ contra 2.0.0 queda `NOT_RUN` y no cuenta como `PASS`. El recibo solo marca
 Cada identificador lo verifica el recibo contra esta página.
 
 - **DIV-01 — `projects`: mounts 2.x frente a categorías 1.57.4.** En 1.57.4
-  `projects` lista categorías de tareas; en 2.x lista rutas montadas. Hodei
-  solo interpreta `projects` como mounts si alguna entrada es path-like o
-  nombra un directorio existente; una lista de categorías 1.57.4 se conserva
-  como categorías.
+  `projects` lista categorías de tareas; en 2.x lista rutas montadas. Una
+  entrada es path-like si empieza por `./` o `../`, contiene un separador o
+  es absoluta; una entrada sin separadores solo cuenta como mount si nombra
+  un directorio existente que contiene una configuración Backlog legible. Si
+  alguna entrada es path-like, todas se resuelven como mounts y las entradas
+  sueltas que no sean proyecto quedan como error por entrada. Una lista de
+  categorías 1.57.4 (aunque existan directorios con esos nombres sin
+  configuración Backlog) se conserva como categorías.
 - **DIV-02 — Nombre de fichero de decisiones y documentos.** 2.x usa el slug
   del título sin prefijo de ID. Hodei conserva la ruta existente cuando el
   título no cambia; si cambia el título escribe `{id} - {titulo}.md`
@@ -101,9 +110,12 @@ Cada identificador lo verifica el recibo contra esta página.
   `workflow_history` se conservan como bloques crudos byte a byte, pero al
   reserializar pueden quedar tras las claves gestionadas; contenido y enlaces
   no cambian.
-- **DIV-06 — `updated_date` y metadatos 2.x.** Al editar se añade
-  `updated_date` conforme a 1.57.4; no se mantienen `field_updated_at` ni
-  `workflow_history` (opacos preservados).
+- **DIV-06 — `updated_date` y metadatos 2.x.** Al editar, Hodei sella
+  `updated_date` con el instante actual como hace 1.57.4, aunque el fichero
+  2.x no lo tuviera. Los campos 2.x `field_updated_at` y `workflow_history`
+  no se recalculan ni se amplían: se conservan tal cual como bloques
+  desconocidos (ver DIV-05), así que `field_updated_at` puede quedar
+  desfasado respecto a `updated_date`.
 - **DIV-07 — Sin auto-upgrade 1.x a 2.x.** Hodei no ejecuta la migración
   automática de 2.x (`projects` a `labels`, `tags` a `labels`, `AGENTS.md`
   2.0); lee fixtures ya migrados, preserva claves ajenas y nunca reintroduce

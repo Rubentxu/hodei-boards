@@ -24,6 +24,10 @@ con categorias, la verificación de procedencia de los fixtures, el
 divergencias DIV-01..DIV-12 están declaradas en
 `docs/compatibilidad-backlog-md-2x.md`.
 
+El recibo registra `head`, `treeDirtyAtGeneration` (debe ser `false`), el
+SHA-256 del binario candidato (`candidateBinSha256`) y el de los oráculos
+usados (`oracleBin1xSha256`, `oracleBin2xSha256`).
+
 Ningún caso se marca `PASS` sin haberse ejecutado en el runner. Lo que no se
 ejecuta (vistas, servidor y visor Groma; diferencial 2.0.0 sin
 `--oracle-2x-bin`; CLI de import/export XDG; esquema JSON v2; auto-upgrade

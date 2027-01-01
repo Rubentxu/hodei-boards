@@ -963,6 +963,21 @@ def main() -> int:
     else:
         cases.extend(scenario(binary, test_results, oracle_2x_bin, oracle_bin))
 
+    reader_tests = [
+        "workspace::backlogmd_v2::tests::category_lists_are_not_mistaken_for_mounts",
+        "workspace::backlogmd_v2::tests::categories_with_plain_directories_are_not_mounts",
+        "workspace::backlogmd_v2::tests::bare_directory_mount_requires_a_backlog_configuration",
+        "workspace::backlogmd_v2::tests::nested_mounts_inventory_once_with_their_own_tree_paths",
+        "workspace::backlogmd_v2::tests::versioned_2x_fixture_reads_and_inventories_readonly",
+    ]
+    missing_reader_tests = [name for name in reader_tests if test_results.get(name) != "PASS"]
+    cases.append({
+        "id": "backlogmd_v2_reader_unit_contracts", "ac": "AC1/AC2",
+        "title": "2.x reader unit contracts: categories, bare directory mounts, nested mounts single inventory, fixture",
+        "status": "PASS" if not missing_reader_tests else "FAIL",
+        **({"detail": missing_reader_tests} if missing_reader_tests else {}),
+    })
+
     # rustfmt --check limited to the Rust files touched by HDB-376: the base tree
     # has pre-existing rustfmt diffs under the host rustfmt version.
     owned_rust_files = [
@@ -1026,8 +1041,11 @@ def main() -> int:
         "head": head,
         "treeDirtyAtGeneration": bool(dirty),
         "candidateBin": str(binary),
+        "candidateBinSha256": sha256_file(binary) if binary.is_file() else None,
         "oracleBin1x": str(oracle_bin) if oracle_bin else None,
+        "oracleBin1xSha256": sha256_file(oracle_bin) if oracle_bin and oracle_bin.is_file() else None,
         "oracleBin2x": str(oracle_2x_bin) if oracle_2x_bin else None,
+        "oracleBin2xSha256": sha256_file(oracle_2x_bin) if oracle_2x_bin and oracle_2x_bin.is_file() else None,
         "commands": commands,
         "exitCodes": exit_codes,
         "cases": cases,

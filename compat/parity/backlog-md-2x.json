@@ -79,7 +79,19 @@
       "kind": "cargo-test",
       "command": "cargo test -p hodei-boards-backlog --lib",
       "expect": "PASS",
-      "description": "Tests unitarios del crate backlog, incluidos los del lector 2.x y del inventario de mounts."
+      "description": "Tests unitarios del crate backlog, incluidos los del lector 2.x (heuristica de mounts, mounts anidados sin doble inventario) y del inventario de mounts."
+    },
+    {
+      "id": "backlogmd_v2_reader_unit_contracts",
+      "ac": [
+        "AC1",
+        "AC2"
+      ],
+      "area": "workspace",
+      "kind": "cargo-test",
+      "command": "cargo test -p hodei-boards-backlog --lib workspace::backlogmd_v2",
+      "expect": "PASS",
+      "description": "Contratos unitarios del lector 2.x: categorias 1.x con o sin directorios homonimos, mount de nombre simple con configuracion Backlog y mounts anidados inventariados una sola vez con su tree_path."
     },
     {
       "id": "suite_decisions_journey",
@@ -414,7 +426,7 @@
     {
       "id": "DIV-01",
       "title": "projects: mounts 2.x frente a categorias 1.57.4",
-      "detail": "En 1.57.4 projects lista categorias de tareas; en 2.x lista rutas de proyectos montados. Hodei solo interpreta projects como mounts cuando alguna entrada es path-like o nombra un directorio existente; una lista de categorias 1.57.4 nunca se reinterpreta como workspace."
+      "detail": "En 1.57.4 projects lista categorias de tareas; en 2.x lista rutas montadas. Una entrada es path-like si empieza por ./ o ../, contiene un separador o es absoluta; una entrada sin separadores solo cuenta como mount si nombra un directorio existente con configuracion Backlog legible. Si alguna entrada es path-like, todas se resuelven como mounts y las sueltas no-proyecto quedan como error por entrada. Una lista de categorias 1.57.4 se conserva como categorias aunque existan directorios con esos nombres sin configuracion Backlog."
     },
     {
       "id": "DIV-02",
@@ -439,7 +451,7 @@
     {
       "id": "DIV-06",
       "title": "updated_date y metadatos 2.x",
-      "detail": "Hodei anade updated_date al editar conforme a 1.57.4; no mantiene field_updated_at ni workflow_history (opacos preservados) y no inventa campos nuevos de 2.x."
+      "detail": "Al editar, Hodei sella updated_date con el instante actual como hace 1.57.4 aunque el fichero 2.x no lo tuviera. Los campos 2.x field_updated_at y workflow_history no se recalculan ni se amplian: se conservan tal cual como bloques desconocidos (DIV-05), de modo que field_updated_at puede quedar desfasado respecto a updated_date."
     },
     {
       "id": "DIV-07",

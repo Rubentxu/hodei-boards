@@ -1838,7 +1838,10 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   resuelve los mounts de `backlog/config.yml` en solo lectura (no confunde
   categorías 1.57.4 con mounts, no escribe, no crea manifiesto ni locks) y
   `preview_import` inventaría raíz y miembros con origen y prefijo por
-  `tree_path`. Editar decisión o documento con el título sin cambios conserva
+  `tree_path`, podando mounts descendientes en el walk de cada miembro para
+  no duplicar ficheros anidados; la heurística de mounts exige entrada
+  path-like o directorio con configuración Backlog para no confundir
+  categorías 1.57.4. Editar decisión o documento con el título sin cambios conserva
   la ruta 2.x existente; las claves desconocidas se preservan como bloques
   crudos.
 - **Límites.** Sin vistas/servidor Groma, sin CLI de import/export XDG, sin

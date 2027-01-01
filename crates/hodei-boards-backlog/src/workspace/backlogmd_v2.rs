@@ -347,6 +347,11 @@ impl WalkState {
 /// Returns `Ok(None)` when the root has no `projects` entries or when every
 /// entry reads as a 1.57.4 category label instead of a path mount, so a
 /// legacy category list is never reinterpreted as a multiproject workspace.
+/// An entry is path-like when it starts with `./`/`../`, contains a
+/// separator or is absolute; a bare name without separators only counts as a
+/// mount when it names an existing directory that contains a readable
+/// Backlog configuration. If any entry is path-like, every entry is resolved
+/// as a mount and the unresolvable bare ones stay per-entry errors.
 /// Mount resolution follows the 2.x tree rules: lexical relative
 /// resolution, slugged IDs, nested mounts up to depth 16, sibling data
 /// directory conflicts, cycles and duplicate IDs kept as per-entry errors.
@@ -370,7 +375,14 @@ pub fn read_backlogmd_v2_workspace(root: &Path) -> Result<Option<BacklogMd2xWork
     };
     let looks_like_mounts = entries.iter().any(|raw| {
         let mount = normalized_mount(raw);
-        is_path_like_mount(raw) || (!mount.is_empty() && root.join(&mount).is_dir())
+        if is_path_like_mount(raw) {
+            return true;
+        }
+        if mount.is_empty() {
+            return false;
+        }
+        let candidate = root.join(&mount);
+        candidate.is_dir() && resolve_backlog_directory(&candidate).config_path.is_some()
     });
     if !looks_like_mounts {
         return Ok(None);
@@ -639,5 +651,145 @@ mod tests {
             element.origin == "source"
                 && element.path == "backlog/tasks/task-1 - Adopt-Backlog.md-2.0-workspace.md"
         }));
+    }
+
+    #[test]
+    fn categories_with_plain_directories_are_not_mounts() {
+        let root = scratch("categories-dirs");
+        write(
+            &root,
+            "backlog/config.yml",
+            "project_name: Legacy\nstatuses: [To Do, Done]\nprojects:\n  - Storefront\n  - Billing\n",
+        );
+        write(&root, "Storefront/notes.txt", "not a backlog project\n");
+        write(&root, "Billing/README.md", "not a backlog project\n");
+        assert_eq!(
+            read_backlogmd_v2_workspace(&root).expect("read"),
+            None,
+            "plain directories without Backlog configuration must not turn categories into mounts"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bare_directory_mount_requires_a_backlog_configuration() {
+        let root = scratch("bare-mount");
+        write(
+            &root,
+            "backlog/config.yml",
+            "project_name: Root\nstatuses: [To Do, Done]\nprojects:\n  - storefront\n",
+        );
+        write(
+            &root,
+            "storefront/backlog/config.yml",
+            "project_name: Storefront\nstatuses: [To Do, Done]\ntask_prefix: TASK\n",
+        );
+        let workspace = read_backlogmd_v2_workspace(&root)
+            .expect("read")
+            .expect("bare module with a Backlog configuration is a mount");
+        assert_eq!(workspace.projects.len(), 1);
+        assert_eq!(workspace.projects[0].id, "storefront");
+        assert_eq!(workspace.projects[0].name.as_deref(), Some("Storefront"));
+        assert!(workspace.projects[0].error.is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nested_mounts_inventory_once_with_their_own_tree_paths() {
+        let root = scratch("nested");
+        write(
+            &root,
+            "backlog/config.yml",
+            "project_name: Root\nstatuses: [To Do, Done]\nprojects:\n  - ./apps\n",
+        );
+        write(
+            &root,
+            "apps/backlog/config.yml",
+            "project_name: Apps\nstatuses: [To Do, Done]\ntask_prefix: TASK\nprojects:\n  - ./web\n",
+        );
+        write(
+            &root,
+            "apps/backlog/tasks/task-1 - Parent.md",
+            &task("TASK-1", "Parent", &["apps"]),
+        );
+        write(
+            &root,
+            "apps/web/backlog/config.yml",
+            "project_name: Web\nstatuses: [To Do, Done]\ntask_prefix: TASK\n",
+        );
+        write(
+            &root,
+            "apps/web/backlog/tasks/task-1 - Child.md",
+            &task("TASK-1", "Child", &["web"]),
+        );
+        write(
+            &root,
+            "apps/web/backlog/docs/Web-guide.md",
+            "---\nid: doc-1\ntitle: Web guide\ncreated_date: '2027-01-01T00:00:00Z'\n---\nWeb guide.\n",
+        );
+        let workspace = read_backlogmd_v2_workspace(&root)
+            .expect("read")
+            .expect("nested workspace");
+        let members: Vec<(&str, &str)> = workspace
+            .projects
+            .iter()
+            .map(|project| (project.id.as_str(), project.tree_path.as_str()))
+            .collect();
+        assert_eq!(members, vec![("apps", "apps"), ("web", "apps/web")]);
+        let child_member = workspace
+            .projects
+            .iter()
+            .find(|project| project.id == "web")
+            .expect("child mount");
+        assert_eq!(child_member.tree_path, "apps/web");
+        assert!(workspace.projects[0].children.contains(&"web".to_string()));
+        let preview = preview_import(&root, None).expect("nested preview");
+        let tuples: Vec<(String, String)> = preview
+            .elements
+            .iter()
+            .map(|element| (element.origin.clone(), element.path.clone()))
+            .collect();
+        assert!(
+            tuples.contains(&(
+                "apps".to_string(),
+                "apps/backlog/tasks/task-1 - Parent.md".to_string()
+            )),
+            "{tuples:?}"
+        );
+        assert!(
+            tuples.contains(&(
+                "web".to_string(),
+                "apps/web/backlog/tasks/task-1 - Child.md".to_string()
+            )),
+            "{tuples:?}"
+        );
+        assert!(
+            tuples.contains(&(
+                "web".to_string(),
+                "apps/web/backlog/docs/Web-guide.md".to_string()
+            )),
+            "{tuples:?}"
+        );
+        assert!(
+            !tuples
+                .iter()
+                .any(|(origin, path)| origin == "apps" && path.starts_with("apps/web/")),
+            "nested mount files must not be inventoried under the parent origin: {tuples:?}"
+        );
+        let child_mentions = tuples
+            .iter()
+            .filter(|(_, path)| path.ends_with("apps/web/backlog/tasks/task-1 - Child.md"))
+            .count();
+        assert_eq!(
+            child_mentions, 1,
+            "nested task inventoried once: {tuples:?}"
+        );
+        let unique: std::collections::BTreeSet<(String, String)> = tuples.into_iter().collect();
+        assert_eq!(
+            unique.len(),
+            preview.elements.len(),
+            "no duplicate inventory elements"
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }
