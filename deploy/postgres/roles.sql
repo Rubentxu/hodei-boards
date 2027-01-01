@@ -18,6 +18,9 @@
 -- observar con el rol observer (postgres plan/observe). Los grants
 -- DML y SELECT cubren las tablas ya creadas y, por privilegios por
 -- defecto, las que cree el migrador en migraciones futuras.
+-- Excepcion: schema_migrations es solo lectura para runtime y
+-- observer; su DML se revoca explicitamente mas abajo y el paso de
+-- migracion repite la revocacion al crear la tabla.
 
 -- Rol migrador: único autorizado a ejecutar DDL (migraciones).
 DO $$
@@ -29,7 +32,7 @@ END
 $$;
 
 -- Rol runtime (identidad de aplicacion): DML del journal, sin
--- privilegios de migracion ni DDL.
+-- privilegios de migracion ni DDL y sin DML sobre schema_migrations.
 DO $$
 BEGIN
     CREATE ROLE hodei_runtime LOGIN
@@ -80,3 +83,18 @@ GRANT SELECT
     ON ALL TABLES IN SCHEMA public TO hodei_observer;
 ALTER DEFAULT PRIVILEGES FOR ROLE hodei_migrator IN SCHEMA public
     GRANT SELECT ON TABLES TO hodei_observer;
+
+-- El historial de esquema solo lo escribe el migrador. Los
+-- privilegios por defecto conceden DML al runtime sobre tablas
+-- nuevas, incluida schema_migrations, asi que se revoca de forma
+-- explicita cuando la tabla ya existe; el paso de migracion repite
+-- la revocacion al crearla. El runtime conserva SELECT y el
+-- observador mantiene solo SELECT.
+DO $$
+BEGIN
+    IF to_regclass('public.schema_migrations') IS NOT NULL THEN
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+            ON TABLE public.schema_migrations FROM hodei_runtime;
+    END IF;
+END
+$$;

@@ -238,6 +238,12 @@ mod hosted {
                 format!("recorded checksum diverges for migration version {version}"),
                 RECOVERY_DRIFT,
             ),
+            OpStoreError::Backend(detail)
+                if detail.contains("not contiguous")
+                    || detail.contains("newer than this build supports") =>
+            {
+                ("SchemaCorrupt", detail.clone(), RECOVERY_DRIFT)
+            }
             OpStoreError::Backend(detail) if detail.contains("migrator identity") => {
                 ("RoleRefused", detail.clone(), RECOVERY_MIGRATOR_ROLE)
             }
@@ -861,5 +867,22 @@ mod hosted_tests {
         let classified = classify_store_error(&role);
         assert_eq!(classified.0, "RoleRefused");
         assert!(classified.2.contains("HODEI_BOARDS_PG_MIGRATOR_URL"));
+
+        // Non-contiguous history and a schema newer than this build
+        // are schema corruption (same state as readiness/probe), not
+        // a generic error.
+        let gap = OpStoreError::Backend(
+            "schema_migrations is not contiguous: expected version 1, found 2".to_string(),
+        );
+        let classified = classify_store_error(&gap);
+        assert_eq!(classified.0, "SchemaCorrupt");
+        assert!(classified.1.contains("not contiguous"));
+        assert!(classified.2.contains("restore"));
+        let newer = OpStoreError::Backend(
+            "database schema version 3 is newer than this build supports (2); upgrade the binary before migrating".to_string(),
+        );
+        let classified = classify_store_error(&newer);
+        assert_eq!(classified.0, "SchemaCorrupt");
+        assert!(classified.2.contains("restore"));
     }
 }

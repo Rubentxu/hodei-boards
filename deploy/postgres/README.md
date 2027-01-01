@@ -19,7 +19,7 @@ paso operativo común `hodei-boards postgres plan|migrate|observe|ready`
 | Coordinación de escritor único | PostgreSQL: `writer_leases` (generaciones con fencing `SELECT ... FOR UPDATE`) | PostgreSQL |
 | Cabezas confirmadas y proyecciones reconstruibles | PostgreSQL: `confirmed_heads`, `projection_heads`, `projection_entries` | PostgreSQL (derivadas; se reconstruyen desde el journal) |
 | Outbox de auditoría | PostgreSQL: `audit_outbox` | PostgreSQL (deduplicado por identidad) |
-| Versión de esquema y checksums | PostgreSQL: `schema_migrations` | PostgreSQL (escrita solo por el migrador) |
+| Versión de esquema y checksums | PostgreSQL: `schema_migrations` | PostgreSQL (escrita solo por el migrador; runtime y observer solo lectura) |
 | Registro de equipo del proceso `serve-team` (proyectos/fuentes/vistas por cuenta) | Memoria del proceso, sembrada desde la configuración al arrancar | Volátil por diseño declarado en HDB-281; su persistencia externa es trabajo posterior y no se disimula aquí |
 | Secretos (contraseñas, certificados, tokens) | Solo en el despliegue (variables de entorno / almacén de secretos) | Nunca en Git ni en el journal |
 
@@ -41,6 +41,8 @@ entorno y su paso operativo:
 - `hodei_runtime` (identidad de aplicación): `SELECT/INSERT/UPDATE/DELETE`
   sobre las tablas del journal y `USAGE` sobre sus secuencias. Sin
   `CREATE` en el esquema: el servidor rechaza su DDL (SQLSTATE 42501).
+  Tampoco tiene DML sobre `schema_migrations` (solo `SELECT`): el
+  historial de esquema lo escribe exclusivamente el migrador.
   Variable: `HODEI_BOARDS_PG_APP_URL`.
 - `hodei_observer` (identidad de observación): solo `SELECT` sobre
   las tablas del journal, sin DDL ni DML. Alimenta `plan` y
@@ -52,7 +54,11 @@ superusuario con las tres contraseñas por variable de psql
 `hb_observer_password`). Orden: roles → migrar con el rol migrador →
 servir con el rol runtime y observar con el rol observer. El script
 es re-ejecutable: los privilegios por defecto cubren las tablas que
-cree el migrador en migraciones futuras.
+cree el migrador en migraciones futuras, salvo `schema_migrations`,
+que es la excepción: `roles.sql` revoca explícitamente su DML a
+`hodei_runtime` cuando la tabla existe y el paso `postgres migrate`
+repite la revocación al crearla o al ejecutarse sobre un historial ya
+al día; el observer conserva solo `SELECT`.
 
 La separación se hace cumplir también en código y en el paso
 operativo: `postgres migrate` exige `CREATE` (rechaza runtime y

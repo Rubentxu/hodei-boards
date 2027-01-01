@@ -37,6 +37,12 @@ const SCHEMA_MIGRATIONS_DDL: &str = "CREATE TABLE IF NOT EXISTS schema_migration
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 )";
 
+/// Application role created by `deploy/postgres/roles.sql`. Default
+/// privileges grant it DML on tables the migrator creates, including
+/// `schema_migrations`; the migration step revokes that DML so only
+/// the migrator writes schema history (runtime keeps SELECT).
+const APPLICATION_ROLE: &str = "hodei_runtime";
+
 /// One ordered, immutable schema migration.
 #[derive(Debug, Clone, Copy)]
 pub struct Migration {
@@ -380,10 +386,13 @@ where
     let plan = plan_on(conn, target).await?;
     on_plan(&plan);
     if !plan.pending.is_empty() {
+        let mut metadata_tx = conn.begin().await.map_err(backend)?;
         sqlx::query(SCHEMA_MIGRATIONS_DDL)
-            .execute(&mut *conn)
+            .execute(&mut *metadata_tx)
             .await
             .map_err(backend)?;
+        revoke_runtime_history_writes(&mut metadata_tx).await?;
+        metadata_tx.commit().await.map_err(backend)?;
         for pending in &plan.pending {
             let migration = MIGRATIONS
                 .iter()
@@ -409,6 +418,11 @@ where
             .map_err(backend)?;
             tx.commit().await.map_err(backend)?;
         }
+    } else {
+        // An up-to-date plan still heals a deployment whose older
+        // grants or default privileges left the application role
+        // able to write schema history.
+        revoke_runtime_history_writes(conn).await?;
     }
     let recorded = if plan.pending.is_empty() {
         plan.applied.clone()
@@ -423,6 +437,31 @@ where
         final_version,
         recorded,
     })
+}
+
+/// Revokes DML on `schema_migrations` from the application role
+/// when both the role and the table exist. Idempotent and limited to
+/// the migrator step: the table stays readable (SELECT) for runtime
+/// and observer identity checks.
+async fn revoke_runtime_history_writes(conn: &mut PgConnection) -> Result<(), OpStoreError> {
+    let should_revoke: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1) \
+         AND to_regclass('schema_migrations') IS NOT NULL",
+    )
+    .bind(APPLICATION_ROLE)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(backend)?;
+    if should_revoke {
+        let statement = format!(
+            "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE schema_migrations FROM {APPLICATION_ROLE}"
+        );
+        sqlx::query(&statement)
+            .execute(&mut *conn)
+            .await
+            .map_err(backend)?;
+    }
+    Ok(())
 }
 
 /// Computes the read-only migration plan for the current database.
@@ -1059,6 +1098,31 @@ mod cycle_db_tests {
             "ALTER DEFAULT PRIVILEGES FOR ROLE hodei_migrator IN SCHEMA public GRANT SELECT ON TABLES TO hodei_observer",
         )
         .await;
+        // Mirrors the explicit revocation in roles.sql once the
+        // history table exists.
+        exec(
+            admin,
+            "DO $$ BEGIN IF to_regclass('public.schema_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.schema_migrations FROM hodei_runtime; END IF; END $$",
+        )
+        .await;
+    }
+
+    async fn runtime_history_privileges(admin: &PgPool) -> (bool, bool, bool, bool) {
+        sqlx::query_as::<_, (bool, bool, bool, bool)>(
+            "SELECT has_table_privilege('hodei_runtime', 'schema_migrations', 'INSERT'), has_table_privilege('hodei_runtime', 'schema_migrations', 'UPDATE'), has_table_privilege('hodei_runtime', 'schema_migrations', 'DELETE'), has_table_privilege('hodei_runtime', 'schema_migrations', 'SELECT')",
+        )
+        .fetch_one(admin)
+        .await
+        .expect("runtime schema_migrations privilege probe")
+    }
+
+    async fn observer_history_privileges(admin: &PgPool) -> (bool, bool) {
+        sqlx::query_as::<_, (bool, bool)>(
+            "SELECT has_table_privilege('hodei_observer', 'schema_migrations', 'SELECT'), has_table_privilege('hodei_observer', 'schema_migrations', 'INSERT')",
+        )
+        .fetch_one(admin)
+        .await
+        .expect("observer schema_migrations privilege probe")
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1163,6 +1227,83 @@ mod cycle_db_tests {
         assert!(second.plan.is_up_to_date());
         assert_eq!(second.final_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(recorded(&admin).await.len(), MIGRATIONS.len());
+
+        // Runtime has no DML on schema_migrations; it keeps SELECT and
+        // the observer stays SELECT-only.
+        let (runtime_insert, runtime_update, runtime_delete, runtime_select) =
+            runtime_history_privileges(&admin).await;
+        assert!(
+            !runtime_insert && !runtime_update && !runtime_delete,
+            "application identity must not write schema_migrations: insert={runtime_insert} update={runtime_update} delete={runtime_delete}"
+        );
+        assert!(
+            runtime_select,
+            "application identity keeps SELECT on schema history"
+        );
+        let (observer_history_select, observer_history_insert) =
+            observer_history_privileges(&admin).await;
+        assert!(
+            observer_history_select,
+            "observer keeps SELECT on schema history"
+        );
+        assert!(
+            !observer_history_insert,
+            "observer must not write schema history"
+        );
+        for (label, statement) in [
+            (
+                "insert",
+                "INSERT INTO schema_migrations (version, name, checksum) VALUES (99, 'probe', 'checksum')",
+            ),
+            (
+                "update",
+                "UPDATE schema_migrations SET checksum = checksum WHERE version = 1",
+            ),
+            ("delete", "DELETE FROM schema_migrations WHERE version = 1"),
+        ] {
+            let denied = sqlx::query(statement)
+                .execute(&runtime_pool)
+                .await
+                .expect_err("application identity must not write schema_migrations");
+            assert!(
+                matches!(&denied, sqlx::Error::Database(db) if db.code().as_deref() == Some("42501")),
+                "runtime {label} on schema_migrations must be denied by privilege: {denied}"
+            );
+        }
+        assert_eq!(
+            recorded(&admin).await.len(),
+            MIGRATIONS.len(),
+            "denied runtime writes leave schema history untouched"
+        );
+        let observer_history: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_migrations")
+            .fetch_one(&observer_pool)
+            .await
+            .expect("observer reads schema history");
+        assert_eq!(observer_history, MIGRATIONS.len() as i64);
+
+        // A legacy grant that left runtime DML on schema history is
+        // healed by the next (up-to-date) migration step.
+        exec(
+            &admin,
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE schema_migrations TO hodei_runtime",
+        )
+        .await;
+        let (legacy_insert, legacy_update, legacy_delete, _) =
+            runtime_history_privileges(&admin).await;
+        assert!(
+            legacy_insert && legacy_update && legacy_delete,
+            "legacy grant fixture must restore runtime DML"
+        );
+        let healed = migrate_with_plan(&migrator_pool, |_| {})
+            .await
+            .expect("up-to-date migration revokes legacy runtime DML");
+        assert!(healed.plan.is_up_to_date());
+        let (healed_insert, healed_update, healed_delete, healed_select) =
+            runtime_history_privileges(&admin).await;
+        assert!(
+            !healed_insert && !healed_update && !healed_delete && healed_select,
+            "up-to-date migration must leave runtime SELECT-only on schema history"
+        );
 
         verify_runtime_ready(&runtime_pool)
             .await
@@ -1386,6 +1527,51 @@ mod cycle_db_tests {
         verify_runtime_ready(&runtime_pool)
             .await
             .expect("readiness recovers after restoring history");
+
+        // Non-contiguous schema history is corruption, coherent with
+        // readiness/probe, and recoverable by restoring the missing row.
+        sqlx::query("DELETE FROM schema_migrations WHERE version = 1")
+            .execute(&admin)
+            .await
+            .expect("remove version 1 to create a history gap");
+        let gap = readiness(&observer_pool).await;
+        assert!(
+            matches!(gap, Readiness::SchemaCorrupt { .. }),
+            "expected corrupt for non-contiguous history, got {gap:?}"
+        );
+        let gap_plan = plan(&observer_pool)
+            .await
+            .expect_err("non-contiguous history refuses plan");
+        assert!(
+            gap_plan.to_string().contains("not contiguous"),
+            "unexpected plan refusal: {gap_plan}"
+        );
+        let gap_migrate = migrate_with_plan(&migrator_pool, |_| {})
+            .await
+            .expect_err("non-contiguous history refuses migration");
+        assert!(
+            gap_migrate.to_string().contains("not contiguous"),
+            "unexpected migration refusal: {gap_migrate}"
+        );
+        let gap_runtime = verify_runtime_ready(&runtime_pool)
+            .await
+            .expect_err("non-contiguous history blocks runtime");
+        assert!(
+            gap_runtime.to_string().contains("not contiguous"),
+            "unexpected runtime refusal: {gap_runtime}"
+        );
+        sqlx::query("INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)")
+            .bind(MIGRATIONS[0].version)
+            .bind(MIGRATIONS[0].name)
+            .bind(MIGRATIONS[0].checksum())
+            .execute(&admin)
+            .await
+            .expect("restore missing version 1 row");
+        assert_eq!(readiness(&observer_pool).await, Readiness::Ready);
+        verify_runtime_ready(&runtime_pool)
+            .await
+            .expect("runtime recovers after restoring contiguous history");
+        eprintln!("hdb426 phase noncontiguous-history ok");
         eprintln!("hdb426 phase drift-blocks-recovery ok");
 
         // AC2 wrong credentials and wrong roles fail closed and recoverably.
