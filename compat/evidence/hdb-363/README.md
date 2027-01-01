@@ -46,7 +46,7 @@ raíz (AC3).
 | Nodos DOM del tablero | ≤ 4.000 |
 | Transferencia de datos API en `/board` (sin shell) | ≤ 512 KiB |
 | Respuesta API de entrada (summary + 3 columnas) | ≤ 256 KiB |
-| Peticiones de corpus completo (`/api/tasks`, `/api/search`) | 0 |
+| Peticiones de corpus completo, endpoint pelado (`/api/tasks`, `/api/search`) | 0 |
 | Transferencia del navegador vs. corpus a 100.000 | ≤ 1 % |
 | Crecimiento de RSS en reposo tras la entrada (3 s, 0 peticiones) | ≤ 10 % |
 
@@ -177,7 +177,7 @@ activas completas.
 
 ### Bytes, memoria y navegador
 
-| Escala | Entrada API (summary+3 col.) | `/api/search` completo (ref.) | API en `/board` escritorio / móvil | Ratio vs. corpus (100k) | Peticiones corpus completo | Heap JS (MiB) | Nodos DOM | RSS en reposo 3 s |
+| Escala | Entrada API (summary+3 col.) | `/api/search` completo (ref.) | API en `/board` escritorio / móvil | Ratio vs. corpus (100k) | Peticiones corpus completo (endpoint pelado) | Heap JS (MiB) | Nodos DOM | RSS en reposo 3 s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1.000 | 25.237 B | 1.147.830 B (65 ms) | 36.807 / 31.883 B | — | 0 | 9,07 / 9,06 | 728 / 696 | +0,90 % |
 | 10.000 | 25.362 B | 11.596.265 B (773 ms) | 37.014 / 32.042 B | — | 0 | 9,08 / 9,09 | 728 / 696 | +2,08 % |
@@ -186,6 +186,12 @@ activas completas.
 La entrada al tablero es constante (~25 KB) mientras el corpus crece
 ×100 y la respuesta completa de búsqueda crece hasta 117 MB: la entrada
 descarga ≈0,022 % del corpus a 100.000 (razón entrada/search).
+
+Nota de varianza: los bytes de entrada varían ligeramente entre
+corridas (en la re-ejecución independiente se observó +2,9 %,
++240 B por respuesta `cards`); los cuerpos no se guardan en la
+evidencia, así que las cifras deben leerse como orden de magnitud
+constante, no byte-exactas.
 
 ### Aperturas y escaneos
 
@@ -268,11 +274,15 @@ comportamiento de producto.
 
 Cumple en las tres escalas, por tres vías independientes:
 
-1. **Navegador**: 0 peticiones a `/api/tasks` o `/api/search` en
-   escritorio y móvil a 1.000/10.000/100.000; transferencia de datos
-   API constante (36.807 → 37.221 B escritorio), 0,0985 % del corpus a
-   100.000; 26 peticiones totales (21 API) constantes; DOM y heap
-   constantes.
+1. **Navegador**: cero peticiones a `/api/tasks` ni `/api/search`
+   (endpoint pelado) en escritorio y móvil a 1.000/10.000/100.000;
+   la única petición de la familia es
+   `/api/tasks/changes?actor=local` (polling de cambios, 114 B),
+   visible en la lista de peticiones del JSON (excluida del conteo
+   por la regex `^/api/(tasks|search)(\?|$)` del probe);
+   transferencia de datos API constante
+   (36.807 → 37.221 B escritorio), 0,0985 % del corpus a 100.000;
+   26 peticiones totales (21 API) constantes; DOM y heap constantes.
 2. **Servidor en reposo**: tras la entrada, 0 peticiones del harness y
    3 s de espera → crecimiento de VmRSS ≤ 2,08 % (presupuesto 10 %).
 3. **Contraste**: la entrada completa son ~25 KB frente a 117 MB de
@@ -280,6 +290,10 @@ Cumple en las tres escalas, por tres vías independientes:
 
 ## No ejecutado (NOT_RUN)
 
+- Idle largo en segundo plano (minutos): NOT_RUN. El probe de
+  navegador llega solo a `networkidle` + 750 ms y el reposo medido
+  en servidor es de 3 s sin peticiones; lo demostrado es la entrada
+  y el corto plazo, no el idle prolongado.
 - Última página por cursor a 100.000: NOT_RUN por construcción O(N²)
   (cada página carga el corpus). Segunda página sí medida: 0
   aperturas extra en caliente a 10.000/100.000.
@@ -302,7 +316,13 @@ Cumple en las tres escalas, por tres vías independientes:
 3. `python3 scripts/hdb363_scale_bench.py --binary … --work-dir /tmp/… --out … --iterations 50`
    (sin `--reuse-corpus` regenera el corpus determinista; `--skip-browser`
    / `--skip-trace` dejan NOT_RUN declarado). Exit 1 si alguna
-   desviación (aquí: 1, por p95 y RSS).
+   desviación (aquí: 1, por p95 y RSS). El veredicto completo exige
+   las tres escalas (1.000/10.000/100.000): con `--scales 10000` a
+   solas, `evaluate()` aplica el ratio navegador/corpus contra la
+   mayor escala incluida (10.000) y puede salir exit 1 por esa causa
+   (1,0142 % > 1 % observado) aunque el presupuesto está definido
+   frente al corpus a 100.000; una corrida parcial puede fallar por
+   esta razón, distinta de las dos desviaciones declaradas arriba.
 4. Arnés en proceso: el `cargo test --release … --ignored` de arriba
    (local y hosted). Salida JSON en `HDB363_STATS_OUT`.
 

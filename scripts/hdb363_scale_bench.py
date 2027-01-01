@@ -746,7 +746,9 @@ def evaluate(results: list[dict]) -> dict:
         if idle is not None:
             check(f"crecimiento RSS en reposo tras la entrada ({result['scale']})", idle, BUDGETS["idleRssGrowthPct"], "%")
 
-    # AC2 ratio check at the largest scale.
+    # AC2 ratio check at the largest scale. Partial runs (e.g. --scales 10000
+    # alone) compare against the largest included scale, not 100,000, and can
+    # fail this 1% budget for that reason alone; the full verdict needs all scales.
     largest = max(results, key=lambda r: r["scale"])
     for label, browser in largest["browsers"].items():
         if browser.get("ok") and largest["corpus"]["markdownBytes"]:
