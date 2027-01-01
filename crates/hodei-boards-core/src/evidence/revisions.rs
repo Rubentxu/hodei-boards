@@ -135,6 +135,47 @@ impl ExecutionResult {
     }
 }
 
+/// How a locally executed verification command terminated. A
+/// timeout or an output-limit overrun is a fail-closed outcome, never
+/// a pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RunTermination {
+    /// The process exited on its own with an exit code.
+    Exited,
+    /// The declared time limit elapsed and the process group was killed.
+    TimedOut,
+    /// The declared output byte limit was exceeded and the process group was killed.
+    OutputLimitExceeded,
+    /// The command could not be spawned at all.
+    SpawnFailed,
+}
+
+impl RunTermination {
+    /// Canonical wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Exited => "exited",
+            Self::TimedOut => "timed-out",
+            Self::OutputLimitExceeded => "output-limit-exceeded",
+            Self::SpawnFailed => "spawn-failed",
+        }
+    }
+
+    /// Parses a wire name; unknown names are rejected.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "exited" => Some(Self::Exited),
+            "timed-out" => Some(Self::TimedOut),
+            "output-limit-exceeded" => Some(Self::OutputLimitExceeded),
+            "spawn-failed" => Some(Self::SpawnFailed),
+            _ => None,
+        }
+    }
+}
+
 /// Relevance verdict of an evaluation record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -309,6 +350,20 @@ pub struct EvidenceRecord {
     /// Process exit code of the executed command, when run here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
+    /// Wall-clock duration of the executed command in milliseconds,
+    /// when the support was produced by a local run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    /// SHA-256 hex of the captured command output (stdout followed by
+    /// stderr), when the support was produced by a local run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_digest: Option<String>,
+    /// Idempotent receipt identity of the local run, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_id: Option<String>,
+    /// How the locally executed command terminated, when run here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub termination: Option<RunTermination>,
     /// Artifact locators (paths or URLs). References only: this
     /// product never duplicates an artifact store (scope limit).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -382,6 +437,16 @@ impl EvidenceRecord {
         }
         if !is_optional_clean(&self.code_revision, MAX_TEXT_FIELD_LEN) {
             return Err(EvidenceError::InvalidField("codeRevision"));
+        }
+        if self
+            .output_digest
+            .as_deref()
+            .is_some_and(|digest| !is_sha256_hex(digest))
+        {
+            return Err(EvidenceError::InvalidField("outputDigest"));
+        }
+        if !is_optional_clean(&self.receipt_id, 512) {
+            return Err(EvidenceError::InvalidField("receiptId"));
         }
         if !is_clean_token(&self.producer, MAX_TEXT_FIELD_LEN) {
             return Err(EvidenceError::InvalidField("producer"));

@@ -427,6 +427,77 @@ async fn ac2_evidence_record_symlink_no_path_leak_hosted() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_run_receipts_record_symlink_no_path_leak_hosted() {
+    // R12-RUN: the runs endpoint reads the same evidence record file
+    // as the evidence read, so it applies the same record-file
+    // defense. A symlinked evidence record escaping the project root
+    // answers the uniform 404 with no path and no outside content.
+    {
+        let root = copy_fixture("fix4-evidence-file");
+        let outside = temp_root("fix4-runs-file-outside");
+        let victim = outside.join("victim.json");
+        std::fs::write(&victim, "FIX4RUNSVICTIMORIGINAL\n").expect("victim");
+        std::fs::create_dir_all(root.join("backlog/.evidence")).expect(".evidence");
+        std::os::unix::fs::symlink(&victim, root.join("backlog/.evidence/TASK-1.json"))
+            .expect("record link");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/tasks/TASK-1/runs",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert!(body.contains("Task not found"), "{body}");
+        assert!(
+            !body.contains("FIX4RUNSVICTIMORIGINAL"),
+            "run receipts read served outside record: {body}"
+        );
+        assert!(
+            !body.contains(&root.display().to_string())
+                && !body.contains(&victim.display().to_string())
+                && !body.contains(&outside.display().to_string()),
+            "run receipts error leaked a server path: {body}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    // Positive control: a clean gated read answers 200 with no
+    // receipts yet (missing record file is not an escape).
+    {
+        let root = copy_fixture("fix4-runs-ok");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/tasks/TASK-1/runs",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 // ---- HDB-33 fifth fix wave: record-family, MCP root, artifact oracle ----
 
 #[cfg(unix)]

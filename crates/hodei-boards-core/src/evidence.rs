@@ -65,7 +65,7 @@ pub use criterion::{criterion_identity, is_sha256_hex, normalize_criterion_text,
 pub use freshness::{support_freshness, FreshnessRequirement, SupportFreshness};
 pub use revisions::{
     EvaluationVerdict, EvidenceError, EvidenceRecord, ExecutionResult, KnowledgeClass, RecordKind,
-    RecordOrigin,
+    RecordOrigin, RunTermination,
 };
 pub use rewrite_pairs::{
     evidence_rewrite_status, parse_post_rewrite_pairs, rewrite_terminal, superseded_by,

@@ -299,6 +299,10 @@ impl FabricPublicationRef {
             verdict: None,
             command: None,
             exit_code: None,
+            duration_ms: None,
+            output_digest: None,
+            receipt_id: None,
+            termination: None,
             artifacts: vec![format!(
                 "fabric-run:{fabric_run_id}/publication:{publication_text}"
             )],

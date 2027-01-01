@@ -139,6 +139,9 @@ pub mod task_edit_command;
 pub mod task_evidence;
 /// Execution outbox and reference delivery use cases (HDB-35).
 pub mod task_execution;
+/// Local verification runs: bounded command execution, durable run
+/// receipt and criterion evidence (R12-RUN).
+pub mod task_run;
 /// Studio execution center over the INT-01 outbox (HDB-329).
 pub mod task_executions;
 /// CLI `task ask` / `task answer` commands extracted from the CLI

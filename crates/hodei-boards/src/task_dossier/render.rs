@@ -137,6 +137,37 @@ pub fn render_plain(view: &DossierView) -> String {
         &view.evidence,
     ));
     out.push('\n');
+    for group in view
+        .evidence
+        .criteria
+        .iter()
+        .chain(view.evidence.historical.iter())
+    {
+        for support in &group.supports {
+            let record = &support.record;
+            if let Some(receipt_id) = &record.receipt_id {
+                out.push_str(&format!(
+                    "  run-receipt {} command={} exit={} result={} termination={} durationMs={} codeRevision={} outputDigest={}\n",
+                    receipt_id,
+                    record.command.as_deref().unwrap_or("-"),
+                    record
+                        .exit_code
+                        .map_or_else(|| "-".to_string(), |code| code.to_string()),
+                    record
+                        .result
+                        .map_or("-", hodei_boards_core::ExecutionResult::as_str),
+                    record
+                        .termination
+                        .map_or("-", hodei_boards_core::RunTermination::as_str),
+                    record
+                        .duration_ms
+                        .map_or_else(|| "-".to_string(), |duration| duration.to_string()),
+                    record.code_revision.as_deref().unwrap_or("-"),
+                    record.output_digest.as_deref().unwrap_or("-")
+                ));
+            }
+        }
+    }
     out.push_str("Criteria:\n");
     for criterion in &view.criteria {
         let candidate = match (&criterion.execution_candidate, &criterion.support_candidate) {
