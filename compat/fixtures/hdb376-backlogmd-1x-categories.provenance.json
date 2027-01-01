@@ -1,0 +1,23 @@
+{
+  "description": "Pre-migration 1.57.4 project whose config uses projects as task categories (Storefront, Billing), generated with the pinned 1.57.4 oracle and edited to keep comments and a custom_key; documents carry legacy tags and tasks carry project fields.",
+  "fixture": "hdb376-backlogmd-1x-categories",
+  "generated_with": [
+    {
+      "commit": "236629be",
+      "name": "Backlog.md oracle pinned by compat/oracle.lock",
+      "version": "1.57.4"
+    }
+  ],
+  "observations": [
+    "backlog/config.yml projects: [Storefront, Billing]",
+    "backlog/docs/doc-1 - Legacy-receipt-guide.md tags: [receipt, legacy]",
+    "backlog/tasks/task-1..3 keep legacy project fields Storefront/Billing"
+  ],
+  "schema": 1,
+  "task": "HDB-376",
+  "tree": {
+    "file_count": 6,
+    "sha256": "62dcc741ca77fd9f01380ca87f1d1a3c039b0179107ebbebd8972f376cdf3cee"
+  },
+  "verify": "python3 compat/runner/hdb376_provenance.py --verify"
+}

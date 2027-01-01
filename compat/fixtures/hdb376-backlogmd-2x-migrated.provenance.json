@@ -1,0 +1,42 @@
+{
+  "description": "Copy of hdb376-backlogmd-1x-categories after the official 2.0.0 binary ran task list on it: categories migrated to config labels, task project fields migrated to labels, document tags migrated to labels, custom_key and comments preserved, AGENTS.md instruction block written.",
+  "fixture": "hdb376-backlogmd-2x-migrated",
+  "generated_with": [
+    {
+      "commit": "236629be",
+      "name": "Backlog.md oracle pinned by compat/oracle.lock",
+      "version": "1.57.4"
+    },
+    {
+      "binary_sha256": "bbfb0070e9b4ca32a8d041b776c8b2d5ac713d2155b451cb6a6994508dd8a674",
+      "commit": "f205765ae432c179cf21d5c634beb1c513032941",
+      "linux_x64_tarball": {
+        "sha256": "dae59d737003dd4351fb6fd912c301cc46966cf7d0471e64db1481ad81565073",
+        "url": "https://registry.npmjs.org/backlog.md-linux-x64/-/backlog.md-linux-x64-2.0.0.tgz"
+      },
+      "name": "Backlog.md official npm distribution",
+      "npm_launcher_tarball": {
+        "sha256": "ff33b445b93416549dd0ce4603dfd62852e3a8c1184b5b51ab594f660f2876ef",
+        "url": "https://registry.npmjs.org/backlog.md/-/backlog.md-2.0.0.tgz"
+      },
+      "source_tarball": {
+        "sha256": "ee983350e30ddd1c15505943e25787f425ffd8976b57df3285f6d2242846883c",
+        "url": "https://codeload.github.com/MrLesk/Backlog.md/tar.gz/refs/tags/v2.0.0"
+      },
+      "tag": "v2.0.0",
+      "version": "2.0.0"
+    }
+  ],
+  "observations": [
+    "backlog/config.yml labels: [Storefront, Billing]",
+    "backlog/docs/doc-1 - Legacy-receipt-guide.md labels: [receipt, legacy]",
+    "comments and custom_key preserved across the 2.0.0 migration"
+  ],
+  "schema": 1,
+  "task": "HDB-376",
+  "tree": {
+    "file_count": 6,
+    "sha256": "c3be93bcf28fde340e5343da1c0000b62a7b3386ebdafccb502dbee02ae6bbdc"
+  },
+  "verify": "python3 compat/runner/hdb376_provenance.py --verify"
+}

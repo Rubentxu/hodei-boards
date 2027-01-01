@@ -335,11 +335,18 @@ impl DecisionStore {
         updated.date = existing.date.clone();
         updated.updated_date = Some(utc_now_timestamp());
         let serialized = serialize_decision(&updated, Some(&original))?;
-        let filename = format!(
-            "{} - {}.md",
-            normalize_decision_id(&updated.id),
-            sanitize_filename(&updated.title)
-        );
+        // Keep the existing on-disk name when the title is unchanged: a
+        // Backlog.md 2.x decision file may omit the ID prefix, and an
+        // edit to its body must not silently rename it or break links.
+        let filename = if updated.title == existing.title && !existing.path.is_empty() {
+            existing.path.clone()
+        } else {
+            format!(
+                "{} - {}.md",
+                normalize_decision_id(&updated.id),
+                sanitize_filename(&updated.title)
+            )
+        };
         validate_flat_filename(&filename)?;
         updated.id = normalize_decision_id(&updated.id);
         updated.path = filename;
