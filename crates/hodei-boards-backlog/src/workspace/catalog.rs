@@ -29,11 +29,13 @@
 //! identity. Renaming the visible project name or changing its
 //! alias never moves the folder. Collisions are resolved at
 //! assignment time by a deterministic rule (see
-//! [`LocalCatalog::rebuild`]): a source-matched existing directory
-//! keeps its name, otherwise projects in canonical-HRN order take
-//! the smallest free derived slug (`-2`, `-3`, … on collision),
-//! and an existing directory owned by another identity is never
-//! stolen or merged.
+//! [`LocalCatalog::rebuild`]): viable slugs from the previous
+//! catalog file are reserved first for projects still in the
+//! caller's list, a source-matched existing directory keeps its
+//! name, otherwise projects in canonical-HRN order take the
+//! smallest free derived slug (`-2`, `-3`, … on collision), and an
+//! existing directory owned by another identity is never stolen
+//! or merged.
 //!
 //! Reassignment policy: [`Project::with_workspace`] in the core
 //! registry silently lets the last assignment win. This catalog
@@ -567,16 +569,28 @@ impl LocalCatalog {
     /// [`LocalCatalog::save`] to persist the result) and without
     /// ever writing inside a project directory.
     ///
-    /// Deterministic slug assignment, in canonical-project-HRN
-    /// order: a project keeps its previous catalogued slug when one
-    /// exists and is still free; otherwise the directory whose
-    /// manifest source matches the project's owning source; the
-    /// assignment is then marked `Present`. Otherwise the project
-    /// takes the smallest free slug derived from its display name
-    /// ([`next_free_slug`]) and is marked `Missing` when no such
-    /// directory exists. Existing directories are never stolen: a
-    /// scanned directory whose source matches no project is adopted
-    /// as a local-only entry under its own name. Projects without
+    /// Deterministic slug assignment: viable slugs from the
+    /// previous catalog file are reserved first, for projects
+    /// still in the caller's list, and never move in this rebuild
+    /// regardless of the HRN order in which new projects arrive.
+    /// A previous slug is viable when no scanned directory bears
+    /// it or the scanned directory's manifest source matches the
+    /// project. Remaining projects, in canonical-project-HRN
+    /// order, take the directory whose manifest source matches
+    /// the project's owning source when it is free; otherwise
+    /// they take the smallest free slug derived from the display
+    /// name ([`next_free_slug`]), avoiding reserved, assigned and
+    /// scanned directory names. Status uses the same criterion
+    /// as [`LocalCatalog::refresh_paths`]: `Present` iff the
+    /// directory for the assigned slug exists; the manifest scan
+    /// anchors slugs and adoption but does not decide status, so
+    /// a folder without a legible manifest does not flap between
+    /// rebuild and refresh. Existing scanned directories are
+    /// never stolen (a previous slug occupied by a scanned
+    /// directory of another source is not viable, and the derived
+    /// fallback avoids scanned names): a scanned directory whose
+    /// source matches no project is adopted as a local-only entry
+    /// under its own name. Projects without
     /// a registry workspace are assigned the implicit personal
     /// workspace, so two projects with the same display name in
     /// different workspaces resolve to independent directories.
@@ -613,7 +627,35 @@ impl LocalCatalog {
         sorted.sort_by_key(|project| project.hrn().canonical());
         sorted.dedup_by_key(|project| project.hrn().canonical());
 
-        let mut assigned_slugs: BTreeSet<String> = BTreeSet::new();
+        // Reserve viable previous slugs before assigning any new
+        // slug. Without this pass a new project with a smaller
+        // canonical HRN could take the base slug of an existing
+        // project whose folder is currently absent (Missing):
+        // nothing on disk would hold the slug, only the previous
+        // file does, and the single-pass HRN order would move it.
+        let mut reserved_slugs: BTreeMap<String, String> = BTreeMap::new();
+        let mut reserved_names: BTreeSet<String> = BTreeSet::new();
+        if let Some(previous_catalog) = previous.as_ref() {
+            for project in &sorted {
+                let canonical = project.hrn().canonical();
+                let Some(entry) = previous_catalog.projects.get(&canonical) else {
+                    continue;
+                };
+                let slug = entry.slug.clone();
+                let source_key = project_source_hrn(project)?;
+                let viable = valid_slug(&slug)
+                    && !reserved_names.contains(&slug)
+                    && scanned_by_name
+                        .get(slug.as_str())
+                        .is_none_or(|local| local.source_key == source_key);
+                if viable {
+                    reserved_names.insert(slug.clone());
+                    reserved_slugs.insert(canonical, slug);
+                }
+            }
+        }
+
+        let mut assigned_slugs: BTreeSet<String> = reserved_names.clone();
         let mut claimed_dirs: BTreeSet<String> = BTreeSet::new();
         let mut assigned_aliases: BTreeSet<String> = BTreeSet::new();
         let mut effective: Vec<Project> = Vec::new();
@@ -646,25 +688,37 @@ impl LocalCatalog {
                 })
                 .map(|local| local.dir_name.clone());
 
-            let previous_slug = previous_entry
-                .map(|entry| entry.slug.clone())
-                .filter(|slug| {
-                    !assigned_slugs.contains(slug)
-                        && scanned_by_name
-                            .get(slug.as_str())
-                            .is_none_or(|local| local.source_key == source_key)
-                });
-            let slug = match previous_slug.or(matched_dir.clone()) {
-                Some(slug) if !assigned_slugs.contains(&slug) => slug,
-                _ => {
-                    let mut taken = assigned_slugs.clone();
-                    taken.extend(scanned_names.iter().cloned());
-                    next_free_slug(&slugify_name(project.name()), &taken)
-                }
+            // Reserved previous slugs win; the manifest-matched
+            // directory only anchors projects without a viable
+            // previous slug (in particular when the previous file
+            // is absent or unreadable), as before.
+            let slug = if let Some(reserved) = reserved_slugs.get(&canonical) {
+                reserved.clone()
+            } else if let Some(matched) = matched_dir.filter(|dir| !assigned_slugs.contains(dir)) {
+                matched
+            } else {
+                let mut taken = assigned_slugs.clone();
+                taken.extend(scanned_names.iter().cloned());
+                next_free_slug(&slugify_name(project.name()), &taken)
             };
             assigned_slugs.insert(slug.clone());
-            let entry_status = if scanned_by_name.contains_key(slug.as_str()) {
+            if scanned_by_name.contains_key(slug.as_str()) {
                 claimed_dirs.insert(slug.clone());
+            }
+            // Same `Present` criterion as `refresh_paths`:
+            // `is_dir` on the assigned slug's directory. The scan
+            // above only anchors slugs and adopts locals, so a
+            // folder with no legible manifest is still Present
+            // here and stays Present after a refresh. Scanned
+            // directories of another identity cannot be marked
+            // this way: reserved slugs occupied by a foreign
+            // scanned dir are not viable, matched dirs carry this
+            // project's source, and the fallback avoids scanned
+            // names.
+            let entry_status = if dirs
+                .projects_dir()
+                .is_some_and(|projects_dir| projects_dir.join(&slug).is_dir())
+            {
                 present += 1;
                 PathStatus::Present
             } else {
@@ -1424,6 +1478,32 @@ fn parse_catalog(content: &str, path: &Path) -> Result<LocalCatalog, CatalogErro
             "missing catalog version: expected `version = 1`".to_string(),
         ));
     }
+    // A hand-edited file must not repeat an alias within one
+    // namespace: no writer in this module can produce that
+    // (`set_*_alias` refuses it and rebuild de-duplicates previous
+    // aliases), so a repeat is unambiguous tampering. An alias
+    // equal to another project's slug is deliberately not rejected
+    // here: slug producers (a manifest-matched folder or the
+    // derived fallback) do not consult aliases, so a file written
+    // by this module can carry that combination, and
+    // `resolve_project` precedence (HRN, then alias, then slug)
+    // keeps it deterministic.
+    let mut project_aliases: BTreeSet<String> = BTreeSet::new();
+    for entry in catalog.projects.values() {
+        if let Some(alias) = &entry.alias {
+            if !project_aliases.insert(alias.clone()) {
+                return Err(invalid(format!("duplicate project alias {alias:?}")));
+            }
+        }
+    }
+    let mut workspace_aliases: BTreeSet<String> = BTreeSet::new();
+    for entry in catalog.workspaces.values() {
+        if let Some(alias) = &entry.alias {
+            if !workspace_aliases.insert(alias.clone()) {
+                return Err(invalid(format!("duplicate workspace alias {alias:?}")));
+            }
+        }
+    }
     for (group_canonical, member) in pending_members {
         let group = catalog
             .groups
@@ -2086,6 +2166,120 @@ mod tests {
                 .expect("bang project")
                 .slug,
             "local"
+        );
+        cleanup(&dirs);
+    }
+
+    #[test]
+    fn rebuild_reserves_previous_slug_of_missing_project_against_new_lower_hrn() {
+        let dirs = temp_dirs("reserve-previous-slug");
+        let ws = make_workspace("ws-a", "Alpha");
+        // A sorts after B by canonical HRN but was catalogued first.
+        let proj_a = make_project("core-z", "Core", "src-z", Some(&ws));
+        let proj_b = make_project("core-a", "Core", "src-a", Some(&ws));
+
+        // First catalogue A alone: it takes `core` and its folder
+        // stays absent (Missing), so nothing durable holds the slug
+        // besides the previous catalog file.
+        let (catalog, report) = LocalCatalog::rebuild(&dirs, &[ws.clone()], &[proj_a.clone()], &[])
+            .expect("rebuild with a only");
+        assert_eq!(report.projects_missing, 1);
+        assert_eq!(
+            catalog
+                .resolve_project(&proj_a.hrn().canonical())
+                .expect("a catalogued")
+                .slug,
+            "core"
+        );
+        catalog.save(&dirs).expect("save previous catalog");
+
+        // A new project B with a smaller HRN and the same visible
+        // name arrives. B must not take A's reserved `core`.
+        let (rebuilt, report) =
+            LocalCatalog::rebuild(&dirs, &[ws], &[proj_b.clone(), proj_a.clone()], &[])
+                .expect("rebuild with a and b");
+        assert_eq!(report.projects_missing, 2);
+        let entry_a = rebuilt
+            .resolve_project(&proj_a.hrn().canonical())
+            .expect("a rebuilt");
+        let entry_b = rebuilt
+            .resolve_project(&proj_b.hrn().canonical())
+            .expect("b rebuilt");
+        assert_eq!(entry_a.slug, "core", "previous slug is for life");
+        assert_eq!(entry_a.status, PathStatus::Missing);
+        assert_ne!(entry_b.slug, "core", "new lower-HRN project stole the slug");
+        assert_eq!(entry_b.slug, "core-2");
+        cleanup(&dirs);
+    }
+
+    #[test]
+    fn rebuild_marks_present_folder_without_readable_manifest_like_refresh() {
+        let dirs = temp_dirs("present-without-manifest");
+        let ws = make_workspace("ws-a", "Alpha");
+        let project = make_project("core-a", "Core", "src-a", Some(&ws));
+
+        // Catalogue first with no folder: slug `core`, Missing.
+        let (catalog, _) = LocalCatalog::rebuild(&dirs, &[ws.clone()], &[project.clone()], &[])
+            .expect("rebuild without folder");
+        catalog.save(&dirs).expect("save catalog");
+
+        // The folder appears but its manifest carries no legible
+        // source_key, so the scan cannot anchor identity from it.
+        let root = dirs.managed_project_path("core").expect("managed path");
+        fs::create_dir_all(root.join("tasks")).expect("seed folder");
+        fs::write(
+            root.join(PROJECT_MANIFEST_FILE),
+            "version = 1\nsource_key = \"not-a-hrn\"\n",
+        )
+        .expect("seed unreadable manifest");
+
+        let (mut rebuilt, report) = LocalCatalog::rebuild(&dirs, &[ws], &[project.clone()], &[])
+            .expect("rebuild with folder");
+        assert_eq!(report.projects_present, 1);
+        assert_eq!(report.projects_missing, 0);
+        assert_eq!(report.locals_adopted, 0);
+        let entry = rebuilt
+            .resolve_project(&project.hrn().canonical())
+            .expect("entry");
+        assert_eq!(entry.slug, "core");
+        assert_eq!(entry.status, PathStatus::Present);
+
+        // Refresh agrees: no Missing -> Present flapping.
+        let refresh = rebuilt.refresh_paths(&dirs).expect("refresh");
+        assert_eq!(refresh, RefreshReport::default());
+        assert_eq!(
+            rebuilt
+                .resolve_project(&project.hrn().canonical())
+                .expect("entry after refresh")
+                .status,
+            PathStatus::Present
+        );
+        cleanup(&dirs);
+    }
+
+    #[test]
+    fn catalog_file_with_duplicate_project_alias_is_rejected() {
+        let dirs = temp_dirs("duplicate-alias");
+        let ws = make_workspace("ws-a", "Alpha");
+        let proj_a = make_project("core-a", "Core A", "src-a", Some(&ws));
+        let proj_b = make_project("core-b", "Core B", "src-b", Some(&ws));
+        let ws_hrn = ws.hrn().canonical();
+        let path = dirs.catalog_file().expect("catalog path");
+        seed_file(
+            &path,
+            &format!(
+                "version = 1\nworkspace = \"{ws_hrn}|\"\nproject = \"{}|{ws_hrn}|mine|core-a|missing\"\nproject = \"{}|{ws_hrn}|mine|core-b|missing\"\n",
+                proj_a.hrn().canonical(),
+                proj_b.hrn().canonical()
+            ),
+        );
+        let error = LocalCatalog::load(&dirs).expect_err("duplicate alias must be rejected");
+        assert!(
+            matches!(
+                error,
+                CatalogError::Dirs(DirsError::InvalidPersonalFile { .. })
+            ),
+            "{error}"
         );
         cleanup(&dirs);
     }
