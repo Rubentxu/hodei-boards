@@ -3,9 +3,10 @@
 //!
 //! This module is the public facade: responsibilities live in private
 //! submodules (`manifest`, `discovery`, `promotion`, `dirs`,
-//! `worktrees`, `import_preview`) and every public item keeps its
+//! `worktrees`, `import_preview`, `catalog`) and every public item keeps its
 //! historical `workspace::` path through the re-exports below.
 
+mod catalog;
 mod dirs;
 mod discovery;
 mod import_preview;
@@ -13,6 +14,11 @@ mod manifest;
 mod promotion;
 mod worktrees;
 
+pub use catalog::{
+    personal_workspace_for, CatalogError, GroupEntry, LocalCatalog, LocalProjectEntry, PathStatus,
+    ProjectEntry, ReassignmentPolicy, RebuildReport, RefreshReport, WorkspaceEntry,
+    PERSONAL_WORKSPACE_NAME, PERSONAL_WORKSPACE_PATH,
+};
 pub use dirs::{
     app_dirs, clear_cache, credential_account, load_instance_aliases, load_personal_preferences,
     resolve_boards_dirs_with, save_personal_preferences, valid_account_segment, BoardsDirs,

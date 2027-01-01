@@ -191,6 +191,27 @@ impl BoardsDirs {
         self.config_app_dir().map(|dir| dir.join("instances.toml"))
     }
 
+    /// File holding the personal local catalog (`catalog.toml`): the
+    /// rebuildable index from local aliases and managed-project
+    /// directory slugs to core registry identities
+    /// (`Workspace`/`Project`/`ProjectGroup` HRNs). It lives beside
+    /// the other per-user registries in the config home; losing it
+    /// loses only the index, never project data, which rebuilds from
+    /// the registry records and the real directories under
+    /// [`Self::projects_dir`].
+    #[must_use]
+    pub fn catalog_file(&self) -> Option<PathBuf> {
+        self.config_app_dir().map(|dir| dir.join("catalog.toml"))
+    }
+
+    /// Directory holding every managed local project root
+    /// (`<data>/hodei/boards/projects`), one `<slug>` subdirectory
+    /// per project (see [`Self::managed_project_path`]).
+    #[must_use]
+    pub fn projects_dir(&self) -> Option<PathBuf> {
+        self.data_app_dir().map(|dir| dir.join("projects"))
+    }
+
     fn require_instances_dir(&self) -> Result<PathBuf, DirsError> {
         self.instances_dir().ok_or(DirsError::HomeUnavailable)
     }
@@ -239,8 +260,8 @@ impl BoardsDirs {
                 value: slug.to_string(),
             });
         }
-        let data_dir = self.data_app_dir().ok_or(DirsError::HomeUnavailable)?;
-        Ok(data_dir.join("projects").join(slug))
+        let projects_dir = self.projects_dir().ok_or(DirsError::HomeUnavailable)?;
+        Ok(projects_dir.join(slug))
     }
 
     /// Personal preferences path for one account: the descriptor
