@@ -1825,15 +1825,21 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   (resultado de ejecutar el binario oficial 2.0.0 sobre la anterior). Cada
   fixture lleva su `.provenance.json` con URLs, SHA-256 y digest de árbol;
   `python3 compat/runner/hdb376_provenance.py --verify` es el comando
-  reproducible.
+  reproducible. Los comandos literales de adquisición (npm/curl, URLs y
+  SHA-256) están en `docs/compatibilidad-backlog-md-2x.md`.
 - **Recibo.** `python3 compat/runner/hdb376_receipt.py [--candidate-bin <bin>]
   [--oracle-bin <1.57.4>] [--oracle-2x-bin <2.0.0>]` ejecuta suites selectas
   (backlog lib, decisiones, documentos, config, hitos, import preview,
-  managed local project, core registry, mcp_stdio), escenarios CLI sobre
-  copias de los fixtures y la validación de matriz/documentación; escribe
-  `compat/evidence/hdb-376/receipt.json` con veredicto por AC y por DoD.
-  `--oracle-2x-bin` es opcional: sin él el diferencial estructural 2.0.0 es
-  `NOT_RUN`.
+  managed local project, store local project, core registry, mcp_stdio),
+  escenarios CLI sobre copias de los fixtures y la validación de
+  matriz/documentación; escribe `compat/evidence/hdb-376/receipt.json` con
+  veredicto por AC y por DoD. La matriz y el recibo comparten el mismo
+  conjunto exacto de casos y recuento, y `notRun` excluye cualquier caso
+  ejecutado y aprobado. `--oracle-2x-bin` es opcional: la evidencia anclada
+  lo pasa y exige PASS; sin él el diferencial estructural 2.0.0 queda
+  `NOT_RUN` y solo entonces entra en `notRun`. La suite
+  `managed_local_project` cubre el export Markdown y `hodei-boards-store`
+  `local_project` cubre la importación y el round-trip.
 - **Contrato Rust.** `hodei_boards_backlog::read_backlogmd_v2_workspace`
   resuelve los mounts de `backlog/config.yml` en solo lectura (no confunde
   categorías 1.57.4 con mounts, no escribe, no crea manifiesto ni locks) y

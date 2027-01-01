@@ -35,7 +35,7 @@
     "command": "python3 compat/runner/hdb376_receipt.py",
     "optionalFlags": {
       "--candidate-bin": "binario candidato a validar (por defecto target/debug/hodei-boards)",
-      "--oracle-2x-bin": "binario oficial Backlog.md 2.0.0 para el diferencial estructural opcional"
+      "--oracle-2x-bin": "binario oficial Backlog.md 2.0.0 para el diferencial estructural; la evidencia anclada lo pasa y exige PASS, sin el el caso queda NOT_RUN"
     },
     "evidence": "compat/evidence/hdb-376/receipt.json",
     "provenanceCommand": "python3 compat/runner/hdb376_provenance.py --verify"
@@ -65,7 +65,7 @@
       "area": "contract",
       "kind": "artifact",
       "expect": "PASS",
-      "description": "La matriz, la documentación y el recibo resuelven todos los casos y declaran las divergencias y NOT_RUN."
+      "description": "La matriz y el recibo coinciden en el conjunto exacto de casos y recuento; cada expectativa resuelve y las divergencias y NOT_RUN se declaran sin solaparse con lo ejecutado."
     },
     {
       "id": "suite_backlog_lib",
@@ -163,7 +163,18 @@
       "kind": "cargo-test",
       "command": "cargo test -p hodei-boards --test managed_local_project",
       "expect": "PASS",
-      "description": "Export/import XDG explicitos del proyecto gestionado y checkout intacto."
+      "description": "Export XDG explicito (export_markdown) del proyecto gestionado y checkout intacto; la importacion Markdown se cubre en suite_store_local_project."
+    },
+    {
+      "id": "suite_store_local_project",
+      "ac": [
+        "AC5"
+      ],
+      "area": "crates",
+      "kind": "cargo-test",
+      "command": "cargo test -p hodei-boards-store --test local_project",
+      "expect": "PASS",
+      "description": "API explicita LocalProject::export_markdown/import_markdown: ida y vuelta preserva dependencias y claves desconocidas, no duplica tareas y revierte reimportaciones antiguas."
     },
     {
       "id": "suite_core_registry",
@@ -349,8 +360,9 @@
       ],
       "area": "baseline-2.0.0",
       "kind": "optional",
-      "expect": "NOT_RUN",
-      "description": "Diferencial estructural con el binario oficial 2.0.0 (requiere --oracle-2x-bin)."
+      "expect": "PASS",
+      "optionalInput": "--oracle-2x-bin",
+      "description": "Diferencial estructural con el binario oficial 2.0.0; la evidencia anclada lo ejecuta con --oracle-2x-bin y exige PASS. Sin ese binario el script lo registra NOT_RUN y lo anade a notRun solo si no se ejecuto."
     },
     {
       "id": "mcp_extension_available",
@@ -370,7 +382,17 @@
       "area": "xdg",
       "kind": "cli",
       "expect": "PASS",
-      "description": "Las lecturas no escriben en XDG; export/import markdown solo existen como API explicita."
+      "description": "Las lecturas no escriben en XDG; export/import markdown solo existen como API explicita (export en suite_managed_local_project; import y round-trip en suite_store_local_project)."
+    },
+    {
+      "id": "logical_workspace_not_redefined_by_2x_mounts",
+      "ac": [
+        "AC5"
+      ],
+      "area": "workspace",
+      "kind": "cli",
+      "expect": "PASS",
+      "description": "Los mounts 2.x de config.yml no crean backlog-workspace.yml y el registro logico HDB-381 (core registry) sigue separado y autoritativo."
     },
     {
       "id": "fmt_owned_files_check",
@@ -386,10 +408,6 @@
   ],
   "notRun": [
     {
-      "id": "oracle_2x_structural_differential",
-      "reason": "Solo se ejecuta cuando se pasa --oracle-2x-bin con el binario oficial 2.0.0; su ausencia no se cuenta como PASS."
-    },
-    {
       "id": "groma_architecture_view",
       "reason": "Backlog.md 2.x incluye vistas de arquitectura Groma; Hodei no las implementa ni las sirve y nunca trata Groma como autoridad."
     },
@@ -399,7 +417,7 @@
     },
     {
       "id": "cli_xdg_export_import",
-      "reason": "No existe comando CLI de import/export XDG; la API explicita es LocalProject::export_markdown/import_markdown (cubierta por managed_local_project)."
+      "reason": "No existe comando CLI de import/export XDG; la API explicita es LocalProject::export_markdown/import_markdown (export cubierto por suite_managed_local_project; import y round-trip por suite_store_local_project)."
     },
     {
       "id": "backlogmd_2x_cli_json_schema_v2",
@@ -415,7 +433,7 @@
     },
     {
       "id": "workspace_clippy",
-      "reason": "No se ejecuta clippy del workspace completo; se ejecuta cargo fmt --check y las suites selectas."
+      "reason": "No se ejecuta clippy del workspace completo; se ejecuta rustfmt --check sobre los ficheros Rust tocados y las suites selectas."
     },
     {
       "id": "workspace_cargo_fmt_check",

@@ -14,13 +14,16 @@ El recibo `compat/evidence/hdb-376/receipt.json` lo escribe
 `compat/runner/hdb376_receipt.py`. Ejecuta suites selectas del workspace
 (`hodei-boards-backlog --lib`, `decisions_journey`, `documents_journey`,
 `config_journey`, `milestones_journey`, `import_preview`,
-`managed_local_project`, `hodei-boards-core registry` y `mcp_stdio`),
-escenarios CLI sobre copias temporales de los fixtures 2.x, migrado y 1.57.4
-con categorias, la verificación de procedencia de los fixtures, el
-`run_compat.py oracle-selfcheck` del oráculo 1.57.4 y, si se pasa
-`--oracle-2x-bin`, un diferencial estructural contra el binario oficial
-2.0.0. Valida además que cada caso de la matriz
-`compat/parity/backlog-md-2x.json` resuelve en el recibo y que las
+`managed_local_project` (solo export Markdown),
+`hodei-boards-store --test local_project` (importacion y round-trip),
+`hodei-boards-core registry` y `mcp_stdio`), escenarios CLI sobre copias
+temporales de los fixtures 2.x, migrado y 1.57.4 con categorias, la
+verificación de procedencia de los fixtures, el `run_compat.py
+oracle-selfcheck` del oráculo 1.57.4 y, si se pasa `--oracle-2x-bin`, un
+diferencial estructural contra el binario oficial 2.0.0 (la evidencia anclada
+lo ejecuta y exige PASS; sin ese binario el caso queda NOT_RUN y solo entonces
+entra en `notRun`). Valida además que la matriz y el recibo comparten el mismo
+conjunto exacto de casos y recuento (sin casos PASS en `notRun`) y que las
 divergencias DIV-01..DIV-12 están declaradas en
 `docs/compatibilidad-backlog-md-2x.md`.
 

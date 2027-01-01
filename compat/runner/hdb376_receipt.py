@@ -63,7 +63,10 @@ SUITES = [
      "public import preview stays green and only inventories"),
     ("suite_managed_local_project", ["AC5"],
      ["test", "-p", "hodei-boards", "--test", "managed_local_project"],
-     "explicit XDG export/import of a managed project leaves the checkout untouched"),
+     "explicit XDG export of a managed project leaves the checkout untouched (markdown import lives in suite_store_local_project)"),
+    ("suite_store_local_project", ["AC5"],
+     ["test", "-p", "hodei-boards-store", "--test", "local_project"],
+     "explicit LocalProject export/import markdown round-trip preserves dependencies and unknowns without duplicates"),
     ("suite_core_registry", ["AC5"],
      ["test", "-p", "hodei-boards-core", "registry"],
      "logical Workspace registry (HDB-381) stays green and separate from physical mounts"),
@@ -847,9 +850,17 @@ def scenario(binary: Path, test_results: dict[str, str], oracle_2x_bin: Path | N
             help_proc = run_bin(binary, root, ["--help"], xdg)
             assert help_proc.returncode == 0
             assert not re.search(r"^  (import|export)\b", help_proc.stdout, re.M), "no implicit markdown CLI import/export"
-            assert "managed_project_composes_xdg_data_home_store_and_markdown_profile" in test_results, test_results.keys()
-            assert test_results["managed_project_composes_xdg_data_home_store_and_markdown_profile"] == "PASS"
-            return {"xdg_files": xdg_files(xdg), "api_suite": "managed_local_project"}
+            for test_name in [
+                "managed_project_composes_xdg_data_home_store_and_markdown_profile",
+                "export_reimport_preserves_dependencies_unknowns_and_never_duplicates",
+                "reimporting_earlier_bytes_rolls_back_without_duplicates",
+            ]:
+                assert test_results.get(test_name) == "PASS", (test_name, test_results.get(test_name))
+            return {
+                "xdg_files": xdg_files(xdg),
+                "export_suite": "managed_local_project",
+                "import_suite": "hodei-boards-store local_project",
+            }
         finally:
             shutil.rmtree(root.parent, ignore_errors=True)
 
@@ -881,6 +892,20 @@ def scenario(binary: Path, test_results: dict[str, str], oracle_2x_bin: Path | N
     return cases
 
 
+def receipt_not_run(cases: list[dict], matrix: dict) -> list[dict]:
+    executed = {case["id"] for case in cases if case["status"] == "PASS"}
+    entries = [item for item in matrix.get("notRun", []) if item["id"] not in executed]
+    seen = {item["id"] for item in entries}
+    for case in cases:
+        if case["status"] == "NOT_RUN" and case["id"] not in seen:
+            entries.append({
+                "id": case["id"],
+                "reason": case.get("title", "not executed in this run"),
+            })
+            seen.add(case["id"])
+    return entries
+
+
 def validate_matrix(cases: list[dict]):
     if not MATRIX.is_file():
         raise AssertionError(f"missing matrix {MATRIX}")
@@ -897,22 +922,41 @@ def validate_matrix(cases: list[dict]):
     actual["matrix_contract_and_divergences_declared"] = "PASS"
     missing = sorted(expected_ids - set(actual))
     assert not missing, f"matrix cases missing from receipt: {missing}"
+    undeclared = sorted(set(actual) - expected_ids)
+    assert not undeclared, f"receipt cases missing from matrix: {undeclared}"
+    assert len(matrix["cases"]) == len(actual), (
+        f"matrix cases {len(matrix['cases'])} != receipt cases {len(actual)}"
+    )
     outcomes = []
     for case in matrix["cases"]:
         status = actual[case["id"]]
         if case["expect"] == "PASS":
-            assert status == "PASS", f"{case['id']} expected PASS, got {status}"
+            if case.get("optionalInput") and status == "NOT_RUN":
+                assert case["optionalInput"], case["id"]
+            else:
+                assert status == "PASS", f"{case['id']} expected PASS, got {status}"
         else:
             assert status in ("NOT_RUN", "PASS"), f"{case['id']} unexpected status {status}"
         outcomes.append({"id": case["id"], "expect": case["expect"], "actual": status})
     not_run_ids = {item["id"] for item in matrix["notRun"]}
     assert "groma_architecture_view" in not_run_ids
-    assert "oracle_2x_structural_differential" in not_run_ids
     assert "cli_xdg_export_import" in not_run_ids
+    assert "oracle_2x_structural_differential" not in not_run_ids, (
+        "oracle_2x_structural_differential is an optionalInput case, not static NOT_RUN"
+    )
+    static_overlap = sorted(expected_ids & not_run_ids)
+    assert not static_overlap, f"cases and notRun overlap in matrix: {static_overlap}"
+    executed_ids = {case["id"] for case in cases if case["status"] == "PASS"}
+    overlap = sorted(executed_ids & not_run_ids)
+    assert not overlap, f"cases both PASS and declared notRun: {overlap}"
+    dynamic_not_run = receipt_not_run(cases, matrix)
+    dynamic_ids = {item["id"] for item in dynamic_not_run}
+    assert not (executed_ids & dynamic_ids), "executed PASS case leaked into receipt notRun"
     return {
         "cases": len(matrix["cases"]),
+        "receiptCases": len(actual),
         "divergences": len(matrix["divergences"]),
-        "notRun": sorted(not_run_ids),
+        "notRun": sorted(dynamic_ids),
         "outcomes": outcomes,
     }
 
@@ -934,7 +978,7 @@ def main() -> int:
 
     cargo = shutil.which("cargo-lim") or shutil.which("cargo") or "cargo"
     cargo_env = dict(os.environ)
-    cargo_env["CARGO_TARGET_DIR"] = str(REPO / "target")
+    cargo_env["CARGO_TARGET_DIR"] = os.environ.get("CARGO_TARGET_DIR", str(REPO / "target"))
     cargo_env.setdefault("CARGO_NET_OFFLINE", "true")
 
     for name, acs, args_, title in SUITES:
@@ -1051,16 +1095,16 @@ def main() -> int:
         "cases": cases,
         "acVerdicts": acs,
         "divergences": matrix.get("divergences", []),
-        "notRun": matrix.get("notRun", []),
+        "notRun": receipt_not_run(cases, matrix),
         "limits": [
-            "La validacion es acotada: suites seleccionadas de backlog, core registry, import preview, managed local project y mcp_stdio; no se ejecuta cargo test --workspace ni PipelineK completo.",
-            "El diferencial contra el binario oficial 2.0.0 solo se ejecuta si se pasa --oracle-2x-bin; sin el queda NOT_RUN y no cuenta como PASS.",
+            "La validacion es acotada: suites seleccionadas de backlog, core registry, import preview, managed local project, hodei-boards-store local_project y mcp_stdio; no se ejecuta cargo test --workspace ni PipelineK completo.",
+            "El diferencial contra el binario oficial 2.0.0 se ejecuta cuando se pasa --oracle-2x-bin (la evidencia anclada lo incluye y exige PASS); sin ese binario queda NOT_RUN y solo entonces aparece en notRun.",
             "Groma se conserva en bytes; no se portan vistas de arquitectura, servidor ni visor Groma y nunca se interpreta como autoridad.",
             "Hodei no ejecuta la migracion automatica 1.x->2.x: lee fixtures ya migrados, preserva claves ajenas y nunca reintroduce projects al editar.",
             "Las vistas JSON mantienen schemaVersion 1; el esquema v2 de Backlog.md 2.x no se reclama.",
             "completed/ de 2.x se lee como Done archivada (archived: true), sin reclasificar tareas ni reescribir su ruta.",
             "Claves desconocidas de 2.x (field_updated_at, workflow_history, labels de documento) se conservan como bloques crudos; al reserializar pueden reubicarse despues de las claves gestionadas sin perder bytes de contenido.",
-            "No hay CLI de import/export markdown desde XDG: la via explicita es LocalProject::export_markdown/import_markdown.",
+            "No hay CLI de import/export markdown desde XDG: la via explicita es LocalProject::export_markdown/import_markdown (export en suite_managed_local_project; import y round-trip en suite_store_local_project).",
             "No se ejecuta workspace_clippy ni cargo fmt --all -- --check: la base c1a655e1 tiene diffs previos de rustfmt ajenos; el formato se comprueba con rustfmt --check --config skip_children=true sobre los ficheros Rust tocados.",
         ],
     }
