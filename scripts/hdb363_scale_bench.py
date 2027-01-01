@@ -44,6 +44,9 @@ from pathlib import Path
 SCALES = [1000, 10000, 100000]
 
 # Budgets fixed before running (documented in compat/evidence/hdb-363/README.md).
+# Declared 2027-01-01 before the adef6a79 re-measurement run: the ten
+# budgets of the first measurement plus idleRssGrowthPct. No budget is
+# relaxed after seeing results; misses are reported as deviations.
 BUDGETS = {
     "warmP95Ms": 1000.0,
     "coldCacheBuildMs": 20000.0,
@@ -54,6 +57,7 @@ BUDGETS = {
     "boardApiEntryBytes": 256 * 1024,
     "fullCorpusApiRequests": 0,
     "boardBrowserTransferPctOfCorpusAtMaxScale": 1.0,
+    "idleRssGrowthPct": 10.0,
 }
 
 BOARD_ENTRY = [
@@ -67,6 +71,7 @@ WARM_ENDPOINTS = BOARD_ENTRY + [
     ("cards_global", "/api/board/cards?limit=20"),
     ("history_all", "/api/history/tasks?limit=20"),
     ("history_completed", "/api/history/tasks?scope=completed&limit=20"),
+    ("history_archived", "/api/history/tasks?scope=archived&limit=20"),
 ]
 
 CONFIG = """project_name: "HDB-363 Synthetic"
@@ -92,20 +97,24 @@ BASE_TIME = dt.datetime(2026, 1, 1, 0, 0, 0, tzinfo=dt.timezone.utc)
 
 
 def classify(position: int) -> str:
-    """Distribution by position: 58% To Do, 30% In Progress, 7% Done active, 5% archived."""
+    """Distribution by position: 55% To Do, 27% In Progress, 7% Done active,
+    5% archived (archive/tasks with stamps), 6% legacy (completed/ without
+    any lifecycle stamp, so their event date reads as Unknown)."""
     mod = position % 100
-    if mod < 58:
+    if mod < 55:
         return "todo"
-    if mod < 88:
+    if mod < 82:
         return "doing"
-    if mod < 95:
+    if mod < 89:
         return "done"
-    return "archived"
+    if mod < 94:
+        return "archived"
+    return "legacy"
 
 
 def task_text(position: int) -> tuple[str, bool, str]:
     kind = classify(position)
-    status = {"todo": "To Do", "doing": "In Progress", "done": "Done", "archived": "Done"}[kind]
+    status = {"todo": "To Do", "doing": "In Progress", "done": "Done", "archived": "Done", "legacy": "Done"}[kind]
     assignee = ("ana", "bob", "carol")[position % 3]
     label = ("backend", "frontend", "ops")[position % 3]
     lines = [
@@ -122,6 +131,7 @@ def task_text(position: int) -> tuple[str, bool, str]:
     ]
     if kind in ("todo", "doing", "done"):
         lines.append(f"ordinal: {position}")
+    # legacy: deliberately no completed_at/archived_at stamps (Unknown date)
     if kind in ("done", "archived"):
         completed = BASE_TIME + dt.timedelta(seconds=position * 10)
         stamp = completed.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -144,28 +154,32 @@ def task_text(position: int) -> tuple[str, bool, str]:
         f"- [ ] Criterion {position}",
         "",
     ]
-    return "\n".join(lines), kind == "archived", kind
+    if position % 10 == 0:
+        # A checked second item exercises checklist counts on cards.
+        lines[-2:-2] = [f"- [x] Checked criterion {position}", ""]
+    return "\n".join(lines), kind in ("archived", "legacy"), kind
 
 
 def generate_corpus(root: Path, count: int) -> dict:
     if root.exists():
         shutil.rmtree(root)
     backlog = root / "backlog"
-    for sub in ("tasks", "archive/tasks", "drafts", "docs", "decisions", "milestones", ".locks"):
+    for sub in ("tasks", "archive/tasks", "completed", "drafts", "docs", "decisions", "milestones", ".locks"):
         (backlog / sub).mkdir(parents=True, exist_ok=True)
     (backlog / "config.yml").write_text(CONFIG, encoding="utf-8")
 
     tasks_dir = backlog / "tasks"
     archive_dir = backlog / "archive/tasks"
+    legacy_dir = backlog / "completed"
 
     def write_one(position: int) -> tuple[int, bool, str]:
-        text, archived, kind = task_text(position)
-        directory = archive_dir if archived else tasks_dir
+        text, _archived, kind = task_text(position)
+        directory = {"archived": archive_dir, "legacy": legacy_dir}.get(kind, tasks_dir)
         file = directory / f"task-{position} - Synthetic task {position}.md"
         file.write_text(text, encoding="utf-8")
-        return len(text.encode("utf-8")), archived, kind
+        return len(text.encode("utf-8")), _archived, kind
 
-    by_status = {"todo": 0, "doing": 0, "done": 0, "archived": 0}
+    by_status = {"todo": 0, "doing": 0, "done": 0, "archived": 0, "legacy": 0}
     total_bytes = 0
     started = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
@@ -328,6 +342,8 @@ def http_get(port: int, path: str, timeout: float = 300.0) -> dict:
             info["items"] = len(page.get("items", [])) if isinstance(page.get("items"), list) else None
             info["totalVisible"] = page.get("totalVisible")
             info["hasNextCursor"] = page.get("nextCursor") is not None
+            if page.get("nextCursor") is not None:
+                info["nextCursor"] = page["nextCursor"]
         except Exception:
             pass
     return info
@@ -417,11 +433,24 @@ def trace_phase(binary: Path, corpus_root: Path, scale_dir: Path, expected_files
     warm_log = scale_dir / "strace-warm.log"
     server = start_server(binary, corpus_root, cache, strace_log=warm_log)
     warm_entries = [http_get(server["port"], path) for _, path in BOARD_ENTRY]
+    # Second page (via the first page cursor): enrichment cost must not
+    # depend on reaching this page either. Walking to the last page is
+    # not attempted: every page load is O(N) server-side (see README),
+    # so a full cursor walk at 100,000 would be O(N^2) by construction.
+    second_page = None
+    cursor = warm_entries[1].get("nextCursor")
+    if cursor:
+        import urllib.parse
+
+        path2 = "/api/board/cards?statusId=To%20Do&limit=20&after=" + urllib.parse.quote(cursor, safe="")
+        second_page = http_get(server["port"], path2)
+        second_page = {k: second_page[k] for k in ("path", "status", "ms", "bytes", "items", "totalVisible")}
     stop_server(server)
     warm_counts = count_md_opens(warm_log, corpus_root)
     result["warm"] = {
         "trace": str(warm_log),
         "entries": [{k: e[k] for k in ("path", "status", "ms", "bytes")} for e in warm_entries],
+        "secondPage": second_page,
         **warm_counts,
         "requestMdOpens": (warm_counts["mdOpens"] - (baseline["mdOpens"] or 0)) if warm_counts["mdOpens"] is not None else None,
     }
@@ -560,6 +589,24 @@ def run_scale(
     server = start_server(binary, corpus_root, cache_dir)
     warm_start_ms = server["readyMs"]
     warm_entries = [http_get(server["port"], path) for _, path in BOARD_ENTRY]
+    # Background-download check (AC2): after the board entry flow the
+    # harness issues no further request and waits; any server-side
+    # catch-up work would show up as RSS growth during the wait. The
+    # browser probe's request list is the primary evidence (no
+    # /api/tasks or /api/search at all); this is the server-side twin.
+    rss_before_idle = rss_kb(server["pid"])
+    time.sleep(3)
+    rss_after_idle = rss_kb(server["pid"])
+    _b = rss_before_idle.get("vmRssKb")
+    _a = rss_after_idle.get("vmRssKb")
+    background_check = {
+        "method": "harness issues zero requests and sleeps 3s after the warm board entry; VmRSS sampled before/after via /proc/<pid>/status",
+        "requestsIssuedDuringWait": 0,
+        "waitSeconds": 3,
+        "rssBeforeKb": _b,
+        "rssAfterKb": _a,
+        "rssGrowthPct": round((_a - _b) / _b * 100.0, 2) if _b and _a is not None else None,
+    }
     p95 = {}
     rss_samples = [rss_kb(server["pid"])]
     for name, path in WARM_ENDPOINTS:
@@ -592,6 +639,7 @@ def run_scale(
         "entries": warm_entries,
         "totalMs": round(sum(e["ms"] for e in warm_entries), 3),
         "totalBytes": sum(e["bytes"] for e in warm_entries),
+        "backgroundCheck": background_check,
         "p95": p95,
         "peakRssKb": warm_rss.get("vmHwmKb"),
         "rssAfterLoopsKb": warm_rss.get("vmRssKb"),
@@ -616,6 +664,25 @@ def run_scale(
             print(f"[{scale}] browser {label}: {status}", flush=True)
     stop_server(server)
 
+    # Full-corpus search reference, on its own server run so its cost
+    # never pollutes the board budgets above. Bytes only: this is the
+    # contrast for the board entry flow, not a measured endpoint.
+    search_server = start_server(binary, corpus_root, cache_dir)
+    try:
+        outcome = http_get(search_server["port"], "/api/search?query=Synthetic", timeout=900.0)
+        search_rss = rss_kb(search_server["pid"])
+        search_reference = {
+            "path": "/api/search?query=Synthetic",
+            "status": outcome["status"],
+            "ms": outcome["ms"],
+            "bytes": outcome["bytes"],
+            "peakRssKb": search_rss.get("vmHwmKb"),
+            "note": "separate run after the warm board measurement; excluded from board budgets",
+        }
+    finally:
+        stop_server(search_server)
+    print(f"[{scale}] search reference: {search_reference['bytes']} bytes in {search_reference['ms']} ms", flush=True)
+
     trace = {"notRun": True, "reason": "--skip-trace"} if skip_trace else trace_phase(binary, corpus_root, scale_dir, corpus["files"])
     if not skip_trace:
         print(
@@ -623,7 +690,7 @@ def run_scale(
             flush=True,
         )
 
-    return {"scale": scale, "corpus": corpus, "cold": cold, "warm": warm, "browsers": browsers, "markdownOpens": trace}
+    return {"scale": scale, "corpus": corpus, "cold": cold, "warm": warm, "browsers": browsers, "markdownOpens": trace, "searchReference": search_reference}
 
 
 def evaluate(results: list[dict]) -> dict:
@@ -674,8 +741,14 @@ def evaluate(results: list[dict]) -> dict:
     check("transferencia datos API en /board (navegador, sin shell estatico)", round(max_transfer / 1024.0, 1) if max_transfer else None, BUDGETS["browserBoardTransferKiB"], "KiB")
     check("respuesta API entrada tablero (summary+3 columnas)", round(max_api_entry / 1024.0, 1), BUDGETS["boardApiEntryBytes"] / 1024.0, "KiB")
     check("peticiones API corpus completo en /board (/api/tasks|/api/search)", full_corpus_requests, BUDGETS["fullCorpusApiRequests"], "requests")
+    for result in results:
+        idle = result["warm"].get("backgroundCheck", {}).get("rssGrowthPct")
+        if idle is not None:
+            check(f"crecimiento RSS en reposo tras la entrada ({result['scale']})", idle, BUDGETS["idleRssGrowthPct"], "%")
 
-    # AC2 ratio check at the largest scale.
+    # AC2 ratio check at the largest scale. Partial runs (e.g. --scales 10000
+    # alone) compare against the largest included scale, not 100,000, and can
+    # fail this 1% budget for that reason alone; the full verdict needs all scales.
     largest = max(results, key=lambda r: r["scale"])
     for label, browser in largest["browsers"].items():
         if browser.get("ok") and largest["corpus"]["markdownBytes"]:
@@ -701,7 +774,7 @@ def main() -> int:
     parser.add_argument("--work-dir", default="/var/tmp/hdb363-bench", type=Path, help="outside the repo; corpus and cache live here")
     parser.add_argument("--out", required=True, type=Path, help="measurements JSON output path")
     parser.add_argument("--scales", nargs="+", type=int, default=SCALES)
-    parser.add_argument("--iterations", type=int, default=30)
+    parser.add_argument("--iterations", type=int, default=50)
     parser.add_argument("--probe-script", type=Path, default=Path(__file__).resolve().parent / "hdb363_browser_probe.mjs")
     parser.add_argument("--playwright", default=None, help="playwright module directory")
     parser.add_argument("--skip-browser", action="store_true")
@@ -743,9 +816,12 @@ def main() -> int:
         "environment": environment(),
         "playwrightModule": playwright_module,
         "assumptions": [
-            "Corpus sintetico generado por posicion: 58% To Do, 30% In Progress, 7% Done activas, 5% archivadas; ordinal = posicion; sellos completed_at/archived_at crecientes con la posicion.",
+            "Corpus sintetico generado por posicion (determinista, sin semilla aleatoria: la posicion ES la semilla): 55% To Do, 27% In Progress, 7% Done activas con completed_at, 5% archivadas en archive/tasks con completed_at y archived_at, 6% legacy en completed/ sin ningun sello (fecha Unknown); ordinal = posicion en activas; titulos, etiquetas y responsables rotan por posicion; 1 de cada 10 tareas lleva un segundo criterio marcado para ejercitar conteos de checklist. Claims: no incluidos (sin coste desproporcionado declarado).",
             "No es el backlog real: el backlog real del home repo no se toca; el corpus vive fuera del repo en --work-dir.",
-            "p95 = nearest-rank sobre 30 muestras calientes tras 2 de calentamiento por endpoint; latencias medidas cliente-servidor por HTTP en loopback.",
+            "p50/p95/max = nearest-rank sobre 50 muestras calientes secuenciales tras 2 de calentamiento por endpoint; latencias medidas cliente-servidor por HTTP en loopback, un solo cliente.",
+            "Chequeo de fondo (AC2, lado servidor): tras la entrada en caliente el harness no emite ninguna peticion y espera 3 s; el crecimiento de VmRSS en esa ventana es el presupuesto idleRssGrowthPct. La evidencia primaria sigue siendo la lista de peticiones del navegador (0 a /api/tasks y /api/search).",
+            "Referencia de contraste: GET /api/search?query=Synthetic completo en una ejecucion separada tras la medicion del tablero; sus bytes/RSS no entran en los presupuestos del tablero.",
+            "Modo hosted: el binario local no arranca con HODEI_BOARDS_HOSTED_MODE (fail-closed al inicio), asi que la desviacion hosted se cuantifica en proceso con el arnes de load-stats (tests/hdb363_load_stats.rs), no por HTTP. Segunda pagina del tablero medida en la pasada strace en caliente; la ultima pagina por cursor NO se recorre (cada pagina es O(N) en servidor: recorrerla seria O(N^2) por construccion).",
             "Arranque frio = servidor recien arrancado con cache de lectura vacia (primera peticion construye la cache); caliente = servidor re-arrancado con la cache poblada.",
             "Aperturas de Markdown medidas con strace (openat/open, -f, -y) en ejecuciones dedicadas: se resta la linea base de arranque (el watcher escanea una vez todos los .md antes de escuchar, con o sin cache) para aislar las aperturas por peticion.",
             "Bytes del navegador = transferSize de Resource Timing y de navegacion con cache deshabilitada en contexto nuevo; se separan los datos /api/* del shell estatico (bundle JS/CSS/favicon/HTML), que es constante y no es corpus. DOM y heap via CDP (HeapProfiler.collectGarbage + Runtime.getHeapUsage, Memory.getDOMCounters).",
