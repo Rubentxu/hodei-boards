@@ -78,6 +78,13 @@ pub enum FederationError {
     },
     /// A source adapter reported a provider failure on a mutation path.
     Provider(ProviderFailure),
+    /// The sync cursor fell out of the remote retained window. The
+    /// persisted sequence did not move; the cursor is marked for a
+    /// full snapshot rebuild before the download may resume.
+    CursorExpired {
+        /// First sequence the remote still holds.
+        earliest_available: u64,
+    },
     /// Model validation failed.
     Model(FederationModelError),
     /// Trusted authorization scope failed.
@@ -102,6 +109,10 @@ impl fmt::Display for FederationError {
                 f.write_str("task file changed since it was observed")
             }
             Self::Provider(failure) => write!(f, "provider failure: {failure}"),
+            Self::CursorExpired { earliest_available } => write!(
+                f,
+                "journal cursor expired (earliest available {earliest_available})"
+            ),
             Self::Model(error) => write!(f, "{error}"),
             Self::Hosted(error) => write!(f, "{error}"),
             Self::Storage => f.write_str("federation storage unavailable"),
@@ -451,6 +462,23 @@ pub struct FetchReport {
     pub coverage: CoverageStatus,
     /// Whether an authorized rebuild is required before resuming.
     pub needs_rebuild: bool,
+}
+
+/// Per-stream outcome of a paged initial-copy batch (HDB-389).
+///
+/// Streams are addressed by identity (source HRN plus ref), never by
+/// display name, so homonymous clones stay distinct selections. A
+/// failed stream never rolls back streams that already completed:
+/// their staged rows and cursors stay exactly as persisted, and the
+/// failed stream reports its typed reason as pending.
+#[derive(Debug)]
+pub struct InitialCopyOutcome {
+    /// Owning source HRN of the stream.
+    pub source_hrn: Hrn,
+    /// Ref of the stream.
+    pub ref_name: String,
+    /// Paged download result for this stream.
+    pub result: Result<FetchReport, FederationError>,
 }
 
 /// Outcome of a mode-gated sync advance (HDB-77 / DIST-SYN5).

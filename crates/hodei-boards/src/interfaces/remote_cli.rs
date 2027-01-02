@@ -143,6 +143,14 @@ pub enum RemoteError {
     NotFound(String),
     /// The server reported a conflict (409).
     Conflict(String),
+    /// The server reported the sync cursor expired (409
+    /// `journal-cursor-expired`): the sequence fell out of the
+    /// retained window. Typed apart from `Conflict` so callers can
+    /// rebuild from a full snapshot instead of retrying blindly.
+    JournalCursorExpired {
+        /// First sequence the server still holds.
+        earliest_available: u64,
+    },
     /// Any other non-success server answer.
     ServerError(String),
     /// The server protocol version is not one this client speaks.
@@ -169,6 +177,7 @@ impl RemoteError {
             Self::Forbidden(_) => "REMOTE_FORBIDDEN",
             Self::NotFound(_) => "REMOTE_NOT_FOUND",
             Self::Conflict(_) => "REMOTE_CONFLICT",
+            Self::JournalCursorExpired { .. } => "REMOTE_JOURNAL_CURSOR_EXPIRED",
             Self::ServerError(_) => "REMOTE_SERVER_ERROR",
             Self::IncompatibleProtocol(_) => "REMOTE_PROTOCOL_INCOMPATIBLE",
             Self::DestinationMismatch(_) => "REMOTE_DESTINATION_MISMATCH",
@@ -178,6 +187,13 @@ impl RemoteError {
 
 impl fmt::Display for RemoteError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Self::JournalCursorExpired { earliest_available } = self {
+            return write!(
+                formatter,
+                "{}: journal cursor expired (earliest available {earliest_available})",
+                self.code()
+            );
+        }
         let detail = match self {
             Self::NoProfile(detail)
             | Self::InvalidProfile(detail)
@@ -193,6 +209,8 @@ impl fmt::Display for RemoteError {
             | Self::ServerError(detail)
             | Self::IncompatibleProtocol(detail)
             | Self::DestinationMismatch(detail) => detail,
+            // Handled by the early return above; kept exhaustive.
+            Self::JournalCursorExpired { .. } => "journal cursor expired",
         };
         write!(formatter, "{}: {detail}", self.code())
     }
@@ -970,6 +988,19 @@ impl Connection {
     }
 }
 
+/// Reads the retained-window start from a sync-page 409 body
+/// (`{"error":"journal-cursor-expired","earliestAvailable":N}`).
+/// Any other shape is an ordinary conflict, never an expiry.
+fn parse_journal_cursor_expired(body: &[u8]) -> Option<u64> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    if value.get("error").and_then(serde_json::Value::as_str) != Some("journal-cursor-expired") {
+        return None;
+    }
+    value
+        .get("earliestAvailable")
+        .and_then(serde_json::Value::as_u64)
+}
+
 /// Authenticated client for one profile over the existing hosted
 /// and gated-browser contract. The token is held only in memory
 /// for the duration of one operation.
@@ -1257,10 +1288,17 @@ impl RemoteClient {
             self.profile.account, self.profile.source
         );
         let response = self.request("GET", &path, None).await?;
+        // A 409 journal-cursor-expired is not a generic conflict:
+        // the caller must rebuild from a full snapshot, so surface
+        // the retained-window start typed instead of flattened.
+        if response.status == 409 {
+            if let Some(earliest_available) = parse_journal_cursor_expired(&response.body) {
+                return Err(RemoteError::JournalCursorExpired { earliest_available });
+            }
+        }
         self.ensure_success(&response, "sync page fetch")?;
-        serde_json::from_slice(&response.body).map_err(|e| {
-            RemoteError::ServerError(format!("sync page returned invalid JSON: {e}"))
-        })
+        serde_json::from_slice(&response.body)
+            .map_err(|e| RemoteError::ServerError(format!("sync page returned invalid JSON: {e}")))
     }
 
     /// Publishes one idempotent sync batch to the selected source
@@ -2568,6 +2606,25 @@ mod tests {
             "token must never reach stderr/logs: {error}"
         );
         assert!(error.to_string().contains("[redacted]"), "{error}");
+    }
+
+    #[test]
+    fn journal_cursor_expired_body_parses_typed_and_others_stay_conflicts() {
+        let expired = parse_journal_cursor_expired(
+            br#"{"error":"journal-cursor-expired","earliestAvailable":42}"#,
+        );
+        assert_eq!(expired, Some(42));
+        // Any other 409 shape stays an ordinary conflict.
+        assert_eq!(
+            parse_journal_cursor_expired(br#"{"error":"sync-conflict"}"#),
+            None
+        );
+        assert_eq!(parse_journal_cursor_expired(b"not json"), None);
+        let error = RemoteError::JournalCursorExpired {
+            earliest_available: 42,
+        };
+        assert_eq!(error.code(), "REMOTE_JOURNAL_CURSOR_EXPIRED");
+        assert!(error.to_string().contains("42"), "{error}");
     }
 
     fn temp_profiles_path(label: &str) -> PathBuf {

@@ -61,6 +61,15 @@ fn provider_failure(error: &RemoteError) -> ProviderFailure {
         RemoteError::Unauthenticated(_) | RemoteError::Forbidden(_) => {
             ProviderFailure::PermissionDenied
         }
+        // The retained window moved past the caller's cursor: the
+        // remote answered, so this is never flattened to
+        // `Unavailable`. The sync service marks the cursor for
+        // rebuild without advancing it.
+        RemoteError::JournalCursorExpired { earliest_available } => {
+            ProviderFailure::CursorExpired {
+                earliest_available: *earliest_available,
+            }
+        }
         // Every other refusal (unreachable, TLS, protocol,
         // conflict, malformed answer) is retryable as-is: the
         // caller retries the identical operation and the remote's
