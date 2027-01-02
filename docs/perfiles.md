@@ -143,8 +143,20 @@ hodei-boards mcp config --client claude --cwd "$PWD" \
     --output "$HOME/.config/hodei-boards-mcp.json"
 # Pega el contenido de ese fichero en la configuración MCP de tu
 # cliente (Claude, Cursor o VS Code; --client acepta generic,
-# claude, cursor, vscode). Borrar el fichero no borra datos.
+# claude, cursor, qwen, vscode o codex). Borrar el fichero no
+# borra datos.
 ```
+
+**Perfiles personales y aplicación reversible (HDB-433).** Con
+`mcp config --detect` se listan los perfiles personales conocidos
+(Claude Code, Codex, Qwen y Cursor; VS Code queda solo por ruta
+explícita) sin leer su contenido. Sobre un fichero existente,
+`--in-place <ruta>` previsualiza (`--preview`, con sha256 y diff),
+aplica y deshace (`--undo`) solo la entrada propia, preservando
+las demás claves, servidores y comentarios; repetir la aplicación
+es un no-op y `--if-match-sha256` rechaza cambios concurrentes.
+La entrada nunca lleva token permanente ni URL: lanza el binario
+por stdio, y la ruta dentro del proyecto fijado se rechaza siempre.
 
 **Volver (N−1) y desinstalar.**
 

@@ -1,4 +1,7 @@
-//! Per-client MCP stdio configuration and two-client isolation (HDB-290).
+//! Per-client MCP stdio configuration and two-client isolation (HDB-290),
+//! plus reversible in-place application over personal client
+//! profiles: detection, preview, byte-preserving apply/undo,
+//! idempotence and stale-hash rejection (HDB-433).
 //!
 //! The generator (`hodei-boards mcp config`) must emit configurations
 //! with absolute paths and an explicitly pinned project or workspace,
@@ -855,4 +858,705 @@ fn debug_logging_goes_to_stderr_never_to_stdout() {
         std::thread::sleep(Duration::from_millis(50));
     }
     client.close();
+}
+
+// -----------------------------------------------------------------
+// HDB-433: detection and reversible in-place application.
+// -----------------------------------------------------------------
+
+/// Runs `mcp config` with extra child environment overrides and a
+/// clean client-config-home environment by default.
+fn generate_with_env(cwd: &Path, args: &[&str], envs: &[(&str, &Path)]) -> Output {
+    let mut command = Command::new(binary_path());
+    command
+        .args(["mcp", "config"])
+        .args(args)
+        .current_dir(cwd)
+        .env_remove("BACKLOG_CWD")
+        .env_remove("HODEI_BOARDS_WORKSPACE_FILE")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME");
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command.output().expect("run mcp config")
+}
+
+fn write_text(path: &Path, content: &str) {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("create fixture directory");
+    }
+    std::fs::write(path, content).expect("write fixture");
+}
+
+/// Extracts the `sha256-before:` value printed by `--preview`.
+fn preview_hash(stdout: &str) -> String {
+    stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("sha256-before: "))
+        .expect("preview prints sha256-before")
+        .trim()
+        .to_string()
+}
+
+#[test]
+fn detect_lists_only_personal_profiles() {
+    let base = temporary("detect433");
+    let home = base.join("home");
+    write_text(&home.join(".claude.json"), "{\"mcpServers\": {}}\n");
+    write_text(&home.join(".codex/config.toml"), "[features]\n");
+    let root = project(&base.join("proj"), "DetectProj");
+
+    let output = generate_with_env(&base, &["--detect"], &[("HOME", home.as_path())]);
+    assert!(
+        output.status.success(),
+        "detect failed: {}",
+        stderr_text(&output)
+    );
+    let document: Value =
+        serde_json::from_str(&stdout_text(&output)).expect("detect stdout is JSON");
+    let profiles = document
+        .get("profiles")
+        .and_then(Value::as_array)
+        .expect("profiles array");
+    assert_eq!(profiles.len(), 5, "profiles: {profiles:?}");
+    let by_client: std::collections::HashMap<&str, &Value> = profiles
+        .iter()
+        .filter_map(|profile| {
+            profile
+                .get("client")
+                .and_then(Value::as_str)
+                .map(|client| (client, profile))
+        })
+        .collect();
+    for client in ["claude-code", "codex", "qwen", "cursor", "vscode"] {
+        assert!(by_client.contains_key(client), "missing {client}");
+    }
+    assert_eq!(
+        by_client["claude-code"]
+            .get("exists")
+            .and_then(Value::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        by_client["codex"].get("exists").and_then(Value::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        by_client["qwen"].get("exists").and_then(Value::as_bool),
+        Some(false)
+    );
+    assert_eq!(
+        by_client["vscode"].get("path"),
+        Some(&Value::Null),
+        "vscode has no detected path: {:?}",
+        by_client["vscode"]
+    );
+    assert_eq!(
+        by_client["vscode"].get("support").and_then(Value::as_str),
+        Some("explicit-path-only")
+    );
+    for profile in profiles {
+        if let Some(path) = profile.get("path").and_then(Value::as_str) {
+            assert!(
+                !Path::new(path).starts_with(&root),
+                "profile path inside project: {path}"
+            );
+            assert!(
+                Path::new(path).starts_with(&home),
+                "profile path outside personal home: {path}"
+            );
+        }
+    }
+    let filtered = generate_with_env(
+        &base,
+        &["--detect", "--client", "codex"],
+        &[("HOME", home.as_path())],
+    );
+    assert!(filtered.status.success());
+    let filtered_doc: Value = serde_json::from_str(&stdout_text(&filtered)).expect("json");
+    let names: Vec<&str> = filtered_doc
+        .get("profiles")
+        .and_then(Value::as_array)
+        .expect("profiles")
+        .iter()
+        .filter_map(|profile| profile.get("client").and_then(Value::as_str))
+        .collect();
+    assert_eq!(names, vec!["codex"]);
+}
+
+#[test]
+fn apply_preserves_comments_other_servers_and_is_idempotent() {
+    let base = temporary("apply433");
+    let root = project(&base.join("proj"), "ApplyProj");
+    known_task(&root, "Apply sentinel");
+    let profile = base.join("home/.claude.json");
+    let fixture = "{\n  // personal servers below; do not delete\n  \"theme\": \"dark\",\n  /* block note */\n  \"mcpServers\": {\n    \"other-server\": {\n      \"command\": \"/bin/other\",\n      \"args\": [\"serve\"]\n    }\n  }\n}\n";
+    write_text(&profile, fixture);
+    let root_text = root.to_str().expect("utf8 root");
+    let profile_text = profile.to_str().expect("utf8 profile");
+
+    // Preview writes nothing and reports the hash to guard with.
+    let preview = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            profile_text,
+            "--preview",
+        ],
+    );
+    assert!(
+        preview.status.success(),
+        "preview: {}",
+        stderr_text(&preview)
+    );
+    let preview_out = stdout_text(&preview);
+    assert!(
+        preview_out.contains("action: apply"),
+        "preview: {preview_out}"
+    );
+    let hash = preview_hash(&preview_out);
+    assert_eq!(
+        std::fs::read_to_string(&profile).expect("read fixture"),
+        fixture,
+        "preview must not write"
+    );
+
+    // Apply guarded by the previewed hash.
+    let applied = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            profile_text,
+            "--if-match-sha256",
+            &hash,
+        ],
+    );
+    assert!(applied.status.success(), "apply: {}", stderr_text(&applied));
+    let after = std::fs::read_to_string(&profile).expect("read applied");
+    assert!(
+        after.contains("// personal servers below; do not delete"),
+        "comment lost: {after}"
+    );
+    assert!(
+        after.contains("/* block note */"),
+        "block comment lost: {after}"
+    );
+    assert!(
+        after.contains("\"theme\": \"dark\""),
+        "other key lost: {after}"
+    );
+    assert!(
+        after.contains("\"other-server\""),
+        "other server lost: {after}"
+    );
+    assert!(after.contains("/bin/other"), "other command lost: {after}");
+    assert_eq!(
+        after.matches("\"hodei-boards\"").count(),
+        1,
+        "exactly one own entry: {after}"
+    );
+
+    // Repeating the apply is a no-op and never duplicates the entry.
+    let again = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            profile_text,
+        ],
+    );
+    assert!(again.status.success(), "re-apply: {}", stderr_text(&again));
+    assert!(
+        stderr_text(&again).contains("unchanged"),
+        "re-apply must report unchanged: {}",
+        stderr_text(&again)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&profile).expect("read again"),
+        after
+    );
+}
+
+#[test]
+fn stale_hash_rejects_concurrent_change_without_writing() {
+    let base = temporary("stale433");
+    let root = project(&base.join("proj"), "StaleProj");
+    let profile = base.join("home/settings.json");
+    write_text(&profile, "{\n  \"mcpServers\": {}\n}\n");
+    let root_text = root.to_str().expect("utf8 root");
+    let profile_text = profile.to_str().expect("utf8 profile");
+
+    let preview = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            profile_text,
+            "--preview",
+        ],
+    );
+    assert!(
+        preview.status.success(),
+        "preview: {}",
+        stderr_text(&preview)
+    );
+    let stale_hash = preview_hash(&stdout_text(&preview));
+
+    // A concurrent edit lands after the preview.
+    let concurrent = "{\n  \"mcpServers\": {},\n  \"edited\": true\n}\n";
+    write_text(&profile, concurrent);
+
+    let rejected = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            profile_text,
+            "--if-match-sha256",
+            &stale_hash,
+        ],
+    );
+    assert!(!rejected.status.success(), "stale apply must fail");
+    assert!(
+        stderr_text(&rejected).contains("changed since preview"),
+        "rejection reason: {}",
+        stderr_text(&rejected)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&profile).expect("read profile"),
+        concurrent,
+        "rejected apply must not write"
+    );
+}
+
+#[test]
+fn undo_removes_only_own_entry_and_is_idempotent() {
+    let base = temporary("undo433");
+    let root = project(&base.join("proj"), "UndoProj");
+    let profile = base.join("home/mcp.json");
+    write_text(
+        &profile,
+        "{\n  \"mcpServers\": {\n    \"other\": {\"command\": \"/bin/other\"}\n  }\n}\n",
+    );
+    let root_text = root.to_str().expect("utf8 root");
+    let profile_text = profile.to_str().expect("utf8 profile");
+    let common: [&str; 6] = [
+        "--client",
+        "cursor",
+        "--cwd",
+        root_text,
+        "--in-place",
+        profile_text,
+    ];
+
+    let mut with_undo: Vec<&str> = common.to_vec();
+    with_undo.push("--undo");
+    let applied = generate(&base, &common);
+    assert!(applied.status.success(), "apply: {}", stderr_text(&applied));
+    let undone = generate(&base, &with_undo);
+    assert!(undone.status.success(), "undo: {}", stderr_text(&undone));
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&profile).expect("read"))
+        .expect("valid json");
+    let servers = after.get("mcpServers").expect("wrapper remains");
+    assert!(servers.get("other").is_some(), "other server kept: {after}");
+    assert!(
+        servers.get("hodei-boards").is_none(),
+        "own entry removed: {after}"
+    );
+
+    let again = generate(&base, &with_undo);
+    assert!(
+        again.status.success(),
+        "second undo: {}",
+        stderr_text(&again)
+    );
+    assert!(
+        stderr_text(&again).contains("nothing to undo"),
+        "second undo reports no-op: {}",
+        stderr_text(&again)
+    );
+}
+
+#[test]
+fn apply_creates_wrapper_when_absent() {
+    let base = temporary("wrap433");
+    let root = project(&base.join("proj"), "WrapProj");
+    let profile = base.join("home/claude.json");
+    write_text(&profile, "{\"theme\": \"dark\"}\n");
+    let root_text = root.to_str().expect("utf8 root");
+    let profile_text = profile.to_str().expect("utf8 profile");
+
+    let applied = generate(
+        &base,
+        &[
+            "--client",
+            "qwen",
+            "--cwd",
+            root_text,
+            "--in-place",
+            profile_text,
+        ],
+    );
+    assert!(applied.status.success(), "apply: {}", stderr_text(&applied));
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&profile).expect("read"))
+        .expect("valid json");
+    assert_eq!(after.get("theme").and_then(Value::as_str), Some("dark"));
+    assert!(
+        after.pointer("/mcpServers/hodei-boards/command").is_some(),
+        "wrapper created with entry: {after}"
+    );
+}
+
+#[test]
+fn vscode_wrapper_and_codex_toml_roundtrip() {
+    let base = temporary("dialects433");
+    let root = project(&base.join("proj"), "DialectProj");
+    let root_text = root.to_str().expect("utf8 root");
+
+    // VS Code: servers wrapper with explicit stdio type.
+    let vscode_profile = base.join("home/Code/User/settings.json");
+    write_text(
+        &vscode_profile,
+        "{\n  \"servers\": {\n    \"other\": {\"command\": \"/bin/other\"}\n  },\n  \"editor\": {\"fontSize\": 13}\n}\n",
+    );
+    let vscode_text = vscode_profile.to_str().expect("utf8 profile");
+    let applied = generate(
+        &base,
+        &[
+            "--client",
+            "vscode",
+            "--cwd",
+            root_text,
+            "--in-place",
+            vscode_text,
+        ],
+    );
+    assert!(
+        applied.status.success(),
+        "vscode apply: {}",
+        stderr_text(&applied)
+    );
+    let after: Value =
+        serde_json::from_str(&std::fs::read_to_string(&vscode_profile).expect("read"))
+            .expect("valid json");
+    assert_eq!(
+        after
+            .pointer("/servers/hodei-boards/type")
+            .and_then(Value::as_str),
+        Some("stdio")
+    );
+    assert!(
+        after.get("servers").and_then(|s| s.get("other")).is_some(),
+        "other kept"
+    );
+    assert_eq!(
+        after.pointer("/editor/fontSize").and_then(Value::as_i64),
+        Some(13)
+    );
+    let undone = generate(
+        &base,
+        &[
+            "--client",
+            "vscode",
+            "--cwd",
+            root_text,
+            "--in-place",
+            vscode_text,
+            "--undo",
+        ],
+    );
+    assert!(
+        undone.status.success(),
+        "vscode undo: {}",
+        stderr_text(&undone)
+    );
+    let after_undo: Value =
+        serde_json::from_str(&std::fs::read_to_string(&vscode_profile).expect("read"))
+            .expect("valid json");
+    assert!(
+        after_undo.pointer("/servers/hodei-boards").is_none(),
+        "vscode entry removed"
+    );
+
+    // Codex: generated snippet and in-place TOML table round-trip.
+    let snippet = generate(&base, &["--client", "codex", "--cwd", root_text]);
+    assert!(
+        snippet.status.success(),
+        "codex snippet: {}",
+        stderr_text(&snippet)
+    );
+    let snippet_text = stdout_text(&snippet);
+    assert!(
+        snippet_text.contains("[mcp_servers.hodei-boards]"),
+        "snippet: {snippet_text}"
+    );
+    assert!(
+        snippet_text.contains("command = \""),
+        "snippet command: {snippet_text}"
+    );
+
+    let codex_profile = base.join("home/.codex/config.toml");
+    let fixture = "# personal codex config\nmodel = \"example\"\n\n[features]\nweb_search = true\n";
+    write_text(&codex_profile, fixture);
+    let codex_text = codex_profile.to_str().expect("utf8 codex profile");
+    let applied = generate(
+        &base,
+        &[
+            "--client",
+            "codex",
+            "--cwd",
+            root_text,
+            "--in-place",
+            codex_text,
+        ],
+    );
+    assert!(
+        applied.status.success(),
+        "codex apply: {}",
+        stderr_text(&applied)
+    );
+    let after_toml = std::fs::read_to_string(&codex_profile).expect("read toml");
+    assert!(
+        after_toml.contains("# personal codex config"),
+        "comment kept: {after_toml}"
+    );
+    assert!(
+        after_toml.contains("[features]"),
+        "other section kept: {after_toml}"
+    );
+    assert!(
+        after_toml.contains("[mcp_servers.hodei-boards]"),
+        "own section: {after_toml}"
+    );
+    assert!(
+        after_toml.contains("args = ["),
+        "args rendered: {after_toml}"
+    );
+
+    let again = generate(
+        &base,
+        &[
+            "--client",
+            "codex",
+            "--cwd",
+            root_text,
+            "--in-place",
+            codex_text,
+        ],
+    );
+    assert!(
+        again.status.success(),
+        "codex re-apply: {}",
+        stderr_text(&again)
+    );
+    assert!(
+        stderr_text(&again).contains("unchanged"),
+        "codex re-apply no-op"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&codex_profile).expect("read"),
+        after_toml
+    );
+
+    let undone = generate(
+        &base,
+        &[
+            "--client",
+            "codex",
+            "--cwd",
+            root_text,
+            "--in-place",
+            codex_text,
+            "--undo",
+        ],
+    );
+    assert!(
+        undone.status.success(),
+        "codex undo: {}",
+        stderr_text(&undone)
+    );
+    let after_undo_toml = std::fs::read_to_string(&codex_profile).expect("read toml");
+    assert!(
+        !after_undo_toml.contains("mcp_servers.hodei-boards"),
+        "own section removed: {after_undo_toml}"
+    );
+    assert!(
+        after_undo_toml.contains("[features]"),
+        "other section kept after undo"
+    );
+    assert!(
+        after_undo_toml.contains("# personal codex config"),
+        "comment kept after undo"
+    );
+}
+
+#[test]
+fn applied_entry_spawns_stdio_initialize_tools_and_read() {
+    let base = temporary("spawn433");
+    let root = project(&base.join("proj"), "SpawnProj");
+    known_task(&root, "Spawn sentinel");
+    let profile = base.join("home/.claude.json");
+    write_text(
+        &profile,
+        "{\n  \"mcpServers\": {\n    \"other\": {\"command\": \"/bin/other\"}\n  }\n}\n",
+    );
+    let root_text = root.to_str().expect("utf8 root");
+    let profile_text = profile.to_str().expect("utf8 profile");
+    let applied = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            profile_text,
+        ],
+    );
+    assert!(applied.status.success(), "apply: {}", stderr_text(&applied));
+
+    let document: Value = serde_json::from_str(&std::fs::read_to_string(&profile).expect("read"))
+        .expect("valid json");
+    let entry = server_entry(&document, "mcpServers", "hodei-boards");
+    // Separate stdio from remote HTTP: a direct spawn, no URL, no
+    // token or header anywhere in the applied entry.
+    let args: Vec<&str> = entry
+        .get("args")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(&args[..2], &["mcp", "start"], "stdio spawn args: {args:?}");
+    assert!(args.contains(&"--cwd"), "project pinned by args: {args:?}");
+    for forbidden in ["token", "url", "headers", "httpUrl"] {
+        assert!(
+            entry.get(forbidden).is_none(),
+            "entry carries {forbidden}: {entry}"
+        );
+    }
+    let env_keys: Vec<&str> = entry
+        .get("env")
+        .and_then(Value::as_object)
+        .map(|env| env.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(
+        env_keys,
+        vec!["BACKLOG_CWD"],
+        "only the pinning variable: {env_keys:?}"
+    );
+
+    let mut client = Client::spawn_from_entry(&entry);
+    let init = client.initialize();
+    let result = init.get("result").expect("initialize result");
+    assert_eq!(
+        result.get("protocolVersion").and_then(Value::as_str),
+        Some("2025-06-18")
+    );
+    let tools = client.request("tools/list", json!({}));
+    let tool_names: Vec<String> = tools
+        .pointer("/result/tools")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|tool| tool.get("name").and_then(Value::as_str))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(
+        tool_names.contains(&"task_list".to_string()),
+        "tools: {tool_names:?}"
+    );
+    let list = client.call_tool("task_list", json!({}));
+    let text = client.tool_text(&list);
+    assert!(
+        text.contains("Spawn sentinel"),
+        "read through applied entry: {text}"
+    );
+    client.assert_stdout_is_protocol_only();
+    client.close();
+}
+
+#[test]
+fn in_place_refuses_project_paths_missing_files_and_bad_combos() {
+    let base = temporary("refuse433");
+    let root = project(&base.join("proj"), "RefuseProj");
+    let inside = root.join("client-config.json");
+    write_text(&inside, "{\"mcpServers\": {}}\n");
+    let root_text = root.to_str().expect("utf8 root");
+
+    let inside_text = inside.to_str().expect("utf8 inside");
+    let refused = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            inside_text,
+        ],
+    );
+    assert!(
+        !refused.status.success(),
+        "project-internal apply must fail"
+    );
+    assert!(
+        stderr_text(&refused).contains("inside the project repository"),
+        "reason: {}",
+        stderr_text(&refused)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&inside).expect("read"),
+        "{\"mcpServers\": {}}\n"
+    );
+
+    let missing = base.join("home/absent.json");
+    let missing_text = missing.to_str().expect("utf8 missing");
+    let refused_missing = generate(
+        &base,
+        &[
+            "--client",
+            "claude",
+            "--cwd",
+            root_text,
+            "--in-place",
+            missing_text,
+        ],
+    );
+    assert!(!refused_missing.status.success());
+    assert!(
+        stderr_text(&refused_missing).contains("does not exist"),
+        "reason: {}",
+        stderr_text(&refused_missing)
+    );
+
+    let bad_combo = generate(&base, &["--preview"]);
+    assert!(
+        !bad_combo.status.success(),
+        "preview without in-place must fail"
+    );
+    assert!(
+        stderr_text(&bad_combo).contains("--in-place"),
+        "reason: {}",
+        stderr_text(&bad_combo)
+    );
 }
