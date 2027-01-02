@@ -5,7 +5,7 @@ use std::sync::Arc;
 use hodei_authz::VerifiedContext;
 use hodei_boards_core::{
     build_status_view, decide_fetch, BacklogSource, CoverageStatus, FetchDecision, ProviderFailure,
-    RemoteEvent, SourceRevision, SyncCursorKey, SyncInvocation, SyncMode, SyncPolicy,
+    RemoteEvent, SourceRevision, SyncCursor, SyncCursorKey, SyncInvocation, SyncMode, SyncPolicy,
     SyncStatusView,
 };
 use hodei_boards_store::{OpStoreError, SyncStore};
@@ -653,6 +653,139 @@ impl SyncService {
         ))
     }
 
+    /// Pages a dry-run download preview by cursor without
+    /// persisting anything: every page is decided against a
+    /// virtual cursor that advances only in memory, so the counts
+    /// describe the whole download `fetch_all` would stage (not
+    /// just its first page) while the persisted cursor, staged rows
+    /// and observations stay untouched. A page the remote gaps or
+    /// expires ends the preview with the rebuild flag set; a
+    /// provider failure after at least one previewed page also
+    /// ends it, reported as partial with the rebuild flag clear so
+    /// the caller sees exactly how much was previewable before
+    /// the failure. A failure on the very first page propagates.
+    async fn preview_fetch_all(
+        &self,
+        source: &BacklogSource,
+        key: &SyncCursorKey,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<FetchReport, FederationError> {
+        let persisted = self
+            .store
+            .load_cursor(key)
+            .await
+            .map_err(sync_store_error)?;
+        let cursor_before = persisted.as_ref().map_or(0, |cursor| cursor.sequence());
+        let mut virtual_cursor = persisted.clone();
+        let mut applied = 0usize;
+        let mut tombstones_applied = 0usize;
+        let mut duplicates_skipped = 0usize;
+        let mut revision: Option<SourceRevision> = None;
+        let mut complete = false;
+        let mut needs_rebuild = persisted
+            .as_ref()
+            .is_some_and(|cursor| cursor.needs_rebuild());
+        let mut first_up_to_date = false;
+        let mut previewed_any = false;
+        loop {
+            let after = virtual_cursor
+                .as_ref()
+                .map_or(0, |cursor| cursor.sequence());
+            let page = match self.adapter.fetch_events(source, ref_name, after).await {
+                Ok(page) => page,
+                Err(ProviderFailure::CursorExpired { .. }) => {
+                    needs_rebuild = true;
+                    break;
+                }
+                Err(failure) => {
+                    if previewed_any {
+                        complete = false;
+                        break;
+                    }
+                    return Err(FederationError::Provider(failure));
+                }
+            };
+            previewed_any = true;
+            if revision.is_none() {
+                revision = Some(page.revision().clone());
+            }
+            let terminal = match decide_fetch(virtual_cursor.as_ref(), &page)? {
+                FetchDecision::UpToDate {
+                    duplicates_skipped: skipped,
+                    ..
+                } => {
+                    duplicates_skipped += skipped;
+                    first_up_to_date = applied == 0 && duplicates_skipped == skipped;
+                    complete = page.complete();
+                    true
+                }
+                FetchDecision::Apply {
+                    events,
+                    duplicates_skipped: skipped,
+                } => {
+                    tombstones_applied += events
+                        .iter()
+                        .filter(|event| event.kind().is_tombstone())
+                        .count();
+                    applied += events.len();
+                    duplicates_skipped += skipped;
+                    complete = page.complete();
+                    let next_sequence = events.last().map_or(after, |event| event.sequence());
+                    virtual_cursor = Some(SyncCursor::new(
+                        key.clone(),
+                        next_sequence,
+                        Some(page.revision().clone()),
+                        page.content_digest().map(str::to_string),
+                        now_unix,
+                        page.complete(),
+                        false,
+                    ));
+                    if next_sequence <= after {
+                        true
+                    } else {
+                        revision = Some(page.revision().clone());
+                        false
+                    }
+                }
+                FetchDecision::Gap {
+                    prefix,
+                    duplicates_skipped: skipped,
+                    ..
+                } => {
+                    tombstones_applied += prefix
+                        .iter()
+                        .filter(|event| event.kind().is_tombstone())
+                        .count();
+                    applied += prefix.len();
+                    duplicates_skipped += skipped;
+                    needs_rebuild = true;
+                    complete = false;
+                    true
+                }
+            };
+            if terminal {
+                break;
+            }
+        }
+        Ok(self.report(
+            key,
+            first_up_to_date,
+            applied,
+            tombstones_applied,
+            duplicates_skipped,
+            cursor_before,
+            cursor_before,
+            revision,
+            if needs_rebuild || !complete {
+                CoverageStatus::Partial
+            } else {
+                CoverageStatus::Complete
+            },
+            needs_rebuild,
+        ))
+    }
+
     /// Mode-gated download advance (HDB-77 / DIST-SYN5).
     ///
     /// The mode and trigger come from `policy`; the source policy
@@ -660,10 +793,13 @@ impl SyncService {
     /// trusted from the caller. Offline runs and manual runs
     /// without an explicit order never call the adapter and
     /// return the already-staged replica as provisional.
-    /// Dry runs may call the adapter to preview the page but
-    /// persist nothing: no staged rows, no cursor movement.
-    /// Every other run delegates to [`SyncService::fetch`], which
-    /// only stages events and never integrates or moves a HEAD.
+    /// Dry runs may call the adapter to preview the whole paged
+    /// download by cursor but persist nothing: no staged rows, no
+    /// cursor movement. Every other run delegates to the paged
+    /// download ([`SyncService::fetch_all`]), recovering through
+    /// [`SyncService::rebuild_all`] when the cursor needs a
+    /// rebuild or the remote reports it expired; staging only
+    /// ever persists events and never integrates or moves a HEAD.
     /// Permission loss purges the staged replica first, exactly
     /// as in `fetch` and `status`.
     pub async fn sync_fetch(
@@ -705,50 +841,9 @@ impl SyncService {
             });
         }
         if dry_run {
-            let cursor = self
-                .store
-                .load_cursor(&key)
-                .await
-                .map_err(sync_store_error)?;
-            let cursor_before = cursor.as_ref().map_or(0, |cursor| cursor.sequence());
-            let page = self
-                .adapter
-                .fetch_events(&source, ref_name, cursor_before)
-                .await
-                .map_err(FederationError::Provider)?;
-            let (already_up_to_date, applied, tombstones, duplicates, needs_rebuild) =
-                match decide_fetch(cursor.as_ref(), &page)? {
-                    FetchDecision::UpToDate {
-                        duplicates_skipped, ..
-                    } => (
-                        true,
-                        0,
-                        0,
-                        duplicates_skipped,
-                        cursor.as_ref().is_some_and(|c| c.needs_rebuild()),
-                    ),
-                    FetchDecision::Apply {
-                        events,
-                        duplicates_skipped,
-                    } => {
-                        let tombstones = events
-                            .iter()
-                            .filter(|event| event.kind().is_tombstone())
-                            .count();
-                        (false, events.len(), tombstones, duplicates_skipped, false)
-                    }
-                    FetchDecision::Gap {
-                        prefix,
-                        duplicates_skipped,
-                        ..
-                    } => {
-                        let tombstones = prefix
-                            .iter()
-                            .filter(|event| event.kind().is_tombstone())
-                            .count();
-                        (false, prefix.len(), tombstones, duplicates_skipped, true)
-                    }
-                };
+            let report = self
+                .preview_fetch_all(&source, &key, ref_name, now_unix)
+                .await?;
             let staged = self
                 .store
                 .staged_events(&key)
@@ -760,26 +855,37 @@ impl SyncService {
                 dry_run: true,
                 provisional: false,
                 skipped_reason: None,
-                report: Some(self.report(
-                    &key,
-                    already_up_to_date,
-                    applied,
-                    tombstones,
-                    duplicates,
-                    cursor_before,
-                    cursor_before,
-                    Some(page.revision().clone()),
-                    if needs_rebuild || !page.complete() {
-                        CoverageStatus::Partial
-                    } else {
-                        CoverageStatus::Complete
-                    },
-                    needs_rebuild,
-                )),
+                report: Some(report),
                 staged,
             });
         }
-        let report = self.fetch(context, source_hrn, ref_name, now_unix).await?;
+        // Productive runs page the whole download (`fetch_all`);
+        // a cursor already marked for rebuild, or one the remote
+        // reports expired mid-download, recovers through the
+        // certified full-snapshot `rebuild_all` instead of
+        // stalling on the single-page path.
+        let needs_rebuild = self
+            .store
+            .load_cursor(&key)
+            .await
+            .map_err(sync_store_error)?
+            .is_some_and(|cursor| cursor.needs_rebuild());
+        let report = if needs_rebuild {
+            self.rebuild_all(context, source_hrn, ref_name, now_unix)
+                .await?
+        } else {
+            match self
+                .fetch_all(context, source_hrn, ref_name, now_unix)
+                .await
+            {
+                Ok(report) => report,
+                Err(FederationError::CursorExpired { .. }) => {
+                    self.rebuild_all(context, source_hrn, ref_name, now_unix)
+                        .await?
+                }
+                Err(error) => return Err(error),
+            }
+        };
         let staged = self
             .store
             .staged_events(&key)

@@ -81,6 +81,11 @@ async fn ac1_sync_fetch_never_calls_adapter_offline_or_unordered_manual_and_dry_
     );
     assert_eq!(remote.calls(), Vec::<u64>::new());
 
+    // Terminal empty page after the first one: the paged preview
+    // must ask past the first page (cursor 2) to know the remote
+    // has nothing fresh left.
+    remote.set_page(2, page(1, 1, vec![], 1_000));
+
     // Manual dry run: the adapter answers, but nothing persists.
     let dry = sync
         .sync_fetch(
@@ -99,7 +104,11 @@ async fn ac1_sync_fetch_never_calls_adapter_offline_or_unordered_manual_and_dry_
     assert_eq!(report.cursor_before, 0);
     assert_eq!(report.cursor_after, 0, "dry run must not move the cursor");
     assert!(dry.staged.is_empty());
-    assert_eq!(remote.calls(), vec![0]);
+    assert_eq!(
+        remote.calls(),
+        vec![0, 2],
+        "dry preview pages past the first page by cursor"
+    );
     assert!(store.load_cursor(&key).await.expect("cursor").is_none());
     assert!(store.staged_events(&key).await.expect("staged").is_empty());
 
@@ -116,7 +125,11 @@ async fn ac1_sync_fetch_never_calls_adapter_offline_or_unordered_manual_and_dry_
         .expect("manual advance");
     assert_eq!(fetched.report.expect("report").cursor_after, 2);
     assert_eq!(fetched.staged.len(), 2);
-    assert_eq!(remote.calls(), vec![0, 0]);
+    assert_eq!(
+        remote.calls(),
+        vec![0, 2, 0, 2],
+        "productive advance pages the whole download by cursor"
+    );
 
     // Automatic background events may download without an order.
     remote.set_page(
@@ -128,6 +141,7 @@ async fn ac1_sync_fetch_never_calls_adapter_offline_or_unordered_manual_and_dry_
             1_020,
         ),
     );
+    remote.set_page(3, page(2, 1, vec![], 1_020));
     let automatic = sync
         .sync_fetch(
             &alice,
@@ -139,7 +153,7 @@ async fn ac1_sync_fetch_never_calls_adapter_offline_or_unordered_manual_and_dry_
         .await
         .expect("automatic advance");
     assert_eq!(automatic.staged.len(), 3);
-    assert_eq!(remote.calls(), vec![0, 0, 2]);
+    assert_eq!(remote.calls(), vec![0, 2, 0, 2, 2, 3]);
     let _ = fs::remove_dir_all(&root);
 }
 
