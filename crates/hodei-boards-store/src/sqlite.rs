@@ -39,7 +39,7 @@ use audit::{
     pending_page_on as pending_audit_page_on,
 };
 use connection::is_lock_error;
-use leases::{acquire_writer_once, check_writer, lease_on};
+use leases::{acquire_writer_once, check_writer, lease_on, release_writer_once};
 use operations::{
     get_op_on, get_operational_on, not_found, pending_queue_on, publication_after_confirm,
     queued_on, transition, unresolved_on, update_op_state,
@@ -461,6 +461,42 @@ impl OperationStore for SqliteOperationStore {
                 writer_id,
                 &expected,
                 lease_expires_at_unix,
+            ) {
+                Ok(lease) => return Ok(lease),
+                Err(error) if is_lock_error(&error) && attempt < 6 => {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    async fn release_writer(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+        writer_id: &str,
+        generation: i64,
+        released_at_unix: i64,
+    ) -> Result<WriterLease, OpStoreError> {
+        let source_key = canonical_source_key(source_key)?;
+        crate::journal::check_ref_value(ref_name, "refName")?;
+        crate::journal::check_actor(writer_id, "writerId")?;
+        let mut conn = self.conn.lock().map_err(|_| poisoned())?;
+        // Same lock-retry shape as acquisition: a winner's commit
+        // can outlast one busy-timeout wait; the conditional
+        // compare re-runs per attempt so a superseded release
+        // loses with its typed error instead of a backend failure.
+        let mut attempt = 0_u32;
+        loop {
+            attempt += 1;
+            match release_writer_once(
+                &mut conn,
+                &source_key,
+                ref_name,
+                writer_id,
+                generation,
+                released_at_unix,
             ) {
                 Ok(lease) => return Ok(lease),
                 Err(error) if is_lock_error(&error) && attempt < 6 => {

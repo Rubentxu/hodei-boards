@@ -25,6 +25,21 @@ pub struct WriterLease {
     /// crash. Zero means unknown: leases written before this column
     /// existed, and non-claim journal writers that carry no expiry.
     pub lease_expires_at_unix: i64,
+    /// Durable release stamp (Unix seconds): when the holder
+    /// released this lease generation, persisted with the lease row
+    /// so the transition survives the releasing process. Zero means
+    /// the generation was never released. Re-acquiring a released
+    /// lease is a succession (next generation), never a resumption
+    /// of the released generation.
+    pub released_at_unix: i64,
+}
+
+impl WriterLease {
+    /// Whether this generation was durably released by its holder.
+    #[must_use]
+    pub fn is_released(&self) -> bool {
+        self.released_at_unix != 0
+    }
 }
 
 /// Builds the fail-closed error for a lost lease acquisition race

@@ -165,15 +165,20 @@ pub trait OperationStore: Send + Sync {
     /// loses with `LeaseContended` and mints nothing, so two
     /// processes that both read an empty or expired scope cannot
     /// both hold live generations. The current holder re-acquiring
-    /// keeps its generation and updates the durable expiry to
-    /// `lease_expires_at_unix`. A different writer is refused with
+    /// a lease that was never released keeps its generation and
+    /// updates the durable expiry to `lease_expires_at_unix`.
+    /// Acquiring a durably released lease is a succession for every
+    /// writer, the releasing holder included: it is refused with
     /// `UnresolvedEffects` while any operation for the source and
-    /// ref is prepared or indeterminate; otherwise it receives the
-    /// next generation, fencing the previous writer. Whether a
-    /// live or expired lease may be succeeded is the caller's
-    /// decision, encoded in the snapshot it presents; this method
-    /// guarantees that decision was taken against the lease that
-    /// is still current at commit time.
+    /// ref is prepared or indeterminate, and otherwise receives
+    /// the next generation with the release stamp cleared, fencing
+    /// the released generation. A different writer is refused with
+    /// `UnresolvedEffects` under the same unresolved condition;
+    /// otherwise it receives the next generation, fencing the
+    /// previous writer. Whether a live or expired lease may be
+    /// succeeded is the caller's decision, encoded in the snapshot
+    /// it presents; this method guarantees that decision was taken
+    /// against the lease that is still current at commit time.
     async fn acquire_writer(
         &self,
         source_key: &str,
@@ -181,6 +186,31 @@ pub trait OperationStore: Send + Sync {
         writer_id: &str,
         expected: Option<WriterLease>,
         lease_expires_at_unix: i64,
+    ) -> Result<WriterLease, OpStoreError>;
+
+    /// Durably releases the caller's writer lease generation.
+    ///
+    /// The release is conditional on the lease still naming
+    /// `writer_id` at `generation`: the current writer/generation
+    /// is retained with `released_at_unix` stamped, so any process
+    /// can later reconcile the released tombstone and every older
+    /// token stays fenced. Releasing again the same writer and
+    /// generation while that generation is still current replays
+    /// the stored lease unchanged; a generation a successor
+    /// already superseded fails with `StaleGeneration` and touches
+    /// nothing, so a duplicate release can never disturb the
+    /// successor's lease. No lease row fails with `NoWriter`.
+    /// Release never
+    /// resolves prepared or indeterminate operations: succession
+    /// stays blocked until explicit reconciliation, exactly as
+    /// after an expiry.
+    async fn release_writer(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+        writer_id: &str,
+        generation: i64,
+        released_at_unix: i64,
     ) -> Result<WriterLease, OpStoreError>;
 
     /// Returns the current writer lease, when one exists.

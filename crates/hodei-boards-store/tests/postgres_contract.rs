@@ -66,5 +66,6 @@ async fn postgres_passes_contract_suite() {
             .await
             .expect("pg store B"),
     );
-    common::run_concurrent_prepare_suite(store_a, store_b).await;
+    common::run_concurrent_prepare_suite(store_a.clone(), store_b).await;
+    common::run_lease_release_suite(store_a).await;
 }

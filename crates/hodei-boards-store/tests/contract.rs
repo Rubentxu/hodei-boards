@@ -12,6 +12,12 @@ async fn sqlite_in_memory_passes_contract_suite() {
     common::run_contract_suite(Arc::new(store)).await;
 }
 
+#[tokio::test]
+async fn sqlite_in_memory_passes_lease_release_suite() {
+    let store = SqliteOperationStore::in_memory().expect("in-memory store");
+    common::run_lease_release_suite(Arc::new(store)).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sqlite_concurrent_prepare_replays_one_record() {
     let store: Arc<dyn OperationStore> =

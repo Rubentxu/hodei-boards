@@ -63,9 +63,11 @@ pub(super) async fn claim(
     // the journal lease in generation and holder; a stale key
     // left over from an earlier generation of this same
     // principal must never bypass the guard against the current
-    // holder. The holder itself may always reclaim (adoption
-    // resumes the journal generation), and an unresolved
-    // operation still quarantines via decide_claim.
+    // holder. The holder itself may reclaim an active lease
+    // (adoption resumes the journal generation); a released
+    // tombstone instead succeeds to the next generation through
+    // decide_claim, and an unresolved operation still
+    // quarantines via decide_claim.
     let registry_matches_journal = {
         let registry = service.registry.lock().await;
         registry

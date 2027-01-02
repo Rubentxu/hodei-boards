@@ -579,6 +579,17 @@ impl OperationStore for DownStore {
         down()
     }
 
+    async fn release_writer(
+        &self,
+        _source_key: &str,
+        _ref_name: &str,
+        _writer_id: &str,
+        _generation: i64,
+        _released_at_unix: i64,
+    ) -> Result<WriterLease, OpStoreError> {
+        down()
+    }
+
     async fn current_writer(
         &self,
         _source_key: &str,

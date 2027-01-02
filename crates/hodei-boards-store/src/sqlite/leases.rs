@@ -12,7 +12,8 @@ pub(super) fn lease_on(
     ref_name: &str,
 ) -> Result<Option<WriterLease>, OpStoreError> {
     conn.query_row(
-        "SELECT source_key, ref_name, writer_id, generation, lease_expires_at_unix \
+        "SELECT source_key, ref_name, writer_id, generation, lease_expires_at_unix, \
+         released_at_unix \
          FROM writer_leases WHERE source_key = ?1 AND ref_name = ?2",
         params![source_key, ref_name],
         |row| {
@@ -22,6 +23,7 @@ pub(super) fn lease_on(
                 writer_id: row.get(2)?,
                 generation: row.get(3)?,
                 lease_expires_at_unix: row.get(4)?,
+                released_at_unix: row.get(5)?,
             })
         },
     )
@@ -65,23 +67,25 @@ pub(super) fn acquire_writer_once(
     let tx: Transaction<'_> = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(backend)?;
-    let current = lease_on(&tx, &source_key, ref_name)?;
+    let current = lease_on(&tx, source_key, ref_name)?;
     if current != *expected {
         return Err(crate::journal::lease_contended(current.as_ref()));
     }
     if let Some(lease) = current {
-        if lease.writer_id == writer_id {
+        if lease.writer_id == writer_id && !lease.is_released() {
             tx.execute(
                 "UPDATE writer_leases SET lease_expires_at_unix = ?1 \
                  WHERE source_key = ?2 AND ref_name = ?3 AND writer_id = ?4 \
-                 AND generation = ?5 AND lease_expires_at_unix = ?6",
+                 AND generation = ?5 AND lease_expires_at_unix = ?6 \
+                 AND released_at_unix = ?7",
                 params![
                     lease_expires_at_unix,
                     source_key,
                     ref_name,
                     lease.writer_id,
                     lease.generation,
-                    lease.lease_expires_at_unix
+                    lease.lease_expires_at_unix,
+                    lease.released_at_unix
                 ],
             )
             .map_err(backend)?;
@@ -91,6 +95,11 @@ pub(super) fn acquire_writer_once(
                 ..lease
             });
         }
+        // Succession: a different writer, or any writer (the
+        // releasing holder included) taking over a durably
+        // released generation. Unresolved operations block it
+        // until explicit reconciliation; the released generation
+        // is fenced by minting the next one.
         let count: i64 = tx
             .query_row(
                 "SELECT COUNT(*) FROM operations WHERE source_key = ?1 AND ref_name = ?2 \
@@ -108,9 +117,10 @@ pub(super) fn acquire_writer_once(
         let updated = tx
             .execute(
                 "UPDATE writer_leases SET writer_id = ?1, generation = ?2, \
-                 lease_expires_at_unix = ?3 \
+                 lease_expires_at_unix = ?3, released_at_unix = 0 \
                  WHERE source_key = ?4 AND ref_name = ?5 AND writer_id = ?6 \
-                 AND generation = ?7 AND lease_expires_at_unix = ?8",
+                 AND generation = ?7 AND lease_expires_at_unix = ?8 \
+                 AND released_at_unix = ?9",
                 params![
                     writer_id,
                     generation,
@@ -119,7 +129,8 @@ pub(super) fn acquire_writer_once(
                     ref_name,
                     lease.writer_id,
                     lease.generation,
-                    lease.lease_expires_at_unix
+                    lease.lease_expires_at_unix,
+                    lease.released_at_unix
                 ],
             )
             .map_err(backend)?;
@@ -133,11 +144,12 @@ pub(super) fn acquire_writer_once(
             writer_id: writer_id.to_string(),
             generation,
             lease_expires_at_unix,
+            released_at_unix: 0,
         });
     }
     tx.execute(
-        "INSERT INTO writer_leases (source_key, ref_name, writer_id, generation, lease_expires_at_unix) \
-         VALUES (?1, ?2, ?3, 1, ?4)",
+        "INSERT INTO writer_leases (source_key, ref_name, writer_id, generation, lease_expires_at_unix, released_at_unix) \
+         VALUES (?1, ?2, ?3, 1, ?4, 0)",
         params![source_key, ref_name, writer_id, lease_expires_at_unix],
     )
     .map_err(backend)?;
@@ -148,5 +160,63 @@ pub(super) fn acquire_writer_once(
         writer_id: writer_id.to_string(),
         generation: 1,
         lease_expires_at_unix,
+        released_at_unix: 0,
     })
+}
+
+pub(super) fn release_writer_once(
+    conn: &mut Connection,
+    source_key: &str,
+    ref_name: &str,
+    writer_id: &str,
+    generation: i64,
+    released_at_unix: i64,
+) -> Result<WriterLease, OpStoreError> {
+    // BEGIN IMMEDIATE: the conditional stamp commits atomically
+    // with the writer/generation compare, so a successor that
+    // already took over is observed (and refused) here instead
+    // of being overwritten by a stale release.
+    let tx: Transaction<'_> = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(backend)?;
+    let current = lease_on(&tx, source_key, ref_name)?;
+    let Some(mut lease) = current else {
+        return Err(OpStoreError::NoWriter {
+            source_key: source_key.to_string(),
+            ref_name: ref_name.to_string(),
+        });
+    };
+    if lease.writer_id != writer_id || lease.generation != generation {
+        return Err(OpStoreError::StaleGeneration {
+            current: lease.generation,
+            presented: generation,
+        });
+    }
+    if lease.is_released() {
+        // Duplicate release of the still-current generation:
+        // replay the stored tombstone unchanged.
+        tx.commit().map_err(backend)?;
+        return Ok(lease);
+    }
+    let updated = tx
+        .execute(
+            "UPDATE writer_leases SET released_at_unix = ?1 \
+             WHERE source_key = ?2 AND ref_name = ?3 AND writer_id = ?4 \
+             AND generation = ?5 AND released_at_unix = 0",
+            params![
+                released_at_unix,
+                source_key,
+                ref_name,
+                lease.writer_id,
+                lease.generation
+            ],
+        )
+        .map_err(backend)?;
+    if updated != 1 {
+        let current = lease_on(&tx, source_key, ref_name)?;
+        return Err(crate::journal::lease_contended(current.as_ref()));
+    }
+    tx.commit().map_err(backend)?;
+    lease.released_at_unix = released_at_unix;
+    Ok(lease)
 }
