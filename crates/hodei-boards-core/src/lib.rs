@@ -16,6 +16,8 @@ pub mod experience;
 pub mod extension;
 pub mod fabric;
 pub mod federation;
+/// GitHub Issues interop mapping, planning and link state (HDB-377).
+pub mod interop_github;
 pub mod merge;
 pub mod planning;
 pub mod portfolio;
