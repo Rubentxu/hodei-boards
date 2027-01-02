@@ -108,6 +108,8 @@ pub mod hosted_isolation;
 /// retry and a typed conflict on different content.
 pub(crate) mod idempotency;
 pub mod interfaces;
+/// GitHub Issues interop preview/apply CLI adapter (HDB-377).
+pub mod interop_github;
 /// Private shared presentation of milestone rename outcomes
 /// (HDB-272): CLI, local API and MCP supply their due-date and
 /// task-list renderings; the branch structure lives here once.
