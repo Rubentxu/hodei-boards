@@ -68,7 +68,7 @@ mod board_summary;
 mod read_coalescer;
 mod routes_tasks;
 mod task_read;
-mod webmcp;
+pub(crate) mod webmcp;
 
 pub use read_coalescer::ReadCoalescerMetrics;
 
@@ -2285,6 +2285,10 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/assets/{*path}", get(get_asset))
         .method_not_allowed_fallback(method_not_found)
         .fallback(not_found)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            idempotency_guard,
+        ))
         .layer(middleware::from_fn_with_state(state.clone(), guard_host));
 
     // Ops endpoints live outside the host guard: they carry no records
@@ -2477,6 +2481,187 @@ async fn read_bounded_body(
         }
         Err(_) => Err(crate::hosted_isolation::QuotaError::PayloadTooLarge),
     }
+}
+
+/// Uniform retry keys for HTTP mutations carrying an
+/// `Idempotency-Key` header: the first successful JSON mutation
+/// records its status, content type and body in the project
+/// ledger, a matching retry replays them without re-running the
+/// handler, and the same key with different content is a typed
+/// `IDEMPOTENCY_CONFLICT` that applies nothing. Requests without
+/// the header, safe methods and non-JSON bodies pass through
+/// untouched (the body is only buffered for keyed mutations).
+async fn idempotency_guard(
+    State(state): State<LocalApiState>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    let key = request
+        .headers()
+        .get("Idempotency-Key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let method = request.method().clone();
+    let path = request.uri().path().to_string();
+    let mutating = matches!(
+        method,
+        axum::http::Method::POST
+            | axum::http::Method::PUT
+            | axum::http::Method::PATCH
+            | axum::http::Method::DELETE
+    );
+    // The WebMCP bridge keeps its own consent digest and create
+    // intent; a ledger key there would fingerprint the single-use
+    // permit instead of the mutation, so it passes through.
+    let Some(key) = key.filter(|_| {
+        mutating && path.starts_with("/api/") && !path.starts_with("/api/webmcp/")
+    }) else {
+        return next.run(request).await;
+    };
+    let scope_actor = request
+        .extensions()
+        .get::<VerifiedContext>()
+        .map(|context| {
+            crate::idempotency::normalize_actor(context.principal().subject().as_str())
+        })
+        .unwrap_or_default();
+    let (parts, body) = request.into_parts();
+    let bytes = match axum::body::to_bytes(body, 32 * 1024 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return json_response(
+                StatusCode::BAD_REQUEST,
+                json!({
+                    "error": "Request body could not be read for the idempotency check.",
+                    "code": "IDEMPOTENCY_BODY_UNREADABLE",
+                    "nextAction": "Resend the mutation without the Idempotency-Key header, or with a smaller JSON body."
+                }),
+            );
+        }
+    };
+    let parsed_body: Option<Value> = if bytes.is_empty() {
+        Some(Value::Null)
+    } else {
+        serde_json::from_slice(&bytes).ok()
+    };
+    let rebuild = |parts: axum::http::request::Parts, bytes: Bytes| {
+        let mut rebuilt = axum::extract::Request::new(axum::body::Body::from(bytes));
+        *rebuilt.method_mut() = parts.method;
+        *rebuilt.uri_mut() = parts.uri;
+        *rebuilt.headers_mut() = parts.headers;
+        *rebuilt.extensions_mut() = parts.extensions;
+        rebuilt
+    };
+    let Some(parsed_body) = parsed_body else {
+        return next.run(rebuild(parts, bytes)).await;
+    };
+    let operation = format!("api:{method}:{path}");
+    let fingerprint = crate::idempotency::fingerprint(&json!({
+        "method": method.as_str(),
+        "path": path,
+        "body": parsed_body,
+    }));
+    let ledger = {
+        let project = state.project.read().expect("project lock");
+        crate::idempotency::Ledger::for_backlog(&project.backlog_path)
+    };
+    match ledger.lookup(&operation, &scope_actor, &key) {
+        Ok(Some(found)) if found.fingerprint == fingerprint => {
+            let status = StatusCode::from_u16(
+                found
+                    .result
+                    .get("status")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(200) as u16,
+            )
+            .unwrap_or(StatusCode::OK);
+            let content_type = found
+                .result
+                .get("contentType")
+                .and_then(Value::as_str)
+                .unwrap_or("application/json;charset=utf-8")
+                .to_string();
+            let replay_body = found
+                .result
+                .get("body")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            return Response::builder()
+                .status(status)
+                .header(header::CONTENT_TYPE, content_type)
+                .body(axum::body::Body::from(replay_body))
+                .unwrap_or_else(|_| {
+                    json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": "replay failed"}))
+                });
+        }
+        Ok(Some(_)) => {
+            return json_response(
+                StatusCode::CONFLICT,
+                json!({
+                    "error": format!("The Idempotency-Key '{key}' was already used with different content for {operation}."),
+                    "code": crate::idempotency::CONFLICT_CODE,
+                    "nextAction": crate::idempotency::CONFLICT_NEXT_ACTION,
+                }),
+            );
+        }
+        Ok(None) => {}
+        Err(error) => {
+            return json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": format!("idempotency ledger: {error}"), "code": "IDEMPOTENCY_LEDGER_ERROR"}),
+            );
+        }
+    }
+    let response = next.run(rebuild(parts, bytes)).await;
+    let status = response.status();
+    if !status.is_success() {
+        return response;
+    }
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let (parts, body) = response.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024 * 1024).await else {
+        return json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error": "response could not be recorded for idempotent replay", "code": "IDEMPOTENCY_RECEIPT_FAILED"}),
+        );
+    };
+    let record = crate::idempotency::Record {
+        operation,
+        scope_actor,
+        key,
+        fingerprint,
+        result: json!({
+            "status": status.as_u16(),
+            "contentType": content_type,
+            "body": String::from_utf8_lossy(&bytes).into_owned(),
+        }),
+    };
+    let mut rebuilt_response = Response::builder()
+        .status(status)
+        .body(axum::body::Body::from(bytes))
+        .unwrap_or_else(|_| {
+            json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": "response failed"}))
+        });
+    if let Some(content_type) = parts.headers.get(header::CONTENT_TYPE) {
+        rebuilt_response.headers_mut().insert(header::CONTENT_TYPE, content_type.clone());
+    }
+    if let Err(error) = ledger.store(&record) {
+        eprintln!(
+            "warning: mutation succeeded but its idempotency receipt could not be recorded ({error})"
+        );
+        rebuilt_response.headers_mut().insert(
+            "x-idempotency-receipt",
+            header::HeaderValue::from_static("error"),
+        );
+    }
+    rebuilt_response
 }
 
 async fn guard_host(

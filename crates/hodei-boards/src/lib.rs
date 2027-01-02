@@ -103,6 +103,10 @@ pub mod hosted_claims;
 /// Hosted-profile isolation: quotas, cancellation, write
 /// confinement and safe rendering for untrusted content (HDB-33).
 pub mod hosted_isolation;
+/// Uniform retry keys for mutating agent operations: one scoped
+/// receipt per key in the project ledger, replayed on a matching
+/// retry and a typed conflict on different content.
+pub(crate) mod idempotency;
 pub mod interfaces;
 /// Private shared presentation of milestone rename outcomes
 /// (HDB-272): CLI, local API and MCP supply their due-date and

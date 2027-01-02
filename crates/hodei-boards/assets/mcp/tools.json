@@ -6,7 +6,8 @@
    "annotations": {
     "title": "Backlog Instructions",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -31,7 +32,9 @@
    "description": "Create a new task using Backlog.md",
    "annotations": {
     "title": "Create Task",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    }
   },
   {
@@ -40,7 +43,8 @@
    "annotations": {
     "title": "List Tasks",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    }
   },
   {
@@ -49,7 +53,8 @@
    "annotations": {
     "title": "Search Tasks",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    }
   },
   {
@@ -58,7 +63,8 @@
    "annotations": {
     "title": "Board Cards",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    }
   },
   {
@@ -67,7 +73,8 @@
    "annotations": {
     "title": "History Tasks",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    }
   },
   {
@@ -75,7 +82,9 @@
    "description": "Edit a Backlog.md task, including metadata (status, priority, type, project), implementation plan/notes, dependencies, acceptance criteria, and task-specific Definition of Done items",
    "annotations": {
     "title": "Edit Task",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    }
   },
   {
@@ -84,7 +93,8 @@
    "annotations": {
     "title": "View Task",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -107,7 +117,8 @@
    "annotations": {
     "title": "Explain Task Eligibility",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -133,7 +144,9 @@
    "description": "Reserve a task with a native claim under the compatible file provider. The actor is the declared local principal; the assignee never substitutes it.",
    "annotations": {
     "title": "Claim Task",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -150,6 +163,12 @@
      "leaseTtlSeconds": {
       "type": "integer",
       "minimum": 1
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -164,7 +183,9 @@
    "description": "Renew a claim lease presenting holder and generation.",
    "annotations": {
     "title": "Renew Task Claim",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -185,6 +206,12 @@
      "leaseTtlSeconds": {
       "type": "integer",
       "minimum": 1
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -200,7 +227,9 @@
    "description": "Release a claim presenting holder and generation.",
    "annotations": {
     "title": "Release Task Claim",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -217,6 +246,12 @@
      "generation": {
       "type": "integer",
       "minimum": 0
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -232,7 +267,9 @@
    "description": "Add a numbered question to the task body. Find tasks with open questions using task_list with needsFeedback.",
    "annotations": {
     "title": "Ask a Task Question",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -250,6 +287,12 @@
      "author": {
       "type": "string",
       "description": "Optional name to record with the entry."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -264,7 +307,9 @@
    "description": "Answer an open task question by its number. The question and answer stay on the task.",
    "annotations": {
     "title": "Answer a Task Question",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -287,6 +332,12 @@
       "type": "integer",
       "minimum": 1,
       "description": "Stable question number shown by task_view."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -302,6 +353,7 @@
    "description": "Create a project decision from an answered question or return its existing decision. Keep the answer on the task.",
    "annotations": {
     "title": "Promote Answer to Project Decision",
+    "readOnlyHint": false,
     "destructiveHint": false,
     "idempotentHint": true
    },
@@ -328,6 +380,12 @@
       "minLength": 1,
       "preserveWhitespace": true,
       "description": "Optional decision text, defaulting to the answer."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -342,7 +400,9 @@
    "description": "Move a task in any status off the board into the archive; keeps its ID, record, dependencies, and references",
    "annotations": {
     "title": "Archive Task",
-    "destructiveHint": true
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -351,6 +411,12 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 50
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -364,7 +430,9 @@
    "description": "Permanently delete an archived task and release its ID once no other branch or worktree still holds the task; removes the dependencies and references other tasks and drafts hold to it. The task must be archived first (task_archive) and must have no subtasks, as tasks or as drafts",
    "annotations": {
     "title": "Delete Task",
-    "destructiveHint": true
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -373,6 +441,12 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 50
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -386,7 +460,9 @@
    "description": "Move an archived task back to the board with the same ID and the status it had; archived tasks are read-only until restored",
    "annotations": {
     "title": "Restore Task",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -395,6 +471,12 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 50
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -409,7 +491,8 @@
    "annotations": {
     "title": "List Milestones",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -423,7 +506,9 @@
    "description": "Add a milestone by creating a milestone file",
    "annotations": {
     "title": "Add Milestone",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -443,6 +528,12 @@
       "type": "string",
       "maxLength": 64,
       "description": "Optional milestone due date such as 2026-08-10; a due date names a day and carries no time"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -456,7 +547,9 @@
    "description": "Rename a milestone file and optionally update local tasks",
    "annotations": {
     "title": "Rename Milestone",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -485,6 +578,12 @@
       ],
       "maxLength": 64,
       "description": "Set the milestone due date such as 2026-08-10, or pass null to clear it"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -499,7 +598,9 @@
    "description": "Remove an active milestone file and optionally clear/reassign tasks",
    "annotations": {
     "title": "Remove Milestone",
-    "destructiveHint": true
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -524,6 +625,12 @@
       "type": "string",
       "maxLength": 100,
       "description": "Target milestone name when taskHandling is reassign (must exist as an active milestone file)"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -537,7 +644,9 @@
    "description": "Archive a milestone by moving it to backlog/archive/milestones",
    "annotations": {
     "title": "Archive Milestone",
-    "destructiveHint": true
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -547,6 +656,12 @@
       "minLength": 1,
       "maxLength": 100,
       "description": "Milestone name or ID to archive (case-insensitive match)"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -561,7 +676,8 @@
    "annotations": {
     "title": "Get DoD Defaults",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -575,8 +691,9 @@
    "description": "Replace project Definition of Done default checklist items in config",
    "annotations": {
     "title": "Set DoD Defaults",
-    "idempotentHint": true,
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -589,6 +706,12 @@
       },
       "maxItems": 100,
       "description": "Project-level Definition of Done defaults (replaces existing defaults). New tasks inherit these unless disabled. Items must not contain commas."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -603,7 +726,8 @@
    "annotations": {
     "title": "List Documents",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -623,7 +747,8 @@
    "annotations": {
     "title": "View Document",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -646,7 +771,9 @@
    "description": "Create a Backlog.md document using the shared core document pipeline, with optional docs subdirectory path",
    "annotations": {
     "title": "Create Document",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -680,6 +807,12 @@
        "maxLength": 100
       },
       "maxItems": 50
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -694,7 +827,9 @@
    "description": "Use a file selector such as ./guides/README.md to update its title or content. Managed documents require content and also support title, type, tags, and subdirectory changes.",
    "annotations": {
     "title": "Update Document",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -735,6 +870,12 @@
        "maxLength": 100
       },
       "maxItems": 50
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -748,7 +889,9 @@
    "description": "Move a Backlog.md document into the archive; keeps its ID reserved and its file unchanged. The document stays viewable, becomes read-only, and leaves lists and search. Tasks and drafts that list the file as documentation are named, not changed",
    "annotations": {
     "title": "Archive Document",
-    "destructiveHint": true
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -758,6 +901,12 @@
       "minLength": 1,
       "preserveWhitespace": true,
       "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -771,7 +920,9 @@
    "description": "Move an archived Backlog.md document back to the docs folder, to the same relative path; its file and ID are unchanged. A file already at that path is never replaced",
    "annotations": {
     "title": "Restore Document",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -781,6 +932,12 @@
       "minLength": 1,
       "preserveWhitespace": true,
       "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -794,7 +951,9 @@
    "description": "Permanently delete an archived Backlog.md document; works only on archived documents and asks no question. Its ID is released once no other file and no committed file on any branch uses the number. Tasks and drafts that list the file as documentation are named, not changed",
    "annotations": {
     "title": "Delete Document",
-    "destructiveHint": true
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -804,6 +963,12 @@
       "minLength": 1,
       "preserveWhitespace": true,
       "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -818,7 +983,8 @@
    "annotations": {
     "title": "Search Documents",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -845,7 +1011,8 @@
    "description": "List active project decisions.",
    "annotations": {
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -859,7 +1026,8 @@
    "description": "Read a project decision, including archived decisions.",
    "annotations": {
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -880,7 +1048,8 @@
    "description": "Create a project decision. Status defaults to proposed when configured, otherwise the first status.",
    "annotations": {
     "readOnlyHint": false,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -908,6 +1077,12 @@
      "alternatives": {
       "type": "string",
       "preserveWhitespace": true
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -921,7 +1096,8 @@
    "description": "Edit named fields of a project decision. Empty section text clears it.",
    "annotations": {
     "readOnlyHint": false,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -965,6 +1141,12 @@
      "preserveApproval": {
       "type": "boolean",
       "description": "Explicit policy allowing substantive content edits to keep an existing accepted status."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -978,7 +1160,9 @@
    "description": "Show evidence bound to a task's acceptance criteria: current verified/declared/available states plus historical identities no longer in the text. Evidence never changes task status.",
    "annotations": {
     "title": "List Task Evidence",
-    "destructiveHint": false
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -1006,7 +1190,9 @@
    "description": "Record declared support evidence for one acceptance criterion, bound by the hash of its current text. Declared results never claim observed execution; use the CLI --run path for executed evidence. The task status is unchanged.",
    "annotations": {
     "title": "Add Task Evidence",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -1064,6 +1250,12 @@
      },
      "note": {
       "type": "string"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -1080,7 +1272,9 @@
    "description": "Record an acceptance decision bound to the observed criterion incarnation, with scope, policy and evidence references. Recording alone never confirms or closes: confirmation needs a canonical receipt.",
    "annotations": {
     "title": "Accept Task Criterion",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -1131,6 +1325,12 @@
      },
      "note": {
       "type": "string"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -1146,7 +1346,8 @@
    "annotations": {
     "title": "Explain Task Semantically",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -1198,7 +1399,8 @@
    "annotations": {
     "title": "Task Context Capsule",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -1235,7 +1437,8 @@
    "annotations": {
     "title": "Agent Bootstrap",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -1281,7 +1484,8 @@
    "annotations": {
     "title": "Preview Task Changes",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -1307,7 +1511,9 @@
    "description": "Apply a previewed change batch with per-item receipts (confirmed, rejected, failed, indeterminate). Retries reuse confirmed receipts by operation identity; conflicts preserve the proposed candidate and report original, proposed and current state.",
    "annotations": {
     "title": "Apply Task Changes",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -1322,6 +1528,12 @@
      },
      "batchId": {
       "type": "string"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -1337,7 +1549,8 @@
    "annotations": {
     "title": "View Task Changes",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -1363,7 +1576,9 @@
    "description": "Preserve a local proposed candidate for a previewed target without touching the task file.",
    "annotations": {
     "title": "Preserve Change Draft",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -1385,6 +1600,12 @@
      },
      "reason": {
       "type": "string"
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -1400,7 +1621,9 @@
    "description": "Rebuild a change proposal against the current state after a conflict, preserving the previous candidate first.",
    "annotations": {
     "title": "Redo Change Proposal",
-    "destructiveHint": false
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
    },
    "schema": {
     "type": "object",
@@ -1412,6 +1635,12 @@
      "token": {
       "type": "string",
       "minLength": 1
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
      }
     },
     "required": [
@@ -1427,7 +1656,8 @@
    "annotations": {
     "title": "Discover Capabilities",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",
@@ -1466,7 +1696,8 @@
    "annotations": {
     "title": "Describe Capability",
     "readOnlyHint": true,
-    "destructiveHint": false
+    "destructiveHint": false,
+    "idempotentHint": true
    },
    "schema": {
     "type": "object",

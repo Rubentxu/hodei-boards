@@ -1433,6 +1433,7 @@ fn dynamic_input_override(
                 "documentation",
                 "dueDate",
                 "finalSummary",
+                "idempotency_key",
                 "intentKey",
                 "labels",
                 "milestone",
@@ -1734,6 +1735,203 @@ pub fn find_capability(id: &str) -> Option<&'static Capability> {
     catalog().iter().find(|capability| capability.id == id)
 }
 
+/// The MCP annotation object one capability implies: read-only
+/// behavior, destructive behavior and safe repetition, spelled
+/// out as explicit booleans. Discovery documents carry it next to
+/// `permission`, `effects` and `idempotent`, and every announced
+/// MCP or WebMCP tool must publish exactly these hints.
+#[must_use]
+pub fn expected_annotations(capability: &Capability) -> Value {
+    json!({
+        "readOnlyHint": capability.effects == "read-only",
+        "destructiveHint": capability.effects == "destructive",
+        "idempotentHint": capability.idempotent,
+    })
+}
+
+/// Compares one announced annotation object against the hints a
+/// capability implies, naming every missing or discrepant hint.
+fn check_annotation_hints(
+    surface_label: &str,
+    tool_name: &str,
+    capability_id: &str,
+    annotations: Option<&Value>,
+    capability: &Capability,
+    conflicts: &mut Vec<String>,
+) {
+    let expected = expected_annotations(capability);
+    let Some(annotations) = annotations else {
+        conflicts.push(format!(
+            "{surface_label} tool '{tool_name}' ({capability_id}) publishes no annotations"
+        ));
+        return;
+    };
+    for hint in ["readOnlyHint", "destructiveHint", "idempotentHint"] {
+        match annotations.get(hint).and_then(Value::as_bool) {
+            Some(actual) if Some(actual) == expected.get(hint).and_then(Value::as_bool) => {}
+            Some(actual) => conflicts.push(format!(
+                "{surface_label} tool '{tool_name}' ({capability_id}) publishes {hint}={actual}, expected {}",
+                expected[hint]
+            )),
+            None => conflicts.push(format!(
+                "{surface_label} tool '{tool_name}' ({capability_id}) does not publish {hint}"
+            )),
+        }
+    }
+}
+
+/// Annotation conflicts between the catalog and its announcements,
+/// computed over explicit inputs so tests can feed synthetic
+/// drift: every MCP tool of a capability and every WebMCP
+/// descriptor must publish the three hints the capability implies,
+/// and every catalog WebMCP alias must have a descriptor.
+fn annotation_conflicts_in(
+    capabilities: &[Capability],
+    mcp_annotations: &std::collections::BTreeMap<String, Value>,
+    webmcp_annotations: &std::collections::BTreeMap<String, Value>,
+) -> Vec<String> {
+    let mut conflicts = Vec::new();
+    for capability in capabilities {
+        if let Some(tool) = capability.mcp_tool {
+            check_annotation_hints(
+                "mcp",
+                tool,
+                capability.id,
+                mcp_annotations.get(tool),
+                capability,
+                &mut conflicts,
+            );
+        }
+        if let Some(tool) = capability.webmcp_tool {
+            check_annotation_hints(
+                "webmcp",
+                tool,
+                capability.id,
+                webmcp_annotations.get(tool),
+                capability,
+                &mut conflicts,
+            );
+        }
+    }
+    for tool in webmcp_annotations.keys() {
+        if !capabilities
+            .iter()
+            .any(|capability| capability.webmcp_tool == Some(tool.as_str()))
+        {
+            conflicts.push(format!(
+                "webmcp tool '{tool}' publishes annotations but no catalog capability declares it"
+            ));
+        }
+    }
+    conflicts
+}
+
+/// Verifies that every MCP and WebMCP announcement carries the
+/// annotations its catalog capability implies. An empty result
+/// means the pinned MCP asset, the pilot announcements and the
+/// WebMCP descriptors all agree with `describe`; any missing or
+/// discrepant hint is named here so the catalog check fails by
+/// tool instead of passing silently.
+#[must_use]
+pub fn annotation_conflicts() -> Vec<String> {
+    let parsed: Value = serde_json::from_str(MCP_TOOLS_ASSET).unwrap_or_else(|_| json!({}));
+    let mut mcp_annotations = std::collections::BTreeMap::new();
+    if let Some(tools) = parsed.get("tools").and_then(Value::as_array) {
+        for entry in tools {
+            if let Some(name) = entry.get("name").and_then(Value::as_str) {
+                mcp_annotations.insert(
+                    name.to_string(),
+                    entry.get("annotations").cloned().unwrap_or(Value::Null),
+                );
+            }
+        }
+    }
+    let mut webmcp_annotations = std::collections::BTreeMap::new();
+    for descriptor in crate::interfaces::local_api::webmcp::tool_descriptors() {
+        if let Some(name) = descriptor.get("name").and_then(Value::as_str) {
+            webmcp_annotations.insert(
+                name.to_string(),
+                descriptor.get("annotations").cloned().unwrap_or(Value::Null),
+            );
+        }
+    }
+    annotation_conflicts_in(catalog(), &mcp_annotations, &webmcp_annotations)
+}
+
+/// Renders the full capability schema document: every catalogued
+/// capability in stable id order, with its handles, permission,
+/// effects, idempotency, annotations and input contract. This is
+/// the single source the committed `capabilities.json` asset is
+/// generated from; no hand-maintained list duplicates it.
+#[must_use]
+pub fn render_capabilities_schema() -> String {
+    let capabilities: Vec<Value> = catalog().iter().map(capability_json).collect();
+    let document = json!({
+        "schemaVersion": CATALOG_SCHEMA_VERSION,
+        "kind": "capability-schema",
+        "count": capabilities.len(),
+        "capabilities": capabilities,
+    });
+    let mut rendered =
+        serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string());
+    rendered.push('\n');
+    rendered
+}
+
+/// Renders `llms.txt` from the catalog: one line per capability
+/// with its surfaces, permission, effects, idempotency and
+/// annotations, so agent documentation is generated from the same
+/// declaration the surfaces announce instead of a second list.
+#[must_use]
+pub fn render_llms_txt() -> String {
+    let capabilities = catalog();
+    let reads = capabilities
+        .iter()
+        .filter(|capability| capability.permission == Permission::Read)
+        .count();
+    let mut out = String::new();
+    out.push_str("# Hodei Boards - agent capabilities\n");
+    out.push('\n');
+    out.push_str(&format!(
+        "> Generated from the capability catalog (schemaVersion {}). Regenerate with `hodei-boards capabilities llms > llms.txt` and `hodei-boards capabilities schema > crates/hodei-boards/assets/capabilities.json`; a test fails when either committed file drifts from the catalog.\n",
+        CATALOG_SCHEMA_VERSION
+    ));
+    out.push('\n');
+    out.push_str(&format!(
+        "{} capabilities ({} read, {} write). Every entry names its permission, effects, idempotency and published annotations (readOnlyHint, destructiveHint, idempotentHint); mutating MCP tools accept an `idempotency_key` for safe retries.\n",
+        capabilities.len(),
+        reads,
+        capabilities.len() - reads
+    ));
+    out.push_str("\n## Capabilities\n\n");
+    for capability in capabilities {
+        let mut handles: Vec<String> = Vec::new();
+        if let Some(cli) = capability.cli {
+            handles.push(format!("CLI `{}`", cli.command));
+        }
+        if let Some(tool) = capability.mcp_tool {
+            handles.push(format!("MCP `{tool}`"));
+        }
+        if let Some(tool) = capability.webmcp_tool {
+            handles.push(format!("WebMCP `{tool}`"));
+        }
+        out.push_str(&format!(
+            "- `{}` - {}: {} Permission: {}; effects: {}; idempotent: {}; annotations: readOnlyHint={}, destructiveHint={}, idempotentHint={}; surfaces: {}.\n",
+            capability.id,
+            capability.title,
+            capability.description,
+            capability.permission.as_str(),
+            capability.effects,
+            capability.idempotent,
+            capability.effects == "read-only",
+            capability.effects == "destructive",
+            capability.idempotent,
+            handles.join(", ")
+        ));
+    }
+    out
+}
+
 /// One discovery or description request: who asks (actor name and the
 /// permission the actor presents), on which surface, at which catalog
 /// version, in which serving profile. Enforcement stays in each
@@ -1831,6 +2029,7 @@ fn capability_json(capability: &Capability) -> Value {
         "effects": capability.effects,
         "offline": capability.offline,
         "idempotent": capability.idempotent,
+        "annotations": expected_annotations(capability),
         "handles": Value::Object(handles),
         "input": input,
         "output": capability.output,
@@ -3451,5 +3650,99 @@ mod tests {
         cache.invalidate();
         let _ = cache.load(&alice);
         assert_eq!(cache.loads(), 5);
+    }
+
+    #[test]
+    fn live_announcements_publish_the_annotations_the_catalog_implies() {
+        assert_eq!(
+            annotation_conflicts(),
+            Vec::<String>::new(),
+            "every MCP and WebMCP tool must publish readOnlyHint, destructiveHint and idempotentHint coherent with describe"
+        );
+    }
+
+    #[test]
+    fn generated_documents_match_the_committed_files() {
+        assert_eq!(
+            render_llms_txt(),
+            include_str!("../../../llms.txt"),
+            "llms.txt is stale: regenerate with `hodei-boards capabilities llms > llms.txt`"
+        );
+        assert_eq!(
+            render_capabilities_schema(),
+            include_str!("../assets/capabilities.json"),
+            "capabilities.json is stale: regenerate with `hodei-boards capabilities schema > crates/hodei-boards/assets/capabilities.json`"
+        );
+        // The generated text names every catalogued capability.
+        let llms = render_llms_txt();
+        for capability in catalog() {
+            assert!(
+                llms.contains(&format!("`{}`", capability.id)),
+                "llms.txt is missing {}",
+                capability.id
+            );
+        }
+    }
+
+    #[test]
+    fn annotation_drift_is_named_by_tool_and_hint() {
+        let capability = Capability {
+            id: "synthetic.tool",
+            title: "Synthetic".to_string(),
+            description: "Synthetic capability".to_string(),
+            permission: Permission::Write,
+            effects: "write",
+            offline: true,
+            idempotent: false,
+            cli: None,
+            mcp_tool: Some("synthetic_tool"),
+            webmcp_tool: Some("synthetic_web_tool"),
+            required: Vec::new(),
+            properties: Vec::new(),
+            conditional_properties: Vec::new(),
+            conditional_note: None,
+            output: String::new(),
+        };
+        let mut mcp = std::collections::BTreeMap::new();
+        mcp.insert(
+            "synthetic_tool".to_string(),
+            json!({"readOnlyHint": true, "destructiveHint": false}),
+        );
+        let mut web = std::collections::BTreeMap::new();
+        web.insert(
+            "synthetic_web_tool".to_string(),
+            json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}),
+        );
+        let conflicts = annotation_conflicts_in(&[capability.clone()], &mcp, &web);
+        assert!(
+            conflicts
+                .iter()
+                .any(|line| line.contains("synthetic_tool") && line.contains("readOnlyHint=true")),
+            "{conflicts:?}"
+        );
+        assert!(
+            conflicts
+                .iter()
+                .any(|line| line.contains("synthetic_tool") && line.contains("idempotentHint")),
+            "{conflicts:?}"
+        );
+        assert!(
+            conflicts
+                .iter()
+                .any(|line| line.contains("synthetic_web_tool") && line.contains("idempotentHint=true")),
+            "{conflicts:?}"
+        );
+
+        let mut fixed_mcp = std::collections::BTreeMap::new();
+        fixed_mcp.insert("synthetic_tool".to_string(), expected_annotations(&capability));
+        let mut fixed_web = std::collections::BTreeMap::new();
+        fixed_web.insert(
+            "synthetic_web_tool".to_string(),
+            expected_annotations(&capability),
+        );
+        assert_eq!(
+            annotation_conflicts_in(&[capability], &fixed_mcp, &fixed_web),
+            Vec::<String>::new()
+        );
     }
 }

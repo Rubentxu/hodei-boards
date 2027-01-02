@@ -297,12 +297,14 @@ fn pilot_announcement_matches_catalog_pinned_asset_and_handlers() {
             tool["annotations"]["title"], entry["title"],
             "{capability_id} title drifted"
         );
-        let read_only = entry["effects"].as_str() == Some("read-only");
-        assert_eq!(
-            tool["annotations"]["readOnlyHint"].as_bool(),
-            if read_only { Some(true) } else { None },
-            "{capability_id} readOnlyHint drifted"
-        );
+        // Every hint is published explicitly and equals the
+        // annotations `describe` derives for this capability.
+        for hint in ["readOnlyHint", "destructiveHint", "idempotentHint"] {
+            assert_eq!(
+                tool["annotations"][hint], entry["annotations"][hint],
+                "{capability_id} {hint} drifted"
+            );
+        }
 
         let pinned_entry = pinned["tools"]
             .as_array()

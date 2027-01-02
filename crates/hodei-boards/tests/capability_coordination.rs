@@ -343,15 +343,15 @@ fn coordination_announcement_matches_catalog_pinned_asset_and_handlers() {
                     tool["annotations"]["title"], entry["title"],
                     "{capability_id} title drifted"
                 );
-                assert!(
-                    tool["annotations"]["readOnlyHint"].is_null(),
-                    "{capability_id} write tool must not claim read-only"
-                );
-                assert_eq!(
-                    tool["annotations"]["destructiveHint"],
-                    json!(false),
-                    "{capability_id} destructiveHint drifted"
-                );
+                // Every hint is published explicitly (write tools
+                // state readOnlyHint=false) and equals the
+                // annotations `describe` derives for the capability.
+                for hint in ["readOnlyHint", "destructiveHint", "idempotentHint"] {
+                    assert_eq!(
+                        tool["annotations"][hint], entry["annotations"][hint],
+                        "{capability_id} {hint} drifted"
+                    );
+                }
 
                 // The pinned asset is the compatibility record:
                 // description, title and schema must equal what
