@@ -15,6 +15,8 @@ pub mod mcp;
 pub mod projects_ui;
 pub mod remote_cli;
 pub mod remote_discovery;
+#[cfg(feature = "hosted-postgres")]
+pub mod sync_http;
 pub mod web_assets;
 
 use std::fmt;

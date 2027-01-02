@@ -12,13 +12,15 @@
 //! loading and the Git-backed owner write seam), `index_refresh` (the
 //! derived index cache and entry rebuild), `query` (the federated
 //! projection over every source), `edit` (owner edit routing),
-//! `sync` (the incremental fetch service) and `wire` (JSON shapes and
+//! `sync` (the incremental fetch service), `http_sync` (the native
+//! Boards HTTP fetch/publish adapter) and `wire` (JSON shapes and
 //! wire parsing). This module keeps the public facade: the shared
 //! errors, port types and service structs, the index coordination
 //! entry points, and it re-exports the submodule items at their
 //! original paths.
 
 mod edit;
+mod http_sync;
 mod index_refresh;
 mod query;
 mod source_loader;
@@ -47,6 +49,7 @@ use crate::hosted::{HostedAuthorizer, HostedError, TrustedScope};
 use crate::registry::{RegistryService, ScopeError};
 
 pub use edit::parse_edit_request;
+pub use http_sync::HttpSyncAdapter;
 pub use source_loader::LocalGitSourceAdapter;
 pub use wire::{mutation_json, parse_revision_json, query_result_json};
 
@@ -332,16 +335,95 @@ pub fn now_unix() -> i64 {
 /// `after_sequence` without integrating anything: no source file, ref
 /// or projection is modified by a fetch. Deterministic fakes at this
 /// edge are the SYN1 test seam; production transports implement the
-/// same page contract afterwards.
+/// same page contract afterwards. The native Boards HTTP profile
+/// is [`HttpSyncAdapter`]; it is asynchronous because the team
+/// transport it reuses (the remote client) is asynchronous.
+#[async_trait::async_trait]
 pub trait FetchSourceAdapter: Send + Sync {
     /// Downloads the page after `after_sequence`, or reports a typed
     /// provider failure (the local cursor then stays unmoved).
-    fn fetch_events(
+    async fn fetch_events(
         &self,
         source: &BacklogSource,
         ref_name: &str,
         after_sequence: u64,
     ) -> Result<FetchPage, ProviderFailure>;
+}
+
+/// One item change offered for publication to a native remote.
+///
+/// Sequences are assigned by the remote, in batch order, inside
+/// the confirming transaction; the publisher never invents them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishEvent {
+    /// Visible item identifier inside the source.
+    pub item_id: String,
+    /// Replacement content, or `None` for a tombstone (removal).
+    pub content: Option<String>,
+}
+
+/// One idempotent publication batch.
+///
+/// `idempotency_key` is the operation identity the remote confirms:
+/// retrying the same key with the same writer and events after a
+/// lost response returns the original receipt without publishing
+/// twice; the same key with a different body is refused. The
+/// confirmed commit presented with the batch is derived by the
+/// adapter from the canonical batch body, so a caller retrying a
+/// batch it built once always presents the same commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishBatch {
+    /// Operation identity (idempotency key) of this batch.
+    pub idempotency_key: String,
+    /// Writer identity presented to the confirming authority.
+    pub writer_id: String,
+    /// Item changes in publication order.
+    pub events: Vec<PublishEvent>,
+}
+
+/// Verifiable receipt returned by a native remote for one batch.
+///
+/// The identity fields (`idempotency_key`, `writer_id`,
+/// `confirmed_commit`, `confirmed_ref_value`, `generation`) are
+/// the receipt: a retry after a lost response recovers exactly
+/// these fields from the stored confirmation. `sequences` carries
+/// the remote-assigned sequences on the fresh confirmation; on a
+/// replay the remote does not re-derive them (events are not
+/// stored per operation), so the list is then empty while the
+/// identity fields stay identical.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteReceipt {
+    /// Operation identity this receipt confirms.
+    pub idempotency_key: String,
+    /// Writer whose confirmation the remote stored.
+    pub writer_id: String,
+    /// Fencing generation the confirmation was stored under.
+    pub generation: i64,
+    /// Commit digest the confirmation points at.
+    pub confirmed_commit: String,
+    /// Ref value after the confirmation.
+    pub confirmed_ref_value: String,
+    /// Remote-assigned sequences, fresh confirmations only.
+    pub sequences: Vec<u64>,
+}
+
+/// Adapter port for publication to one native remote.
+///
+/// A publish either lands whole — confirmation, journal events
+/// and receipt in the remote's single transaction — or not at
+/// all; there is no partial success to reconcile. Typed provider
+/// failures leave local staging, cursor and work untouched, so
+/// the same batch can be retried as-is.
+#[async_trait::async_trait]
+pub trait PublishSourceAdapter: Send + Sync {
+    /// Publishes `batch` and returns the remote receipt, or
+    /// reports a typed provider failure.
+    async fn publish_events(
+        &self,
+        source: &BacklogSource,
+        ref_name: &str,
+        batch: &PublishBatch,
+    ) -> Result<RemoteReceipt, ProviderFailure>;
 }
 
 /// Outcome of one fetch or authorized rebuild.
