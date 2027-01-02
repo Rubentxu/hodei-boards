@@ -420,6 +420,107 @@ pub enum ProvisionalOutcome {
     },
 }
 
+/// One reservation presented to a batch renewal: the task and
+/// the token the caller believes still holds it. Batch renewal
+/// never invents a holder: every item is re-authorized and
+/// re-decided against the current journal record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchRenewalRequest {
+    /// Task the reservation covers.
+    pub task_id: String,
+    /// Token presented for that task.
+    pub token: ClaimToken,
+}
+
+impl BatchRenewalRequest {
+    /// Builds one batch item from a task id and its token.
+    #[must_use]
+    pub fn new(task_id: impl Into<String>, token: ClaimToken) -> Self {
+        Self {
+            task_id: task_id.into(),
+            token,
+        }
+    }
+}
+
+/// Per-reservation result of a batch renewal. Exactly one of
+/// `renewed` and `error` is present: a refused item writes
+/// nothing and emits no activity, so `error` items never carry
+/// a renewed record. `current` is the record read back after a
+/// refusal (when one exists) so callers can show lease expiry
+/// and its distance from the server instant regardless of the
+/// record state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchRenewalOutcome {
+    /// Task this outcome speaks about, in request order.
+    pub task_id: String,
+    /// Renewed record, when the renewal succeeded.
+    pub renewed: Option<ClaimRecord>,
+    /// Typed refusal, when the renewal was refused.
+    pub error: Option<HostedClaimError>,
+    /// Current record snapshot after a refusal, when readable.
+    pub current: Option<ClaimRecord>,
+}
+
+impl BatchRenewalOutcome {
+    /// Whether this reservation was renewed.
+    #[must_use]
+    pub const fn is_renewed(&self) -> bool {
+        self.renewed.is_some()
+    }
+
+    /// Lease expiry (Unix seconds) of the renewed record, or of
+    /// the current snapshot after a refusal. Expiry is shown
+    /// regardless of record state; `None` only when no record
+    /// could be read.
+    #[must_use]
+    pub fn lease_expires_at_unix(&self) -> Option<i64> {
+        self.renewed
+            .as_ref()
+            .or(self.current.as_ref())
+            .map(|record| record.lease_expires_at_unix)
+    }
+
+    /// Signed seconds from `server_now_unix` to the lease
+    /// expiry: positive while the lease is live under server
+    /// time, negative once server time has passed it. The
+    /// server instant is the only clock consulted, so a skewed
+    /// local clock never moves this value.
+    #[must_use]
+    pub fn expiry_offset_from(&self, server_now_unix: i64) -> Option<i64> {
+        self.lease_expires_at_unix()
+            .map(|expires| expires - server_now_unix)
+    }
+}
+
+/// Report of [`HostedClaimService::renew_batch`]: one outcome per
+/// requested reservation, in request order, all decided at the
+/// single `server_now_unix` instant the caller supplied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchRenewalReport {
+    /// Server instant every item was decided against.
+    pub server_now_unix: i64,
+    /// Per-reservation outcomes, in request order.
+    pub outcomes: Vec<BatchRenewalOutcome>,
+}
+
+impl BatchRenewalReport {
+    /// How many reservations were renewed.
+    #[must_use]
+    pub fn renewed_count(&self) -> usize {
+        self.outcomes
+            .iter()
+            .filter(|outcome| outcome.is_renewed())
+            .count()
+    }
+
+    /// How many reservations were refused.
+    #[must_use]
+    pub fn refused_count(&self) -> usize {
+        self.outcomes.len() - self.renewed_count()
+    }
+}
+
 /// Hosted claim service over an operation store and the shared
 /// authorizer. One instance serializes claimants in-process;
 /// across processes acquisition is conditional on the observed
@@ -1542,6 +1643,41 @@ impl HostedClaimService {
             delegation,
             lease_ttl_secs,
             now_unix,
+        )
+        .await
+    }
+
+    /// Renews a batch of the caller's reservations in request
+    /// order, deciding every item at the single
+    /// `server_now_unix` instant supplied here. The server
+    /// instant is the only clock consulted: a skewed local
+    /// clock on the presenting client neither extends a lease
+    /// the server considers expired nor shortens one the
+    /// server still considers live, and no presence or
+    /// heartbeat state takes part, so a presence drop cannot
+    /// release work. Each item rides the legacy direct renewal
+    /// shape on its own: a refused item (revoked, stale,
+    /// expired, unauthorized) writes nothing for that
+    /// reservation, emits no activity for it, and does not
+    /// roll back renewals already persisted for earlier items;
+    /// its [`BatchRenewalOutcome`] carries the typed refusal
+    /// plus the current record snapshot when readable, so
+    /// lease expiry stays visible regardless of state.
+    pub async fn renew_batch(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        requests: &[BatchRenewalRequest],
+        lease_ttl_secs: i64,
+        server_now_unix: i64,
+    ) -> BatchRenewalReport {
+        renew::renew_batch(
+            self,
+            context,
+            scope,
+            requests,
+            lease_ttl_secs,
+            server_now_unix,
         )
         .await
     }
