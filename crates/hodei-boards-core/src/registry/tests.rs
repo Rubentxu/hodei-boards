@@ -1011,3 +1011,27 @@ fn export_redacts_url_credentials_and_never_serializes_local_paths() {
     let checkout_debug = format!("{checkout:?}");
     assert!(checkout_debug.contains("/machines/a/private"));
 }
+
+#[test]
+fn redacted_userinfo_placeholder_is_not_accepted_as_real_userinfo() {
+    // A redacted export must not be rehydratable into a binding whose
+    // username is the literal placeholder.
+    assert!(matches!(
+        CanonicalLocation::new("https://<redacted>@host.invalid/repo.git"),
+        Err(RegistryError::InvalidLocation)
+    ));
+    let binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "secret",
+        CanonicalLocation::new("https://user:s3cret@host.invalid/repo.git").expect("url"),
+    )
+    .expect("binding");
+    let exported = serde_json::to_string(&binding).expect("serialize");
+    assert!(exported.contains("<redacted>@"), "{exported}");
+    assert!(
+        serde_json::from_str::<RepositoryBinding>(&exported).is_err(),
+        "a redacted export must not rehydrate into a binding: {exported}"
+    );
+}

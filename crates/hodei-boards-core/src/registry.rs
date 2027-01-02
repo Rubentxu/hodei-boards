@@ -42,7 +42,7 @@ pub use binding::{
     Project, ProjectCodeResolution, ProjectGroup, RepositoryBinding, RepositorySubdirectory,
     ResolvedRepositoryRoot, SourceCapabilities, SourceId, Workspace, HRN_BACKLOG_SOURCE_TYPE,
     HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
-    HRN_WORKSPACE_TYPE, REDACTED_USERINFO,
+    HRN_WORKSPACE_TYPE, REDACTED_USERINFO, REDACTED_USERINFO_TOKEN,
 };
 pub use clone_plan::{clone_url, plan_clone, CloneAction, TargetState};
 pub use remote_authority::{AuthorityState, RemoteAlias, Replica};

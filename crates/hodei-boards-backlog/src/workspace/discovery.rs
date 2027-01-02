@@ -96,10 +96,13 @@ fn backlog_context_at(directory: &Path) -> Result<Option<BacklogContext>, String
 ///
 /// The subdirectory is already validated as relative by
 /// [`hodei_boards_core::RepositorySubdirectory`]; this function adds the
-/// filesystem boundary: the canonical form of the nearest existing
-/// ancestor of the resolved path must stay inside the canonical
-/// checkout root, so a symlinked subdirectory cannot point outside the
-/// clone. Reading never creates the root or the project directory.
+/// filesystem boundary: every existing component is inspected with
+/// `symlink_metadata`, and a symbolic link is only accepted when its
+/// canonical target resolves successfully inside the canonical checkout
+/// root. A dangling or unresolvable link is refused instead of being
+/// treated as an ordinary missing path, and every canonical prefix must
+/// stay under the root. Reading never creates the root or the project
+/// directory.
 pub fn resolve_project_root_in_checkout(
     checkout_root: &Path,
     subdirectory: Option<&hodei_boards_core::RepositorySubdirectory>,
@@ -141,16 +144,87 @@ pub fn resolve_project_root_in_checkout(
             checkout_root.display()
         ));
     }
-    let root_canonical = canonical_folder(checkout_root)?;
-    let candidate_canonical = canonical_folder(&candidate)?;
-    if !candidate_canonical.starts_with(&root_canonical) {
-        return Err(format!(
-            "Path {} escapes checkout root {} through a symbolic link.",
-            candidate.display(),
-            checkout_root.display()
-        ));
+    let root_canonical = canonicalize_symlinks_strict(checkout_root)?;
+    let mut current = root_canonical.clone();
+    if let Some(subdirectory) = subdirectory {
+        for segment in subdirectory.as_str().split('/') {
+            if segment.is_empty() || segment == "." || segment == ".." {
+                return Err(format!(
+                    "Subdirectory {subdirectory} escapes the checkout root."
+                ));
+            }
+            let next = current.join(segment);
+            match fs::symlink_metadata(&next) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    let target = fs::canonicalize(&next).map_err(|_| {
+                        format!(
+                            "Path {} has a symbolic link whose target cannot be verified inside checkout root {}.",
+                            candidate.display(),
+                            checkout_root.display()
+                        )
+                    })?;
+                    if !target.starts_with(&root_canonical) {
+                        return Err(format!(
+                            "Path {} escapes checkout root {} through a symbolic link.",
+                            candidate.display(),
+                            checkout_root.display()
+                        ));
+                    }
+                    current = target;
+                }
+                Ok(_) => {
+                    current = next;
+                    if !current.starts_with(&root_canonical) {
+                        return Err(format!(
+                            "Path {} escapes checkout root {} through a symbolic link.",
+                            candidate.display(),
+                            checkout_root.display()
+                        ));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    current = next;
+                }
+                Err(error) => return Err(node_io_message("lstat", &next, &error)),
+            }
+        }
     }
     Ok(candidate)
+}
+
+/// Canonicalizes a path component by component, refusing any symbolic
+/// link whose target cannot be resolved instead of treating its missing
+/// target as an ordinary nonexistent tail.
+fn canonicalize_symlinks_strict(path: &Path) -> Result<PathBuf, String> {
+    let mut resolved = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => resolved.push(prefix.as_os_str()),
+            Component::RootDir => resolved.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                return Err(format!("Path {} escapes its root.", path.display()));
+            }
+            Component::Normal(segment) => {
+                let next = resolved.join(segment);
+                match fs::symlink_metadata(&next) {
+                    Ok(metadata) if metadata.file_type().is_symlink() => {
+                        let target = fs::canonicalize(&next).map_err(|_| {
+                            format!(
+                                "Symbolic link {} cannot be resolved to verify its target.",
+                                next.display()
+                            )
+                        })?;
+                        resolved = target;
+                    }
+                    Ok(_) => resolved = next,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => resolved = next,
+                    Err(error) => return Err(node_io_message("lstat", &next, &error)),
+                }
+            }
+        }
+    }
+    Ok(resolved)
 }
 
 /// Finds the enclosing project or workspace starting at a directory.

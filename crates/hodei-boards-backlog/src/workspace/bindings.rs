@@ -143,6 +143,26 @@ fn field(value: &str, what: &str) -> Result<String, BindingsError> {
     Ok(value.to_string())
 }
 
+fn escape_checkout_root(value: &str) -> Result<String, BindingsError> {
+    if value.is_empty()
+        || value.len() > MAX_STORED_PATH_LEN
+        || value.chars().any(char::is_control)
+    {
+        return Err(BindingsError::Invalid(
+            "local checkout root cannot be stored in the checkout bindings file".to_string(),
+        ));
+    }
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            other => escaped.push(other),
+        }
+    }
+    Ok(escaped)
+}
+
 fn render_checkout_bindings(file: &CheckoutBindingFile) -> Result<String, BindingsError> {
     let mut content = format!("version = {CHECKOUTS_VERSION}\n");
     for binding in file.bindings.values() {
@@ -151,7 +171,7 @@ fn render_checkout_bindings(file: &CheckoutBindingFile) -> Result<String, Bindin
             .checkout_root()
             .to_str()
             .ok_or_else(|| BindingsError::Invalid("checkout root is not UTF-8".to_string()))?;
-        let root = field(root_text, "local checkout root")?;
+        let root = escape_checkout_root(root_text)?;
         content.push_str(&format!("checkout = \"{hrn}|{root}\"\n"));
     }
     Ok(content)
@@ -161,12 +181,53 @@ fn invalid_record(path: &Path, message: String) -> BindingsError {
     BindingsError::Invalid(format!("{}: {message}", path.display()))
 }
 
+fn parse_checkout_value(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        let mut value = String::new();
+        let mut chars = rest.chars();
+        let mut closed = false;
+        while let Some(ch) = chars.next() {
+            match ch {
+                '\\' => match chars.next() {
+                    Some('\\') => value.push('\\'),
+                    Some('"') => value.push('"'),
+                    Some(_) => {
+                        return Err("unknown escape in checkout bindings value".to_string());
+                    }
+                    None => return Err("dangling escape in checkout bindings value".to_string()),
+                },
+                '"' => {
+                    closed = true;
+                    break;
+                }
+                other => value.push(other),
+            }
+        }
+        if !closed {
+            return Err("unterminated quoted value in checkout bindings file".to_string());
+        }
+        let remainder = chars.as_str().trim();
+        if !remainder.is_empty() && !remainder.starts_with('#') {
+            return Err(
+                "unexpected characters after quoted value in checkout bindings file".to_string(),
+            );
+        }
+        Ok(value)
+    } else {
+        Ok(trimmed
+            .trim_matches(|ch| ch == '"' || ch == '\'')
+            .to_string())
+    }
+}
+
 fn parse_checkout_bindings(
     content: &str,
     path: &Path,
     tenant: &str,
 ) -> Result<CheckoutBindingFile, BindingsError> {
     let mut bindings = BTreeMap::new();
+    let mut version_seen = false;
     for raw_line in content.lines() {
         let line = raw_line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -179,11 +240,17 @@ fn parse_checkout_bindings(
             ));
         };
         let key = line[..separator].trim();
-        let value = line[separator + 1..]
-            .trim()
-            .trim_matches(|ch| ch == '"' || ch == '\'');
+        let value = parse_checkout_value(&line[separator + 1..])
+            .map_err(|message| invalid_record(path, message))?;
         match key {
             "version" => {
+                if version_seen {
+                    return Err(invalid_record(
+                        path,
+                        "duplicate checkout bindings version".to_string(),
+                    ));
+                }
+                version_seen = true;
                 if value != CHECKOUTS_VERSION {
                     return Err(invalid_record(
                         path,
@@ -192,14 +259,13 @@ fn parse_checkout_bindings(
                 }
             }
             "checkout" => {
-                let parts: Vec<&str> = value.split('|').collect();
-                if parts.len() != 2 {
+                let Some((hrn_part, root_part)) = value.split_once('|') else {
                     return Err(invalid_record(
                         path,
                         "checkout record must have binding-hrn|checkout-root fields".to_string(),
                     ));
-                }
-                let hrn = Hrn::parse(parts[0]).map_err(|error| {
+                };
+                let hrn = Hrn::parse(hrn_part).map_err(|error| {
                     invalid_record(path, format!("malformed repository binding HRN: {error}"))
                 })?;
                 if hrn.service() != HRN_SERVICE || hrn.resource_type() != HRN_REPOSITORY_TYPE {
@@ -215,7 +281,7 @@ fn parse_checkout_bindings(
                         "checkout record binding belongs to another account".to_string(),
                     ));
                 }
-                let checkout = CheckoutBinding::new(hrn.clone(), PathBuf::from(parts[1]))
+                let checkout = CheckoutBinding::new(hrn.clone(), PathBuf::from(root_part))
                     .map_err(|error| invalid_record(path, error.to_string()))?;
                 if bindings.insert(hrn.canonical(), checkout).is_some() {
                     return Err(invalid_record(
@@ -227,6 +293,12 @@ fn parse_checkout_bindings(
             // Unknown keys are ignored so newer files stay readable.
             _ => {}
         }
+    }
+    if !version_seen {
+        return Err(invalid_record(
+            path,
+            "missing checkout bindings version header; expected version = 1".to_string(),
+        ));
     }
     Ok(CheckoutBindingFile { bindings })
 }

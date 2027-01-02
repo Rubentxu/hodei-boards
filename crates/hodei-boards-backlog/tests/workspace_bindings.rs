@@ -230,23 +230,69 @@ fn ac2_rejects_root_escapes_and_symlink_escapes() {
         Err(RegistryError::InvalidPath)
     ));
 
-    // Symbolic link inside the checkout root pointing outside is rejected.
     let root = base.join("clone");
     let outside = base.join("outside");
-    fs::create_dir_all(&root).expect("clone");
+    fs::create_dir_all(root.join("apps/inside")).expect("clone");
+    fs::create_dir_all(root.join("apps2")).expect("apps2");
     fs::create_dir_all(&outside).expect("outside");
+    // Existing external target.
     std::os::unix::fs::symlink(&outside, root.join("linked")).expect("symlink");
-    let linked = RepositorySubdirectory::new("linked").expect("subdir");
-    let error = resolve_project_root_in_checkout(&root, Some(&linked))
-        .expect_err("symlink escape must be refused");
-    assert!(error.contains("escapes"), "{error}");
-    let inside = RepositorySubdirectory::new("apps/inside").expect("subdir");
-    let resolved = resolve_project_root_in_checkout(&root, Some(&inside)).expect("inside root");
-    assert_eq!(resolved, root.join("apps/inside"));
+    // Dangling direct symlink: the target does not exist yet.
+    std::os::unix::fs::symlink(outside.join("not-yet"), root.join("dangling"))
+        .expect("dangling symlink");
+    // Dangling symlink at the last segment of a composed subdirectory.
+    std::os::unix::fs::symlink(outside.join("not-yet2"), root.join("apps2/out"))
+        .expect("dangling nested symlink");
+    // Dangling symlink as an intermediate segment.
+    std::os::unix::fs::symlink(outside.join("missing-dir"), root.join("apps3"))
+        .expect("dangling intermediate symlink");
+    // Valid internal symlink must stay accepted.
+    std::os::unix::fs::symlink(root.join("apps/inside"), root.join("internal"))
+        .expect("internal symlink");
 
-    // Filesystem resolution through a checkout binding also refuses the escape.
+    for (path, subdir) in [
+        ("linked", RepositorySubdirectory::new("linked").expect("subdir")),
+        (
+            "dangling",
+            RepositorySubdirectory::new("dangling").expect("subdir"),
+        ),
+        (
+            "apps2/out",
+            RepositorySubdirectory::new("apps2/out").expect("subdir"),
+        ),
+        (
+            "apps3/project",
+            RepositorySubdirectory::new("apps3/project").expect("subdir"),
+        ),
+    ] {
+        let error = resolve_project_root_in_checkout(&root, Some(&subdir))
+            .expect_err(&format!("{path} symlink escape must be refused"));
+        assert!(
+            error.contains("escapes") || error.contains("cannot be verified"),
+            "{path}: {error}"
+        );
+    }
+    let inside = RepositorySubdirectory::new("apps/inside").expect("subdir");
+    assert_eq!(
+        resolve_project_root_in_checkout(&root, Some(&inside)).expect("inside root"),
+        root.join("apps/inside")
+    );
+    let internal = RepositorySubdirectory::new("internal").expect("subdir");
+    assert_eq!(
+        resolve_project_root_in_checkout(&root, Some(&internal)).expect("internal symlink"),
+        root.join("internal")
+    );
+    let internal_nested = RepositorySubdirectory::new("internal/nested").expect("subdir");
+    assert_eq!(
+        resolve_project_root_in_checkout(&root, Some(&internal_nested))
+            .expect("internal symlink nested"),
+        root.join("internal/nested")
+    );
+
+    // Filesystem resolution through a checkout binding applies the same
+    // checks for external, dangling and valid internal symlinks.
     let machine = machine_dirs(&base.join("machine"));
-    let escaping = RepositoryBinding::new(
+    let outside_binding = RepositoryBinding::new(
         "hodei",
         "global",
         TENANT,
@@ -254,12 +300,146 @@ fn ac2_rejects_root_escapes_and_symlink_escapes() {
         url("https://git.invalid/linked.git"),
     )
     .expect("binding")
-    .with_subdirectory(Some(linked));
-    bind_checkout(&machine, INSTANCE, TENANT, &escaping, &root).expect("bind escapes");
-    let project = project("linked-project", "Linked", "src-linked", vec![escaping]);
-    let error = resolve_project_checkouts(&machine, INSTANCE, TENANT, &project)
-        .expect_err("symlink escape must fail resolution");
+    .with_subdirectory(Some(RepositorySubdirectory::new("linked").expect("subdir")));
+    let dangling_binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        TENANT,
+        "dangling-binding",
+        url("https://git.invalid/dangling.git"),
+    )
+    .expect("binding")
+    .with_subdirectory(Some(
+        RepositorySubdirectory::new("dangling").expect("subdir"),
+    ));
+    let nested_dangling_binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        TENANT,
+        "nested-dangling-binding",
+        url("https://git.invalid/nested-dangling.git"),
+    )
+    .expect("binding")
+    .with_subdirectory(Some(
+        RepositorySubdirectory::new("apps2/out").expect("subdir"),
+    ));
+    bind_checkout(&machine, INSTANCE, TENANT, &outside_binding, &root).expect("bind outside");
+    bind_checkout(&machine, INSTANCE, TENANT, &dangling_binding, &root).expect("bind dangling");
+    bind_checkout(
+        &machine,
+        INSTANCE,
+        TENANT,
+        &nested_dangling_binding,
+        &root,
+    )
+    .expect("bind nested dangling");
+    for (project_path, source, binding_value) in [
+        ("linked-project", "src-linked", outside_binding),
+        ("dangling-project", "src-dangling", dangling_binding),
+        (
+            "nested-dangling-project",
+            "src-nested-dangling",
+            nested_dangling_binding,
+        ),
+    ] {
+        let project = project(project_path, "Escaping", source, vec![binding_value]);
+        let error = resolve_project_checkouts(&machine, INSTANCE, TENANT, &project)
+            .expect_err("symlink escape must fail resolution");
+        assert!(matches!(error, BindingsError::Invalid(_)), "{error:?}");
+    }
+    let internal_binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        TENANT,
+        "internal-binding",
+        url("https://git.invalid/internal.git"),
+    )
+    .expect("binding")
+    .with_subdirectory(Some(
+        RepositorySubdirectory::new("internal").expect("subdir"),
+    ));
+    bind_checkout(&machine, INSTANCE, TENANT, &internal_binding, &root).expect("bind internal");
+    let internal_project = project(
+        "internal-project",
+        "Internal",
+        "src-internal",
+        vec![internal_binding],
+    );
+    let resolved = resolve_project_checkouts(&machine, INSTANCE, TENANT, &internal_project)
+        .expect("internal symlink resolves");
+    assert_eq!(resolved.roots()[0].path(), root.join("internal"));
+
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn checkout_file_requires_version_escapes_paths_and_rejects_redacted_userinfo() {
+    let base = scratch("file-format");
+    let machine = machine_dirs(&base.join("machine"));
+    let portable = binding("weird", "https://git.invalid/weird.git", Some("apps/x"));
+    let weird = base.join(format!(
+        "clone {}quoted{} {} slash | pipe",
+        char::from(34),
+        char::from(34),
+        char::from(92)
+    ));
+    fs::create_dir_all(&weird).expect("weird checkout dir");
+    bind_checkout(&machine, INSTANCE, TENANT, &portable, &weird).expect("bind weird path");
+    let checkouts_path = machine
+        .checkouts_path(INSTANCE, TENANT)
+        .expect("checkouts path");
+    let raw = fs::read_to_string(&checkouts_path).expect("raw checkouts file");
+    let backslash = char::from(92);
+    assert!(
+        raw.contains(&format!("{backslash}"")),
+        "quote must be escaped: {raw}"
+    );
+    assert!(
+        raw.contains(&format!("{backslash}{backslash}")),
+        "backslash must be escaped: {raw}"
+    );
+    assert!(raw.starts_with("version = 1\n"), "{raw}");
+    let loaded = load_checkout_bindings(&machine, INSTANCE, TENANT).expect("reload escaped");
+    assert_eq!(
+        loaded.for_binding(portable.hrn()).expect("binding").checkout_root(),
+        weird.as_path()
+    );
+    let project = project("weird-project", "Weird", "src-weird", vec![portable.clone()]);
+    let resolved = resolve_project_checkouts(&machine, INSTANCE, TENANT, &project)
+        .expect("resolve escaped path");
+    assert_eq!(resolved.roots()[0].path(), weird.join("apps/x"));
+
+    // A file without the version header is refused fail-closed.
+    fs::write(
+        &checkouts_path,
+        format!("checkout = \"{}\"\n", portable.hrn().canonical()),
+    )
+    .expect("write version-less file");
+    let error = load_checkout_bindings(&machine, INSTANCE, TENANT)
+        .expect_err("missing version must be refused");
     assert!(matches!(error, BindingsError::Invalid(_)), "{error:?}");
+    // A wrong version is refused too.
+    fs::write(&checkouts_path, "version = 2\n").expect("write wrong version");
+    assert!(load_checkout_bindings(&machine, INSTANCE, TENANT).is_err());
+    // An empty file is not a valid catalog either.
+    fs::write(&checkouts_path, "").expect("write empty");
+    assert!(load_checkout_bindings(&machine, INSTANCE, TENANT).is_err());
+
+    // A persisted URL carrying the redacted placeholder is not accepted
+    // as real userinfo by the repository registry.
+    let registry_path = machine
+        .repositories_path(INSTANCE, TENANT)
+        .expect("repositories path");
+    fs::create_dir_all(registry_path.parent().expect("registry dir")).expect("registry dir");
+    fs::write(
+        &registry_path,
+        "version = 1\nrepository = \"project|binding|https://<redacted>@host.invalid/x.git|\"\n",
+    )
+    .expect("write redacted registry");
+    assert!(
+        load_repositories(&machine, INSTANCE, TENANT).is_err(),
+        "redacted placeholder userinfo must be rejected at load"
+    );
 
     let _ = fs::remove_dir_all(&base);
 }

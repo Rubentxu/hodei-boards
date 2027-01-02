@@ -102,13 +102,23 @@ pub struct CanonicalLocation(String);
 /// Marker substituted for URL userinfo in every portable export.
 pub const REDACTED_USERINFO: &str = "<redacted>@";
 
+/// Token inside [`REDACTED_USERINFO`]; it is never accepted as real
+/// userinfo when a redacted export is rehydrated.
+pub const REDACTED_USERINFO_TOKEN: &str = "<redacted>";
+
 impl CanonicalLocation {
     /// Creates a canonical location.
+    ///
+    /// A URL whose authority carries the redacted-export placeholder
+    /// ([`REDACTED_USERINFO_TOKEN`]) is refused: rehydrating an export
+    /// must never turn the placeholder into a literal username.
     pub fn new(value: impl Into<String>) -> Result<Self, RegistryError> {
         let value = value.into();
         if value.is_empty()
             || value.len() > 1024
             || value.chars().any(|c| c.is_control() || c.is_whitespace())
+            || url_userinfo(&value)
+                .is_some_and(|userinfo| userinfo.contains(REDACTED_USERINFO_TOKEN))
         {
             return Err(RegistryError::InvalidLocation);
         }
@@ -133,26 +143,31 @@ impl CanonicalLocation {
     }
 }
 
-fn redact_url_userinfo(raw: &str) -> String {
-    let Some(scheme_end) = raw.find("://") else {
-        return raw.to_string();
-    };
+fn url_userinfo(raw: &str) -> Option<&str> {
+    let scheme_end = raw.find("://")?;
     let authority_start = scheme_end + 3;
     let authority_end = raw[authority_start..]
         .find('/')
         .map(|index| authority_start + index)
         .unwrap_or(raw.len());
     let authority = &raw[authority_start..authority_end];
-    match authority.rfind('@') {
-        Some(at) => format!(
-            "{}{}{}{}",
-            &raw[..authority_start],
-            REDACTED_USERINFO,
-            &authority[at + 1..],
-            &raw[authority_end..]
-        ),
-        None => raw.to_string(),
-    }
+    let at = authority.rfind('@')?;
+    Some(&authority[..at])
+}
+
+fn redact_url_userinfo(raw: &str) -> String {
+    let Some(userinfo) = url_userinfo(raw) else {
+        return raw.to_string();
+    };
+    let scheme_end = raw.find("://").expect("userinfo implies a scheme separator");
+    let authority_start = scheme_end + 3;
+    let prefix_len = authority_start + userinfo.len();
+    format!(
+        "{}{}{}",
+        &raw[..authority_start],
+        REDACTED_USERINFO,
+        &raw[prefix_len + 1..]
+    )
 }
 
 impl fmt::Display for CanonicalLocation {

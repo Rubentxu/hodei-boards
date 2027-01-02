@@ -7,6 +7,7 @@ use std::path::Path;
 use hodei_boards_core::extension::is_operational_authority_key;
 use hodei_boards_core::{
     CanonicalLocation, RepositoryBinding, RepositorySubdirectory, HRN_REPOSITORY_TYPE, HRN_SERVICE,
+    REDACTED_USERINFO_TOKEN,
 };
 use hodei_hrn::Hrn;
 
@@ -274,7 +275,9 @@ pub(crate) fn has_credential_userinfo(url: &str) -> bool {
         None => rest,
     };
     match authority.rsplit_once('@') {
-        Some((userinfo, _host)) => userinfo.contains(':'),
+        Some((userinfo, _host)) => {
+            userinfo.contains(':') || userinfo.contains(REDACTED_USERINFO_TOKEN)
+        }
         None => false,
     }
 }

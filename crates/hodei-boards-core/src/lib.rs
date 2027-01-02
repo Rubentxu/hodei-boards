@@ -200,7 +200,7 @@ pub use registry::{
     Replica, RepositoryBinding, RepositorySubdirectory, ResolvedRepositoryRoot,
     SourceCapabilities, SourceId, TargetState, Workspace, HRN_BACKLOG_SOURCE_TYPE,
     HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
-    HRN_WORKSPACE_TYPE, REDACTED_USERINFO,
+    HRN_WORKSPACE_TYPE, REDACTED_USERINFO, REDACTED_USERINFO_TOKEN,
 };
 pub use review::{
     assess_freshness, build_package, build_show, check_open_allowed, check_verdict_allowed,
