@@ -41,7 +41,7 @@ use hodei_boards_backlog::decisions::DecisionStore;
 use hodei_boards_backlog::documents::DocumentStore;
 use hodei_boards_backlog::lifecycle;
 use hodei_boards_backlog::milestones;
-use hodei_boards_backlog::task::{self, load_archived_tasks, Task};
+use hodei_boards_backlog::task::{self, Task};
 use serde_json::{json, Map, Value};
 
 use super::{configured_statuses, error_response, hosted_visible_milestones, json_response};
@@ -102,6 +102,10 @@ pub(super) struct BoardSummary {
     priority_facets: Option<Vec<(String, usize)>>,
     /// Identified source failures, in load order.
     failures: Vec<SummaryFailure>,
+    /// Declared budget breach (HDB-370, AC3): when present the
+    /// handler answers the typed 503 + `Retry-After` and renders
+    /// no counts at all.
+    budget_exceeded: Option<super::board_index::BoardBudgetExceeded>,
 }
 
 impl BoardSummary {
@@ -136,7 +140,13 @@ pub(super) async fn get_board_summary(
         .run(move || read_board_summary(&blocking_state, &context))
         .await;
     match read {
-        Ok(summary) => json_response(StatusCode::OK, summary_json(&summary)),
+        Ok(summary) => {
+            if let Some(exceeded) = &summary.budget_exceeded {
+                super::board_index::budget_exceeded_response(exceeded)
+            } else {
+                json_response(StatusCode::OK, summary_json(&summary))
+            }
+        }
         Err(_) => error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             "board summary read failed",
@@ -144,37 +154,128 @@ pub(super) async fn get_board_summary(
     }
 }
 
-/// Counts one visible corpus. Visibility filtering happens here,
-/// before any number exists; the counting itself is a single pass
-/// per collection with no readiness index and no claim reads (the
-/// summary carries no per-task verdicts).
+/// Counts one visible corpus. Task counts come from the shared
+/// incremental index (HDB-370): counters materialized per
+/// snapshot in the local profile, the visibility cut applied to
+/// indexed rows before counting in the gated one — never a Full
+/// load. A budget breach short-circuits to a typed failure with
+/// no counts (the handler renders 503 + `Retry-After`). The
+/// remaining collections keep their loaders; visibility filtering
+/// still happens before any number exists, and the summary
+/// carries no per-task verdicts (no claim reads).
 pub(super) fn read_board_summary(
     state: &super::LocalApiState,
     context: &Option<Extension<VerifiedContext>>,
 ) -> BoardSummary {
+    let _latency = state.board_index.metrics().guard("board_summary");
     let project = state.project.read().expect("project lock");
     let mut failures: Vec<SummaryFailure> = Vec::new();
+    let configured = configured_statuses(&project);
 
-    let active_tasks = match task::load_tasks(&project) {
-        Ok(tasks) => Some(state.hosted_visible_tasks(context, tasks)),
-        Err(error) => {
-            failures.push(SummaryFailure {
-                source: "tasks",
-                error: error.to_string(),
-            });
-            None
-        }
+    let project_root = std::fs::canonicalize(&project.root)
+        .unwrap_or_else(|_| project.root.clone())
+        .to_string_lossy()
+        .into_owned();
+    let project_source = state
+        .hosted
+        .as_ref()
+        .map(|gate| gate.scope().source_hrn().to_string())
+        .unwrap_or_else(|| "local".to_string());
+
+    if let Err(error) = state
+        .board_index
+        .ensure_fresh(&project, &configured, &project.config)
+    {
+        let exceeded = match error {
+            super::board_index::BoardIndexError::Budget(exceeded) => exceeded,
+        };
+        return BoardSummary {
+            project_id: state.project_id.clone(),
+            project_name: project.config.project_name.clone(),
+            project_root,
+            project_source,
+            tasks_active: None,
+            tasks_archived: None,
+            drafts: 0,
+            tasks_terminal: None,
+            tasks_open: None,
+            duplicate_task_ids: None,
+            documents_active: None,
+            documents_archived: None,
+            decisions_active: None,
+            decisions_archived: None,
+            milestones_active: 0,
+            milestones_archived: 0,
+            status_counts: None,
+            assignee_facets: None,
+            label_facets: None,
+            priority_facets: None,
+            failures,
+            budget_exceeded: Some(exceeded),
+        };
+    }
+
+    let data = state.board_index.read_snapshot();
+    let gated = state.hosted.is_some();
+    let (counted, tasks_active, tasks_archived) = if gated {
+        let counted = match data.active_error() {
+            Some(error) => {
+                failures.push(SummaryFailure {
+                    source: "tasks",
+                    error: error.to_string(),
+                });
+                None
+            }
+            None => {
+                let visible =
+                    state.hosted_visible_tasks(context, data.active_tasks_cloned());
+                let active_count = visible.len();
+                let counted = count_active_tasks(&visible, &project);
+                Some((counted, active_count))
+            }
+        };
+        let archived_count = match data.archived_error() {
+            Some(error) => {
+                failures.push(SummaryFailure {
+                    source: "archivedTasks",
+                    error: error.to_string(),
+                });
+                None
+            }
+            None => Some(
+                state
+                    .hosted_visible_tasks(context, data.archived_tasks_cloned())
+                    .len(),
+            ),
+        };
+        let active_count = counted.as_ref().map(|(_, count)| *count);
+        (counted.map(|(counted, _)| counted), active_count, archived_count)
+    } else {
+        let counted = match data.active_error() {
+            Some(error) => {
+                failures.push(SummaryFailure {
+                    source: "tasks",
+                    error: error.to_string(),
+                });
+                None
+            }
+            None => Some(counts_from_index(data.counters())),
+        };
+        let archived_count = match data.archived_error() {
+            Some(error) => {
+                failures.push(SummaryFailure {
+                    source: "archivedTasks",
+                    error: error.to_string(),
+                });
+                None
+            }
+            None => Some(data.archived_count()),
+        };
+        let active_count = counted.as_ref().map(|_| data.counters().active_count);
+        (counted, active_count, archived_count)
     };
-    let archived_tasks = match load_archived_tasks(&project) {
-        Ok(tasks) => Some(state.hosted_visible_tasks(context, tasks)),
-        Err(error) => {
-            failures.push(SummaryFailure {
-                source: "archivedTasks",
-                error: error.to_string(),
-            });
-            None
-        }
-    };
+    drop(data);
+
     let drafts = state.hosted_visible_tasks(context, lifecycle::list_drafts(&project));
 
     let document_store = DocumentStore::from_project(&project);
@@ -251,35 +352,22 @@ pub(super) fn read_board_summary(
     .len();
 
     let (status_counts, assignee_facets, label_facets, priority_facets, terminal, duplicates) =
-        match &active_tasks {
-            Some(tasks) => {
-                let counted = count_active_tasks(tasks, &project);
-                (
-                    Some(counted.status_counts),
-                    Some(counted.assignee_facets),
-                    Some(counted.label_facets),
-                    Some(counted.priority_facets),
-                    Some(counted.terminal),
-                    Some(counted.duplicate_ids),
-                )
-            }
+        match &counted {
+            Some(counted) => (
+                Some(counted.status_counts.clone()),
+                Some(counted.assignee_facets.clone()),
+                Some(counted.label_facets.clone()),
+                Some(counted.priority_facets.clone()),
+                Some(counted.terminal),
+                Some(counted.duplicate_ids),
+            ),
             None => (None, None, None, None, None, None),
         };
 
-    let tasks_active = active_tasks.as_ref().map(Vec::len);
     let tasks_open = match (tasks_active, terminal) {
         (Some(active), Some(terminal)) => Some(active.saturating_sub(terminal)),
         _ => None,
     };
-    let project_root = std::fs::canonicalize(&project.root)
-        .unwrap_or_else(|_| project.root.clone())
-        .to_string_lossy()
-        .into_owned();
-    let project_source = state
-        .hosted
-        .as_ref()
-        .map(|gate| gate.scope().source_hrn().to_string())
-        .unwrap_or_else(|| "local".to_string());
 
     BoardSummary {
         project_id: state.project_id.clone(),
@@ -287,7 +375,7 @@ pub(super) fn read_board_summary(
         project_root,
         project_source,
         tasks_active,
-        tasks_archived: archived_tasks.as_ref().map(Vec::len),
+        tasks_archived,
         drafts: drafts.len(),
         tasks_terminal: terminal,
         tasks_open,
@@ -303,6 +391,22 @@ pub(super) fn read_board_summary(
         label_facets,
         priority_facets,
         failures,
+        budget_exceeded: None,
+    }
+}
+
+/// Converts the index's materialized counters into the summary's
+/// counting shape (identical fields by construction).
+fn counts_from_index(
+    counters: &super::board_index::ActiveTaskCounters,
+) -> ActiveTaskCounts {
+    ActiveTaskCounts {
+        status_counts: counters.status_counts.clone(),
+        assignee_facets: counters.assignee_facets.clone(),
+        label_facets: counters.label_facets.clone(),
+        priority_facets: counters.priority_facets.clone(),
+        terminal: counters.terminal,
+        duplicate_ids: counters.duplicate_ids,
     }
 }
 
@@ -685,6 +789,55 @@ mod tests {
         assert_eq!(counted.status_counts[2], ("Done".to_string(), 0));
         assert_eq!(counted.status_counts[3], ("Review".to_string(), 1));
         assert_eq!(counted.status_counts.len(), 4);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// AC3: over the declared corpus budget the summary carries
+    /// the typed breach and no counts (the handler renders 503 +
+    /// `Retry-After`, never a partial success).
+    #[test]
+    fn summary_budget_breach_carries_no_counts() {
+        let root = fixture("budget");
+        let backlog = root.join("backlog");
+        for index in 1..=2 {
+            std::fs::write(
+                backlog
+                    .join("tasks")
+                    .join(format!("task-{index} - Budget{index}.md")),
+                task_file(
+                    &format!("TASK-{index}"),
+                    &format!("Budget {index}"),
+                    "To Do",
+                    "[Ada]",
+                    "[]",
+                ),
+            )
+            .expect("task file");
+        }
+        let project = ProjectContext::open(&root).expect("project");
+        let mut state =
+            LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST));
+        state.board_index = std::sync::Arc::new(
+            crate::interfaces::local_api::board_index::BoardIndex::with_budgets(
+                crate::interfaces::local_api::board_index::BoardBudgets {
+                    max_entries: 1,
+                    warm_validation_ms: 250,
+                    retry_after_secs: 9,
+                },
+                std::sync::Arc::new(
+                    crate::interfaces::local_api::board_index::BoardMetrics::default(),
+                ),
+            ),
+        );
+        let context: Option<Extension<hodei_authz::VerifiedContext>> = None;
+        let summary = read_board_summary(&state, &context);
+        let exceeded = summary.budget_exceeded.expect("typed budget breach");
+        assert_eq!(exceeded.kind, "corpus_entries");
+        assert_eq!(exceeded.corpus_entries, 2);
+        assert_eq!(exceeded.retry_after_secs, 9);
+        assert_eq!(summary.tasks_active, None);
+        assert_eq!(summary.tasks_archived, None);
+        drop(state);
         std::fs::remove_dir_all(&root).ok();
     }
 }

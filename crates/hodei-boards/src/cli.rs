@@ -133,7 +133,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] Diagnose and repair the corpus without losing records; --support prints a redacted bundle\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] [--metrics] Diagnose and repair the corpus without losing records; --support prints a redacted bundle; --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -13798,7 +13798,7 @@ fn run_worktree(args: &[String]) -> ExitCode {
         )),
     }
 }
-const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes] [--support]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  --support  Print a redacted support bundle for an issue report (HDB-302): versions,\n        platform/glibc, project and config paths, record counts, corpus finding\n        counts and local channel health. Task titles, task bodies, file names inside\n        the corpus and secrets are never included. Cannot combine with --fix/--yes.\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n  With --support the bundle is printed and the command exits 0 when a project was\n  resolved (corpus findings are reported as counts, not as failure), or 1 when no\n  project resolves (the bundle still prints what could be collected).\n";
+const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes] [--support] [--metrics]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  --support  Print a redacted support bundle for an issue report (HDB-302): versions,\n        platform/glibc, project and config paths, record counts, corpus finding\n        counts and local channel health. Task titles, task bodies, file names inside\n        the corpus and secrets are never included. Cannot combine with --fix/--yes.\n  --metrics  Print board-index measurements for this corpus (HDB-370): corpus size,\n        cold build time, cache hits/misses/opens, warm p50/p95 per board endpoint,\n        process RSS and the declared budgets. Numbers only: no task titles, bodies\n        or file names. Cannot combine with --fix/--yes/--support.\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n  With --support the bundle is printed and the command exits 0 when a project was\n  resolved (corpus findings are reported as counts, not as failure), or 1 when no\n  project resolves (the bundle still prints what could be collected).\n  With --metrics the measurements are printed and the command exits 0 when the corpus\n  and warm p95 values are within the declared budgets, or 1 when a budget is exceeded\n  (the printed verdict names the breach; no page is claimed as served).\n";
 
 const CLEANUP_HELP: &str = "Usage: hodei-boards cleanup [--age <days>] [--yes] [--dry-run]\n\nArchive the tasks that are in the terminal status, optionally filtered by age.\n\nOptions:\n  --age <days>  Minimum age in days (0 accepts any age, default 0)\n  --yes         Confirm the selection and archive it\n  --dry-run     Show the selection without archiving anything\n  -h, --help    Display this help\n\nEffects:\n  Without --yes nothing is archived: the run is cancelled before any write, so a\n  routine cleanup never empties the board.\n";
 
@@ -13807,12 +13807,14 @@ fn run_doctor(args: &[String]) -> ExitCode {
     let mut fix = false;
     let mut yes = false;
     let mut support = false;
+    let mut metrics = false;
     for arg in args {
         match arg.as_str() {
             "-h" | "--help" => return print_help(DOCTOR_HELP),
             "--fix" => fix = true,
             "--yes" => yes = true,
             "--support" => support = true,
+            "--metrics" => metrics = true,
             other => return fail(&format!("error: unexpected argument '{other}'")),
         }
     }
@@ -13820,8 +13822,15 @@ fn run_doctor(args: &[String]) -> ExitCode {
         eprintln!("--support cannot be combined with --fix or --yes.");
         return ExitCode::from(1);
     }
+    if metrics && (fix || yes || support) {
+        eprintln!("--metrics cannot be combined with --fix, --yes or --support.");
+        return ExitCode::from(1);
+    }
     if support {
         return run_doctor_support();
+    }
+    if metrics {
+        return run_doctor_metrics();
     }
     if yes && !fix {
         eprintln!("--yes can only be used together with --fix.");
@@ -14236,6 +14245,218 @@ fn archive_directory(handlers: &DoctorHandlers) -> String {
     path.strip_prefix(&project.root)
         .map(|relative| relative.to_string_lossy().replace('\\', "/"))
         .unwrap_or_else(|_| path.to_string_lossy().to_string())
+}
+
+/// Runs `doctor --metrics` (HDB-370, AC4): a one-shot, numbers-only
+/// measurement of the shared board index over this corpus — cold
+/// build time and load split (entries scanned, Markdown opens,
+/// cache hits), then warm first-page serves of the board and
+/// history endpoints timed in-process (summary timed as its
+/// counter read). Prints p50/p95 per endpoint, corpus size,
+/// generation, process RSS and the declared budgets to measure
+/// against; never task titles, bodies or file names. Exit 1 when
+/// the corpus exceeds the budget cap or a warm p95 exceeds the
+/// warm validation budget, 0 otherwise.
+fn run_doctor_metrics() -> ExitCode {
+    use crate::interfaces::local_api::board_index::{
+        BoardIndex, BoardIndexError,
+    };
+    use crate::query_core::{
+        board_cards_page_ordered, configured_statuses, history_tasks_page_indexed,
+        BoardCardsRequest, HistoryScope, HistoryTasksRequest, QueryIdentity,
+    };
+
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let configured = configured_statuses(&project.config);
+    let index = BoardIndex::new();
+    let budgets = *index.budgets();
+    let rss_before = crate::interfaces::local_api::board_index::process_rss_bytes();
+    let started = Instant::now();
+    let outcome = match index.ensure_fresh(&project, &configured, &project.config) {
+        Ok(outcome) => outcome,
+        Err(BoardIndexError::Budget(exceeded)) => {
+            println!("hodei-boards doctor metrics (HDB-370; numbers only, no task content)");
+            println!("budget.exceeded: true");
+            println!("budget.kind: {}", exceeded.kind);
+            println!("budget.corpus_entries: {}", exceeded.corpus_entries);
+            println!("budget.max_corpus_entries: {}", exceeded.max_entries);
+            println!("budget.warm_validation_ms: {}", exceeded.warm_validation_ms);
+            println!("budget.retry_after_seconds: {}", exceeded.retry_after_secs);
+            println!("verdict: BUDGET_EXCEEDED");
+            return ExitCode::from(1);
+        }
+    };
+    let cold_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let rss_after_cold =
+        crate::interfaces::local_api::board_index::process_rss_bytes();
+
+    let canonical = std::fs::canonicalize(&project.root)
+        .unwrap_or_else(|_| project.root.clone())
+        .to_string_lossy()
+        .into_owned();
+    let identity = QueryIdentity {
+        project_id: crate::query_core::workspace_project_id_for_root(&project.root),
+        root: canonical,
+        source: "local".to_string(),
+        principal: "local".to_string(),
+    };
+    let board_request = BoardCardsRequest {
+        status_id: None,
+        limit: 20,
+        after: None,
+    };
+    let history_request = HistoryTasksRequest {
+        scope: HistoryScope::All,
+        from: None,
+        until: None,
+        q: None,
+        assignee: None,
+        tag: None,
+        milestone: None,
+        unknown_date: false,
+        tz_offset_minutes: 0,
+        limit: 20,
+        after: None,
+    };
+    const SAMPLES: usize = 20;
+    let mut board_samples: Vec<f64> = Vec::with_capacity(SAMPLES);
+    let mut history_samples: Vec<f64> = Vec::with_capacity(SAMPLES);
+    let mut summary_samples: Vec<f64> = Vec::with_capacity(SAMPLES);
+    // Warm serves reuse the revision cache exactly like the
+    // server handlers: the first serve per endpoint hashes the
+    // corpus revision, the rest page against the cached value.
+    let mut board_revision: Option<String> = None;
+    let mut history_revision: Option<String> = None;
+    for _ in 0..SAMPLES {
+        let started = Instant::now();
+        let served = index.with_read(|data| {
+            let universe = data.board_universe(None, false);
+            let stamp_of = |task: &hodei_boards_backlog::task::Task| data.stamp_of(task);
+            board_cards_page_ordered(
+                &universe,
+                &configured,
+                &project.config,
+                &identity,
+                &board_request,
+                &stamp_of,
+                board_revision.as_deref(),
+            )
+            .map(|page| page.snapshot_revision)
+        });
+        board_samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        match served {
+            Ok(revision) => board_revision = Some(revision),
+            Err(_) => debug_assert!(false, "board serve failed"),
+        }
+
+        let started = Instant::now();
+        let served = index.with_read(|data| {
+            let (active, active_events, archived, archived_events) = data.history_slices();
+            let stamp_of = |task: &hodei_boards_backlog::task::Task| data.stamp_of(task);
+            history_tasks_page_indexed(
+                &active,
+                &active_events,
+                &archived,
+                &archived_events,
+                &configured,
+                &project.config,
+                &identity,
+                &history_request,
+                &stamp_of,
+                history_revision.as_deref(),
+            )
+            .map(|page| page.snapshot_revision)
+        });
+        history_samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        match served {
+            Ok(revision) => history_revision = Some(revision),
+            Err(_) => debug_assert!(false, "history serve failed"),
+        }
+
+        let started = Instant::now();
+        let counted = index.with_read(|data| data.counters().active_count);
+        summary_samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        debug_assert_eq!(counted, index.with_read(|data| data.counters().active_count));
+    }
+    let rss_after = crate::interfaces::local_api::board_index::process_rss_bytes();
+    let (corpus_entries, generation, active_count, archived_count) = index.with_read(|data| {
+        (
+            data.corpus_entries(),
+            data.generation(),
+            data.counters().active_count,
+            data.archived_count(),
+        )
+    });
+    let totals = index.metrics().load_totals();
+    let percentile = |samples: &[f64], fraction: f64| -> f64 {
+        let mut ordered: Vec<f64> = samples.to_vec();
+        ordered.sort_by(|left, right| {
+            left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let index = ((fraction * ordered.len() as f64).ceil() as usize)
+            .saturating_sub(1)
+            .min(ordered.len().saturating_sub(1));
+        ordered.get(index).copied().unwrap_or(0.0)
+    };
+    let board_p95 = percentile(&board_samples, 0.95);
+    let history_p95 = percentile(&history_samples, 0.95);
+    let summary_p95 = percentile(&summary_samples, 0.95);
+    let within = board_p95 <= budgets.warm_validation_ms as f64
+        && history_p95 <= budgets.warm_validation_ms as f64
+        && summary_p95 <= budgets.warm_validation_ms as f64
+        && corpus_entries <= budgets.max_entries;
+
+    println!("hodei-boards doctor metrics (HDB-370; numbers only, no task content)");
+    println!("latency.mode: in-process serves after one validation; server handlers also stamp-validate per read");
+    println!("corpus.entries: {corpus_entries}");
+    println!("corpus.active: {active_count}");
+    println!("corpus.archived: {archived_count}");
+    println!("index.generation: {generation}");
+    println!("cache.entries_scanned: {}", totals.entries_scanned);
+    println!("cache.opens_misses: {}", totals.markdown_opens);
+    println!("cache.hits: {}", totals.cache_hits);
+    println!("cold.build_ms: {cold_ms:.3}");
+    println!("cold.build_generation: {}", outcome.generation);
+    println!(
+        "latency.board_cards_p50_ms: {:.3}",
+        percentile(&board_samples, 0.50)
+    );
+    println!("latency.board_cards_p95_ms: {board_p95:.3}");
+    println!(
+        "latency.history_tasks_p50_ms: {:.3}",
+        percentile(&history_samples, 0.50)
+    );
+    println!("latency.history_tasks_p95_ms: {history_p95:.3}");
+    println!(
+        "latency.board_summary_counters_p50_ms: {:.3}",
+        percentile(&summary_samples, 0.50)
+    );
+    println!("latency.board_summary_counters_p95_ms: {summary_p95:.3}");
+    println!(
+        "rss.before_bytes: {}",
+        rss_before.map_or_else(|| "unavailable".to_string(), |value| value.to_string())
+    );
+    println!(
+        "rss.after_cold_bytes: {}",
+        rss_after_cold
+            .map_or_else(|| "unavailable".to_string(), |value| value.to_string())
+    );
+    println!(
+        "rss.after_bytes: {}",
+        rss_after.map_or_else(|| "unavailable".to_string(), |value| value.to_string())
+    );
+    println!("budget.max_corpus_entries: {}", budgets.max_entries);
+    println!("budget.warm_validation_ms: {}", budgets.warm_validation_ms);
+    println!("budget.exceeded: {}", !within);
+    println!("verdict: {}", if within { "WITHIN_BUDGET" } else { "OVER_BUDGET" });
+    if within {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
 /// Runs `doctor --support` (HDB-302): a redacted bundle safe to attach to an

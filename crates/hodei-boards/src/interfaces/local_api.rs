@@ -63,6 +63,7 @@ use serde_json::{json, Map, Value};
 use tokio::sync::broadcast;
 
 mod board_cards;
+pub(crate) mod board_index;
 mod board_summary;
 mod read_coalescer;
 mod routes_tasks;
@@ -218,6 +219,10 @@ pub struct LocalApiState {
     /// HDB-350 bounded pool for synchronous list reads behind the
     /// async route; cloned states share the same budget.
     list_read_pool: Arc<routes_tasks::BoundedBlockingPool>,
+    /// HDB-370 shared incremental board index (derived, rebuildable
+    /// projection with budgets and metrics); cloned states share
+    /// the one snapshot per served project.
+    board_index: Arc<board_index::BoardIndex>,
 }
 
 /// Cached metadata of the oracle content store.
@@ -285,6 +290,7 @@ impl LocalApiState {
             list_read_pool: Arc::new(routes_tasks::BoundedBlockingPool::new(
                 routes_tasks::LIST_READ_CONCURRENCY,
             )),
+            board_index: Arc::new(board_index::BoardIndex::new()),
         }
     }
 
@@ -335,6 +341,7 @@ impl LocalApiState {
             list_read_pool: Arc::new(routes_tasks::BoundedBlockingPool::new(
                 routes_tasks::LIST_READ_CONCURRENCY,
             )),
+            board_index: Arc::new(board_index::BoardIndex::new()),
         }
     }
 
@@ -2286,7 +2293,8 @@ pub fn router(state: LocalApiState) -> Router {
     let ops = Router::new()
         .route("/healthz", get(get_healthz))
         .route("/readyz", get(get_readyz))
-        .route("/metrics", get(get_metrics));
+        .route("/metrics", get(get_metrics))
+        .route("/api/metrics", get(get_metrics));
     guarded.merge(ops).with_state(state)
 }
 
@@ -2944,12 +2952,27 @@ async fn get_readyz(State(state): State<LocalApiState>) -> Response {
     )
 }
 
-/// Prometheus text exposition: build identity and readiness gauges
-/// only, with no secrets and no high-cardinality labels.
+/// Board series of the metrics exposition (HDB-370): latency
+/// p50/p95 per board endpoint, corpus size, index generation and
+/// hit/rebuild/cache counters, process RSS and the declared
+/// corpus budget — numbers only, no task content. An unbuilt
+/// index reports a zero corpus at generation 0.
+fn board_metrics_text(state: &LocalApiState) -> String {
+    let index = &state.board_index;
+    let (corpus_entries, generation) = index.with_read(|data| (data.corpus_entries(), data.generation()));
+    index
+        .metrics()
+        .render_board_metrics(corpus_entries, generation, index.budgets())
+}
+
+/// Prometheus text exposition: build identity, readiness gauges
+/// and the HDB-370 board series, with no secrets and no
+/// high-cardinality labels. Served at `/metrics` and
+/// `/api/metrics`.
 async fn get_metrics(State(state): State<LocalApiState>) -> Response {
     let initialized = state.is_initialized();
     let ready = initialized && store_probe(&state);
-    let body = format!(
+    let mut body = format!(
         "# HELP hodei_boards_up Whether the process is serving requests.\n\
          # TYPE hodei_boards_up gauge\n\
          hodei_boards_up 1\n\
@@ -2972,6 +2995,7 @@ async fn get_metrics(State(state): State<LocalApiState>) -> Response {
         crate::build_info::GIT_REVISION,
         crate::build_info::BUILD_PROFILE,
     );
+    body.push_str(&board_metrics_text(&state));
     (
         StatusCode::OK,
         [(

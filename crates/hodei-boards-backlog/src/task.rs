@@ -706,6 +706,29 @@ pub fn parse_task_file(path: &Path) -> Result<Option<Task>, TaskError> {
     }
 }
 
+/// Parses one task file stripped to the card-light fields of
+/// [`load_tasks_card_light`], stamped with `origin` exactly like the
+/// directory loaders stamp it (HDB-370): the incremental board index
+/// reparses only the files whose stamp moved through this seam, so a
+/// changed file can never enter the index with a different field set
+/// than a cold directory load would have produced. `Ok(None)` when
+/// the parser would silently skip the file, `Err` on IO failure.
+pub fn parse_task_file_card_light(
+    path: &Path,
+    origin: TaskOrigin,
+) -> Result<Option<Task>, TaskError> {
+    match read_one_task(path) {
+        TaskReadOutcome::Loaded(mut task) => {
+            strip_to_card_light(&mut task);
+            task.archived = origin.is_archived();
+            task.origin = origin;
+            Ok(Some(task))
+        }
+        TaskReadOutcome::Skip => Ok(None),
+        TaskReadOutcome::Io(error) => Err(error),
+    }
+}
+
 /// Reads a task directory through the rebuildable cache at `cache_path`.
 ///
 /// Entries whose stamp still matches the manifest are served from the
