@@ -45,6 +45,7 @@ pub struct DiscoveryState {
     project_hrn: Hrn,
     source_hrn: Hrn,
     code_mode_enabled: bool,
+    claims_provider: Option<&'static str>,
 }
 
 impl DiscoveryState {
@@ -68,7 +69,20 @@ impl DiscoveryState {
             project_hrn,
             source_hrn,
             code_mode_enabled,
+            claims_provider: None,
         }
+    }
+
+    /// Names the claim provider actually composed in this process
+    /// (`hosted-sql` for the PostgreSQL journal provider), or
+    /// `None` when no claim provider is composed and reservation
+    /// writes refuse instead of falling back. The label is a
+    /// capability fact about this process, never a secret or a
+    /// private space name, so the anonymous document may carry it.
+    #[must_use]
+    pub fn with_claims_provider(mut self, provider: Option<&'static str>) -> Self {
+        self.claims_provider = provider;
+        self
     }
 }
 
@@ -88,6 +102,7 @@ pub fn discovery_document(
     authenticated: bool,
     spaces: Vec<Value>,
     code_mode_enabled: bool,
+    claims_provider: Option<&str>,
 ) -> Value {
     json!({
         "kind": DISCOVERY_KIND,
@@ -123,6 +138,15 @@ pub fn discovery_document(
             "transport": "streamable-http",
             "path": "/mcp/{account}/{project}",
             "enabled": true
+        },
+        "claims": {
+            "provider": claims_provider,
+            "singleWriter": claims_provider.is_some(),
+            "fencing": if claims_provider.is_some() {
+                "writer-lease-generation"
+            } else {
+                "unavailable"
+            }
         }
     })
 }
@@ -161,7 +185,12 @@ async fn handle(State(state): State<DiscoveryState>, headers: HeaderMap) -> Resp
             }
         }
     }
-    let document = discovery_document(authenticated, spaces, state.code_mode_enabled);
+    let document = discovery_document(
+        authenticated,
+        spaces,
+        state.code_mode_enabled,
+        state.claims_provider,
+    );
     (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "application/json")],
@@ -176,7 +205,7 @@ mod tests {
 
     #[test]
     fn anonymous_document_enumerates_no_space() {
-        let document = discovery_document(false, Vec::new(), false);
+        let document = discovery_document(false, Vec::new(), false, None);
         assert_eq!(document["kind"], DISCOVERY_KIND);
         assert_eq!(document["schemaVersion"], DISCOVERY_SCHEMA_VERSION);
         assert_eq!(document["protocolVersion"], PROTOCOL_VERSION);
@@ -192,6 +221,20 @@ mod tests {
         // The advertised surfaces are versions and paths, not data.
         assert_eq!(document["mcp"]["path"], "/mcp/{account}/{project}");
         assert_eq!(document["sync"]["contract"], "team-server-http");
+        // Without a composed claim provider the manifest says so
+        // instead of advertising a reservation capability this
+        // process does not have.
+        assert_eq!(document["claims"]["provider"], Value::Null);
+        assert_eq!(document["claims"]["singleWriter"], false);
+        assert_eq!(document["claims"]["fencing"], "unavailable");
+    }
+
+    #[test]
+    fn document_reflects_the_composed_claims_provider() {
+        let document = discovery_document(true, Vec::new(), false, Some("hosted-sql"));
+        assert_eq!(document["claims"]["provider"], "hosted-sql");
+        assert_eq!(document["claims"]["singleWriter"], true);
+        assert_eq!(document["claims"]["fencing"], "writer-lease-generation");
     }
 
     #[test]

@@ -24,6 +24,22 @@
 //! bind all refuse to start with exit 1. There is no fallback to
 //! the local browser command or to a plain-HTTP listener.
 //!
+//! SQL claim provider: when the `HODEI_BOARDS_PG_APP_URL`
+//! environment variable is set, the process opens the PostgreSQL
+//! operation store in runtime mode (verified TLS for external
+//! hosts, no DDL, schema-current and application-role checks) and
+//! composes one `HostedClaimService` over it, attached to both the
+//! hosted query service behind remote MCP and the `HostedGate`
+//! behind the browser API, so a reservation made through either
+//! surface fences competitors through the same journal lease.
+//! Opening that store failing is a startup refusal, never a
+//! fallback to a local or file provider: reservation writes fail
+//! closed, and the admin readiness surface reports the store
+//! state instead of readiness. Each claim scope has exactly one
+//! live writer generation at a time (single-writer fencing by
+//! journal generation); the filesystem corpus remains the content
+//! authority this process serves.
+//!
 //! Identity provider: credentials arrive as bearer tokens verified
 //! through the published `PrincipalAuthenticator` port. This
 //! composition ships a file-backed digest authenticator (operator
@@ -69,6 +85,7 @@ use crate::interfaces::local_api::{router as local_router, spawn_watcher, LocalA
 use crate::registry::{RegisterProject, RegisterSource, RegistryService};
 use hodei_boards_core::{AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId};
 use hodei_boards_store::registry::InMemoryRegistryStore;
+use hodei_boards_store::OperationStore;
 
 /// Remote-client protocol version spoken by this server (HDB-287).
 /// The header is additive: pre-HDB-287 servers send none and
@@ -80,7 +97,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const PROTOCOL_HEADER: &str = "x-hodei-boards-protocol";
 
 /// Help text for `serve-team`.
-pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  --mcp-audience <id>    Expected delegated audience for the remote MCP endpoint at /mcp/{account}/{project} (HDB-295; default: the served project HRN)\n  --mcp-allowed-origin <o>  Additional Origin value admitted by the remote MCP endpoint (repeatable, HDB-295; loopback and --public-host are always admitted)\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
+pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  HODEI_BOARDS_PG_APP_URL  PostgreSQL application-identity URL from the environment only (never an argument; hosted-postgres builds): when set, reservations (MCP task_claim and the gated browser claim routes) are fenced by the PostgreSQL journal lease with a single live writer generation per scope; when unset, no SQL claim provider is composed and reservation writes refuse. A set URL that cannot open (unreachable, schema behind, wrong role, or TLS below verify-full outside loopback) refuses startup; there is no fallback to a local provider\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  --mcp-audience <id>    Expected delegated audience for the remote MCP endpoint at /mcp/{account}/{project} (HDB-295; default: the served project HRN)\n  --mcp-allowed-origin <o>  Additional Origin value admitted by the remote MCP endpoint (repeatable, HDB-295; loopback and --public-host are always admitted)\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
 
 /// Configuration of the explicit team server process.
 #[derive(Debug, Clone)]
@@ -696,6 +713,124 @@ fn require_file(path: &Path, what: &str) -> Result<PathBuf, String> {
     Ok(path.to_path_buf())
 }
 
+/// Claim provider label composed over the PostgreSQL journal
+/// store. It is the `hosted-sql` provider identity the claim
+/// records themselves carry, so the discovery manifest and the
+/// admin diagnostics name the same provider the reservations use.
+pub const SQL_CLAIMS_PROVIDER: &str = hodei_boards_core::PROVIDER_HOSTED_SQL;
+
+/// Readiness probe of the composed SQL store, as a state label
+/// (`Ready`, `Migrating`, `SchemaBehind`, `SchemaCorrupt` or
+/// `Unreachable`, from the store crate's readiness vocabulary).
+/// The probe never fails: an unreachable database is a label,
+/// not an error, so health composition can report degradation
+/// instead of losing it.
+#[async_trait::async_trait]
+pub trait SqlReadinessProbe: Send + Sync {
+    /// Current readiness state label of the underlying store.
+    async fn readiness_label(&self) -> String;
+}
+
+#[cfg(feature = "hosted-postgres")]
+#[async_trait::async_trait]
+impl SqlReadinessProbe for hodei_boards_store::PgOperationStore {
+    async fn readiness_label(&self) -> String {
+        self.check_ready().await.state().to_string()
+    }
+}
+
+/// The SQL store and its readiness probe, ready to compose into
+/// the team process. The store travels as the shared
+/// `OperationStore` port the claim service consumes; the probe
+/// stays concrete enough to report schema readiness without
+/// issuing a journal read the caller did not ask for.
+pub struct SqlStoreComposition {
+    /// Journal store the hosted claim service fences through.
+    pub store: Arc<dyn OperationStore>,
+    /// Readiness probe of the same store (admin surfaces).
+    pub probe: Arc<dyn SqlReadinessProbe>,
+}
+
+impl std::fmt::Debug for SqlStoreComposition {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SqlStoreComposition")
+            .field("provider", &SQL_CLAIMS_PROVIDER)
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(feature = "hosted-postgres")]
+impl SqlStoreComposition {
+    /// Builds the composition over an already-open PostgreSQL
+    /// store (tests and the runtime opener share this seam).
+    #[must_use]
+    pub fn from_pg_store(store: Arc<hodei_boards_store::PgOperationStore>) -> Self {
+        Self {
+            store: Arc::clone(&store) as Arc<dyn OperationStore>,
+            probe: store,
+        }
+    }
+}
+
+/// Opens the PostgreSQL application store for `serve-team` from
+/// an application-identity URL: operational TLS policy first
+/// (verified TLS outside loopback), then the runtime open, which
+/// issues no DDL and refuses a behind/corrupt/migrating schema or
+/// a role that could run DDL. Every refusal names the cause
+/// without echoing the URL and states that no fallback was used;
+/// the caller turns it into a startup refusal.
+#[cfg(feature = "hosted-postgres")]
+pub async fn open_sql_store(database_url: &str) -> Result<SqlStoreComposition, String> {
+    use hodei_boards_store::postgres::migrate::{connect_operational, OperationalRole};
+    let refused = |error: hodei_boards_store::OpStoreError| {
+        format!("cannot open the PostgreSQL application store: {error}; no local fallback was used")
+    };
+    let pool = connect_operational(database_url, OperationalRole::Application)
+        .await
+        .map_err(refused)?;
+    let store = hodei_boards_store::PgOperationStore::from_pool_runtime(pool)
+        .await
+        .map_err(refused)?;
+    Ok(SqlStoreComposition::from_pg_store(Arc::new(store)))
+}
+
+/// Resolves the store for a configured application URL: with the
+/// `hosted-postgres` feature the runtime opener above, without
+/// it an explicit refusal. A configured URL is never silently
+/// ignored by a build that cannot open PostgreSQL.
+#[cfg(feature = "hosted-postgres")]
+async fn open_configured_sql_store(database_url: &str) -> Result<SqlStoreComposition, String> {
+    open_sql_store(database_url).await
+}
+
+/// Reads the application-identity URL from the environment: unset
+/// or empty composes no SQL store (reservation writes refuse, as
+/// before this provider existed); set opens it through
+/// [`open_configured_sql_store`] and any refusal propagates as a
+/// startup refusal — a configured database is never replaced by
+/// a local provider.
+async fn resolve_configured_sql_store() -> Result<Option<SqlStoreComposition>, String> {
+    let url = std::env::var(crate::postgres_cycle::APPLICATION_URL_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    match url {
+        None => Ok(None),
+        Some(url) => open_configured_sql_store(&url).await.map(Some),
+    }
+}
+
+/// Builds without the `hosted-postgres` feature cannot open
+/// PostgreSQL; a configured URL refuses startup instead of being
+/// ignored (see [`open_configured_sql_store`]).
+#[cfg(not(feature = "hosted-postgres"))]
+async fn open_configured_sql_store(_database_url: &str) -> Result<SqlStoreComposition, String> {
+    Err(format!(
+        "{} is set but this build has no hosted-postgres feature: serve-team cannot open PostgreSQL and will not fall back to a local provider; rebuild with --features hosted-postgres",
+        crate::postgres_cycle::APPLICATION_URL_ENV
+    ))
+}
+
 /// Composed team-server routers over one shared authorization core.
 pub struct TeamComposition {
     /// Public listener router: gated browser API merged with the
@@ -713,6 +848,17 @@ pub struct TeamComposition {
     pub revoked_digests: RevokedDigests,
     /// Remote MCP (Streamable HTTP) endpoint state (HDB-295).
     pub mcp_state: crate::mcp_remote::McpRemoteState,
+    /// Hosted SQL claim service attached to the hosted query
+    /// service (remote MCP) and the gated browser API alike, when
+    /// a SQL store was composed in. `None` keeps reservation
+    /// writes refusing on both surfaces; there is no local
+    /// fallback behind a gate.
+    pub sql_claims: Option<Arc<crate::hosted_claims::HostedClaimService>>,
+    /// Readiness probe of the composed SQL store, when present.
+    /// The admin surfaces report through the same probe; callers
+    /// holding a composition can observe readiness here rather
+    /// than probing the store themselves.
+    pub sql_readiness: Option<Arc<dyn SqlReadinessProbe>>,
 }
 
 fn source_hrn(account: &str, source: &str) -> Result<Hrn, String> {
@@ -752,6 +898,20 @@ pub async fn compose(
     compose_with_code_mode_worker(config, audit, WorkerSandboxExecutor::new()).await
 }
 
+/// Composes the team process with an explicit SQL store (or none).
+/// The same claim service built over the store is attached to the
+/// hosted query service behind remote MCP and to the gated
+/// browser API, so both reservation surfaces fence through the
+/// one journal. `None` composes exactly like [`compose`]:
+/// reservation writes refuse on both surfaces.
+pub async fn compose_with_sql_store(
+    config: &TeamConfig,
+    audit: Arc<dyn AuditSink>,
+    sql: Option<SqlStoreComposition>,
+) -> Result<TeamComposition, String> {
+    compose_with_code_mode_worker_and_sql(config, audit, WorkerSandboxExecutor::new(), sql).await
+}
+
 /// Composes the team process over an explicit Code Mode worker
 /// executor (HDB-289). The worker is a separate process; tests
 /// point it at the built binary, production at this executable.
@@ -759,7 +919,20 @@ pub async fn compose(
 pub async fn compose_with_code_mode_worker(
     config: &TeamConfig,
     audit: Arc<dyn AuditSink>,
+    worker: WorkerSandboxExecutor,
+) -> Result<TeamComposition, String> {
+    compose_with_code_mode_worker_and_sql(config, audit, worker, None).await
+}
+
+/// Composition core shared by every public entry point above: one
+/// authenticator, one published bundle, one audit sink — and, when
+/// a SQL store is supplied, one claim service over it attached to
+/// the MCP-backed hosted service and the gated browser API alike.
+async fn compose_with_code_mode_worker_and_sql(
+    config: &TeamConfig,
+    audit: Arc<dyn AuditSink>,
     mut worker: WorkerSandboxExecutor,
+    sql: Option<SqlStoreComposition>,
 ) -> Result<TeamComposition, String> {
     // The worker appends its per-run records (digest, limits,
     // cleanup verdict) to the same audit file as the server when
@@ -785,6 +958,19 @@ pub async fn compose_with_code_mode_worker(
     .publish()
     .map_err(|_| "policy bundle does not publish".to_string())?;
     let authorizer = Arc::new(HostedAuthorizer::new(bundle));
+
+    // SQL claim provider (when composed): one service over the
+    // one store, attached below to the hosted query service
+    // (remote MCP) and to the gated browser API, so a reservation
+    // through either surface fences the other through the same
+    // journal lease generation.
+    let sql_claims = sql.as_ref().map(|sql| {
+        Arc::new(crate::hosted_claims::HostedClaimService::new(
+            Arc::clone(&sql.store),
+            Arc::clone(&authorizer),
+        ))
+    });
+    let sql_readiness = sql.as_ref().map(|sql| Arc::clone(&sql.probe));
 
     let registry = Arc::new(RegistryService::new(
         Arc::new(InMemoryRegistryStore::new()),
@@ -847,11 +1033,11 @@ pub async fn compose_with_code_mode_worker(
     // are recorded. Disabled profiles compose no executor, so
     // recipe runs answer explicit unavailability.
     let code_mode_profile = worker.team_profile(config.code_mode);
-    let mut hosted_builder = HostedQueryService::new(
-        Arc::clone(&authorizer),
-        Arc::clone(&registry),
-        loader,
-    );
+    let mut hosted_builder =
+        HostedQueryService::new(Arc::clone(&authorizer), Arc::clone(&registry), loader);
+    if let Some(claims) = &sql_claims {
+        hosted_builder = hosted_builder.with_claims(Arc::clone(claims));
+    }
     if config.code_mode {
         hosted_builder = hosted_builder.with_code_mode_audit(Arc::clone(&audit));
     }
@@ -869,10 +1055,12 @@ pub async fn compose_with_code_mode_worker(
         source.clone(),
     )
     .map_err(|_| "trusted scope does not match the configured account".to_string())?;
-    let gate = Arc::new(
-        HostedGate::new(Arc::clone(&authenticator), Arc::clone(&authorizer), scope)
-            .with_audit_sink(Arc::clone(&audit)),
-    );
+    let mut gate = HostedGate::new(Arc::clone(&authenticator), Arc::clone(&authorizer), scope)
+        .with_audit_sink(Arc::clone(&audit));
+    if let Some(claims) = &sql_claims {
+        gate = gate.with_claims(Arc::clone(claims));
+    }
+    let gate = Arc::new(gate);
     let local_state = LocalApiState::new(project_context.clone(), &config.public_host, config.host)
         .with_hosted_gate(gate);
 
@@ -925,7 +1113,8 @@ pub async fn compose_with_code_mode_worker(
             project.clone(),
             source.clone(),
             code_mode_profile.enabled,
-        ),
+        )
+        .with_claims_provider(sql_claims.as_ref().map(|_| SQL_CLAIMS_PROVIDER)),
     );
     let public_router = local_router(local_state.clone())
         .merge(crate::interfaces::http::router(http_state))
@@ -955,11 +1144,15 @@ pub async fn compose_with_code_mode_worker(
             Arc::clone(&revoked),
             config,
             code_mode_profile.clone(),
+            sql_claims.as_ref().map(|_| SQL_CLAIMS_PROVIDER),
+            sql_readiness.clone(),
         ),
         local_state,
         code_mode_profile,
         revoked_digests: revoked,
         mcp_state,
+        sql_claims,
+        sql_readiness,
     })
 }
 
@@ -978,6 +1171,8 @@ struct AdminState {
     account: String,
     source: String,
     code_mode_profile: TeamCodeModeProfile,
+    sql_provider: Option<&'static str>,
+    sql_readiness: Option<Arc<dyn SqlReadinessProbe>>,
 }
 
 /// Administration on its own loopback listener: health plus the
@@ -991,9 +1186,12 @@ fn admin_router(
     revoked: RevokedDigests,
     config: &TeamConfig,
     code_mode_profile: TeamCodeModeProfile,
+    sql_provider: Option<&'static str>,
+    sql_readiness: Option<Arc<dyn SqlReadinessProbe>>,
 ) -> Router {
     Router::new()
         .route("/admin/healthz", get(admin_healthz))
+        .route("/admin/readyz", get(admin_readyz))
         .route("/admin/diagnostics", get(admin_diagnostics))
         .route("/admin/revoke", axum::routing::post(admin_revoke))
         .with_state(AdminState {
@@ -1003,6 +1201,8 @@ fn admin_router(
             account: config.account.clone(),
             source: config.source.clone(),
             code_mode_profile,
+            sql_provider,
+            sql_readiness,
         })
 }
 
@@ -1049,6 +1249,43 @@ async fn admin_healthz() -> Response {
         .into_response()
 }
 
+/// Readiness of the composed process: 200 only when the SQL
+/// store, when one is composed, currently reports `Ready`.
+/// A composed store that is unreachable, behind, corrupt or
+/// migrating answers 503 with its state label, while liveness
+/// (`/admin/healthz`) keeps answering: the process is up, its
+/// reservation writes are not. With no SQL store composed the
+/// process is ready for its non-SQL surfaces and the body says
+/// `not-composed` instead of inventing a database verdict. Like
+/// healthz this stays on the loopback admin listener and carries
+/// labels only, never URLs, credentials or journal content.
+async fn admin_readyz(State(state): State<AdminState>) -> Response {
+    let (ready, sql_readiness) = match &state.sql_readiness {
+        None => (true, "not-composed".to_string()),
+        Some(probe) => {
+            let label = probe.readiness_label().await;
+            (label == "Ready", label)
+        }
+    };
+    let status = if ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/json")],
+        serde_json::json!({
+            "ready": ready,
+            "surface": "admin",
+            "sqlProvider": state.sql_provider,
+            "sqlReadiness": sql_readiness,
+        })
+        .to_string(),
+    )
+        .into_response()
+}
+
 async fn admin_diagnostics(State(state): State<AdminState>, headers: HeaderMap) -> Response {
     let token = headers
         .get(header::AUTHORIZATION)
@@ -1060,6 +1297,10 @@ async fn admin_diagnostics(State(state): State<AdminState>, headers: HeaderMap) 
     if !authorized {
         return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
     }
+    let sql_readiness = match &state.sql_readiness {
+        Some(probe) => probe.readiness_label().await,
+        None => "not-composed".to_string(),
+    };
     let mut body = state.authorizer.diagnostic().to_json();
     if let serde_json::Value::Object(map) = &mut body {
         map.insert("account".to_string(), serde_json::json!(state.account));
@@ -1074,6 +1315,13 @@ async fn admin_diagnostics(State(state): State<AdminState>, headers: HeaderMap) 
         map.insert(
             "codeMode".to_string(),
             state.code_mode_profile.to_json(),
+        );
+        map.insert(
+            "sqlClaims".to_string(),
+            serde_json::json!({
+                "provider": state.sql_provider,
+                "readiness": sql_readiness,
+            }),
         );
     }
     (
@@ -1123,7 +1371,8 @@ pub fn run(args: &[String]) -> ExitCode {
             crate::tls_config::server_config_from_pem_files(&config.tls_cert, &config.tls_key)
                 .map_err(|error| format!("cannot load TLS material: {error}"))?,
         );
-        let composition = compose(&config, audit).await?;
+        let sql = resolve_configured_sql_store().await?;
+        let composition = compose_with_sql_store(&config, audit, sql).await?;
         // HDB-307 AC4: keep the watcher handle; it is stopped and
         // joined once serving ends, on every exit path below.
         let watcher_state = composition.local_state.clone();
@@ -1156,6 +1405,11 @@ pub fn run(args: &[String]) -> ExitCode {
             println!(
                 "hodei-boards code-mode team profile DISABLED reasons={}",
                 composition.code_mode_profile.reasons.join(",")
+            );
+        }
+        if composition.sql_claims.is_some() {
+            println!(
+                "hodei-boards sql claims provider={SQL_CLAIMS_PROVIDER} (PostgreSQL journal, single live writer generation per scope)"
             );
         }
 
