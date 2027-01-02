@@ -383,6 +383,41 @@ pub enum ClaimError {
     RevisionMoved,
     /// Input does not satisfy the claim contract.
     InvalidInput(&'static str),
+    /// The principal already holds `current` active claims, so a
+    /// new slot would exceed the configured quota `limit` for its
+    /// bucket (HDB-410). Carries counts only, never holder content.
+    QuotaExceeded {
+        /// Bucket whose quota is exhausted.
+        bucket: QuotaBucket,
+        /// Configured maximum active claims for the bucket.
+        limit: u32,
+        /// Active claims the principal already holds in the bucket.
+        current: u32,
+    },
+}
+
+/// Bucket a claim quota applies to, by verified principal kind
+/// (HDB-410): a person is bounded by the per-user quota and an
+/// agent (service account) by the per-agent quota. The single
+/// local owner has no bucket: its profile has no second principal
+/// whose concurrency could be bounded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuotaBucket {
+    /// Verified user principal.
+    User,
+    /// Verified service-account (agent) principal.
+    Agent,
+}
+
+impl QuotaBucket {
+    /// Stable lowercase name (`user` / `agent`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Agent => "agent",
+        }
+    }
 }
 
 impl fmt::Display for ClaimError {
@@ -428,6 +463,15 @@ impl fmt::Display for ClaimError {
                 "the canonical revision moved since the claim was granted; an external writer intervened",
             ),
             Self::InvalidInput(field) => write!(f, "invalid {field}"),
+            Self::QuotaExceeded {
+                bucket,
+                limit,
+                current,
+            } => write!(
+                f,
+                "{} claim quota exceeded: {current} active claim(s) against a limit of {limit}",
+                bucket.as_str()
+            ),
         }
     }
 }
@@ -1107,6 +1151,295 @@ pub fn with_unresolved(mut record: ClaimRecord, unresolved_operations: u64) -> C
     record.unresolved_operations = unresolved_operations;
     record.quarantined = unresolved_operations > 0;
     record
+}
+
+/// Maximum configurable per-bucket claim quota (HDB-410). A limit
+/// of zero would bar the principal permanently and is refused as
+/// invalid input instead of being silently stored.
+pub const MAX_CLAIM_QUOTA: u32 = 1_000_000;
+
+/// Configurable concurrency quotas per verified principal
+/// (HDB-410): how many scopes one user, and one agent, may hold
+/// with a live lease at the same time. `None` per bucket means
+/// unlimited, which is the default policy, so providers that do
+/// not configure quotas keep their historical behavior. Quotas
+/// bound only *new* slots: re-claiming a scope the principal
+/// already actively holds renews that same slot and never needs
+/// spare capacity, and releasing a claim returns its slot
+/// exactly once because the released tombstone no longer counts
+/// as active while a duplicate release fails without touching
+/// the count again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaimQuotaPolicy {
+    /// Maximum live claims of one verified user principal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_per_user: Option<u32>,
+    /// Maximum live claims of one verified agent principal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_per_agent: Option<u32>,
+}
+
+impl Default for ClaimQuotaPolicy {
+    /// The unlimited policy: no bucket is bounded.
+    fn default() -> Self {
+        Self::unlimited()
+    }
+}
+
+impl ClaimQuotaPolicy {
+    /// No bucket bounded (historical behavior).
+    #[must_use]
+    pub const fn unlimited() -> Self {
+        Self {
+            max_per_user: None,
+            max_per_agent: None,
+        }
+    }
+
+    /// Builds a policy from the two bucket limits.
+    #[must_use]
+    pub const fn new(max_per_user: Option<u32>, max_per_agent: Option<u32>) -> Self {
+        Self {
+            max_per_user,
+            max_per_agent,
+        }
+    }
+
+    /// Whether neither bucket is bounded.
+    #[must_use]
+    pub const fn is_unlimited(&self) -> bool {
+        self.max_per_user.is_none() && self.max_per_agent.is_none()
+    }
+
+    /// Fails closed on a zero or absurd limit.
+    pub fn validate(&self) -> Result<(), ClaimError> {
+        for limit in [self.max_per_user, self.max_per_agent]
+            .into_iter()
+            .flatten()
+        {
+            if limit == 0 || limit > MAX_CLAIM_QUOTA {
+                return Err(invalid("quota limit"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Bucket `kind` counts against, or `None` for the local
+    /// principal and unknown kinds (no quota applies there).
+    #[must_use]
+    pub fn bucket_for(kind: &str) -> Option<QuotaBucket> {
+        if kind == PRINCIPAL_USER {
+            Some(QuotaBucket::User)
+        } else if kind == PRINCIPAL_SERVICE_ACCOUNT {
+            Some(QuotaBucket::Agent)
+        } else {
+            None
+        }
+    }
+
+    /// Configured limit for `kind`, or `None` when unlimited (or
+    /// when the kind has no bucket).
+    #[must_use]
+    pub fn limit_for(&self, kind: &str) -> Option<u32> {
+        match Self::bucket_for(kind) {
+            Some(QuotaBucket::User) => self.max_per_user,
+            Some(QuotaBucket::Agent) => self.max_per_agent,
+            None => None,
+        }
+    }
+}
+
+/// Facts of a quota admission decision (HDB-410): how many live
+/// claims the principal already holds in its bucket, whether the
+/// acquisition under decision would consume a *new* slot, and the
+/// limit it is measured against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuotaAdmission {
+    /// Bucket measured, or `None` for bucket-less principals.
+    pub bucket: Option<QuotaBucket>,
+    /// Configured limit, or `None` when unlimited.
+    pub limit: Option<u32>,
+    /// Live claims of this principal in the bucket, excluding a
+    /// live claim of the acquiring scope itself.
+    pub current_active: u32,
+    /// Whether acquiring `acquiring_scope` consumes a new slot.
+    pub new_slot: bool,
+}
+
+/// Counts live claims against the quota policy without refusing
+/// (HDB-410). Only active, unexpired records held by this exact
+/// principal count: released tombstones and expired leases freed
+/// their slot already, while a quarantined but still-active lease
+/// keeps holding its slot until reconciled and released. A live
+/// claim of `acquiring_scope` by this principal is the slot being
+/// renewed, so it is excluded from the count and reports
+/// `new_slot: false`.
+pub fn quota_admission(
+    active_records: &[ClaimRecord],
+    principal: &VerifiedPrincipal,
+    policy: &ClaimQuotaPolicy,
+    now_unix: i64,
+    acquiring_scope: &str,
+) -> Result<QuotaAdmission, ClaimError> {
+    policy.validate()?;
+    check_scope(acquiring_scope)?;
+    let holds_acquiring = active_records.iter().any(|record| {
+        record.scope == acquiring_scope
+            && record.is_active_at(now_unix)
+            && record.holder_matches(principal)
+    });
+    let current_active = active_records
+        .iter()
+        .filter(|record| {
+            record.scope != acquiring_scope
+                && record.is_active_at(now_unix)
+                && record.holder_matches(principal)
+        })
+        .count() as u32;
+    Ok(QuotaAdmission {
+        bucket: ClaimQuotaPolicy::bucket_for(&principal.kind),
+        limit: policy.limit_for(&principal.kind),
+        current_active,
+        new_slot: !holds_acquiring,
+    })
+}
+
+/// Admits or refuses a new claim slot under the quota policy
+/// (HDB-410), returning the admission facts on success. Refusal
+/// is the typed [`ClaimError::QuotaExceeded`]; the caller must
+/// run this *before* persisting anything, so a refused claim
+/// leaves no record behind. Renewals of an already-held scope
+/// (`new_slot: false`) always pass, even at the limit.
+pub fn check_quota(
+    active_records: &[ClaimRecord],
+    principal: &VerifiedPrincipal,
+    policy: &ClaimQuotaPolicy,
+    now_unix: i64,
+    acquiring_scope: &str,
+) -> Result<QuotaAdmission, ClaimError> {
+    let admission = quota_admission(active_records, principal, policy, now_unix, acquiring_scope)?;
+    if admission.new_slot {
+        if let (Some(bucket), Some(limit)) = (admission.bucket, admission.limit) {
+            if admission.current_active >= limit {
+                return Err(ClaimError::QuotaExceeded {
+                    bucket,
+                    limit,
+                    current: admission.current_active,
+                });
+            }
+        }
+    }
+    Ok(admission)
+}
+
+/// One candidate waiting to claim a scope, as presented to the
+/// aging policy (HDB-410). `base_priority` is the caller's own
+/// preference score (higher wins) before waiting time is
+/// credited; `enqueued_at_unix` is when the candidate started
+/// waiting for its scope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingCandidate {
+    /// Scope the candidate waits to claim.
+    pub scope: String,
+    /// Unix seconds when the candidate started waiting.
+    pub enqueued_at_unix: i64,
+    /// Whether the underlying task is currently blocked (for
+    /// example on an unfinished dependency). Blocked candidates
+    /// are the documented exception to aging: they cannot run,
+    /// so their waiting time must not buy precedence.
+    pub blocked: bool,
+    /// Unix seconds when the task last became unblocked, when
+    /// known. Time before this instant does not count as waiting.
+    pub unblocked_at_unix: Option<i64>,
+    /// Caller preference score before aging (higher wins).
+    pub base_priority: i64,
+}
+
+impl WaitingCandidate {
+    /// Instant waiting starts accruing from: the later of the
+    /// enqueue time and the last unblock time. A candidate that
+    /// sat blocked before becoming ready only waits from when it
+    /// became runnable.
+    #[must_use]
+    pub fn effective_start_unix(&self) -> i64 {
+        match self.unblocked_at_unix {
+            Some(unblocked) => self.enqueued_at_unix.max(unblocked),
+            None => self.enqueued_at_unix,
+        }
+    }
+
+    /// Measured waiting time at `now_unix`, or `None` while
+    /// blocked: blocked time is reported as no wait at all, never
+    /// as accrued precedence. The measure saturates at zero for
+    /// a clock reading before the effective start.
+    #[must_use]
+    pub fn measured_wait_secs_at(&self, now_unix: i64) -> Option<i64> {
+        if self.blocked {
+            return None;
+        }
+        Some((now_unix - self.effective_start_unix()).max(0))
+    }
+
+    /// Aging-credited priority at `now_unix`: `base_priority`
+    /// plus one point per full `aging_step_secs` of measured
+    /// wait, or `None` while blocked. Because the credit grows
+    /// without bound for a runnable candidate, a sustained
+    /// arrival stream of fresh higher-base candidates cannot
+    /// starve it forever (HDB-410): each arrival's base advantage
+    /// is eventually overtaken by accrued waiting time.
+    pub fn effective_priority_at(
+        &self,
+        now_unix: i64,
+        aging_step_secs: i64,
+    ) -> Result<Option<i64>, ClaimError> {
+        if aging_step_secs <= 0 {
+            return Err(invalid("aging step"));
+        }
+        let Some(wait) = self.measured_wait_secs_at(now_unix) else {
+            return Ok(None);
+        };
+        Ok(Some(self.base_priority + wait / aging_step_secs))
+    }
+}
+
+/// Orders waiting candidates by aging-credited priority
+/// (HDB-410): highest effective priority first, then earliest
+/// effective start, then scope name, so equal candidates keep a
+/// deterministic stable order that never depends on arrival
+/// bursts. Blocked candidates are excluded entirely (the aging
+/// exception documented on [`WaitingCandidate::blocked`]): they
+/// accrue no wait and claim no precedence until runnable again,
+/// from when their measured wait restarts at the unblock time.
+pub fn order_waiting_candidates(
+    candidates: &[WaitingCandidate],
+    now_unix: i64,
+    aging_step_secs: i64,
+) -> Result<Vec<WaitingCandidate>, ClaimError> {
+    if aging_step_secs <= 0 {
+        return Err(invalid("aging step"));
+    }
+    let mut decorated: Vec<(WaitingCandidate, i64, i64)> = Vec::new();
+    for candidate in candidates {
+        check_scope(&candidate.scope)?;
+        if let Some(priority) = candidate.effective_priority_at(now_unix, aging_step_secs)? {
+            decorated.push((
+                candidate.clone(),
+                priority,
+                candidate.effective_start_unix(),
+            ));
+        }
+    }
+    decorated.sort_by(|left, right| {
+        right
+            .1
+            .cmp(&left.1)
+            .then_with(|| left.2.cmp(&right.2))
+            .then_with(|| left.0.scope.cmp(&right.0.scope))
+    });
+    Ok(decorated
+        .into_iter()
+        .map(|(candidate, _, _)| candidate)
+        .collect())
 }
 
 /// Maximum declared display-name length in bytes.
@@ -2534,6 +2867,174 @@ mod tests {
         assert!(
             matches!(error, ClaimError::DelegationDenied { .. }),
             "{error:?}"
+        );
+    }
+
+    fn held(scope: &str, principal: &VerifiedPrincipal, expiry: i64) -> ClaimRecord {
+        ClaimRecord {
+            scope: scope.to_string(),
+            provider: PROVIDER_HOSTED_SQL.to_string(),
+            status: "active".to_string(),
+            holder_subject: Some(principal.subject.clone()),
+            holder_kind: Some(principal.kind.clone()),
+            holder_account: principal.account.clone(),
+            generation: 1,
+            lease_expires_at_unix: expiry,
+            observed_revision: None,
+            quarantined: false,
+            unresolved_operations: 0,
+            session_id: None,
+        }
+    }
+
+    #[test]
+    fn quota_counts_only_live_slots_of_the_bucket() {
+        let alice = hosted("hrn:alice", PRINCIPAL_USER);
+        let agent = hosted("hrn:ingest", PRINCIPAL_SERVICE_ACCOUNT);
+        let policy = ClaimQuotaPolicy::new(Some(2), Some(1));
+        let records = vec![
+            held("TASK-1", &alice, 5_000),
+            held("TASK-2", &alice, 5_000),
+            held("TASK-3", &alice, 500), // expired at now=1_000
+            held("TASK-4", &agent, 5_000),
+        ];
+        // Alice is at her user limit for a third scope.
+        let error = check_quota(&records, &alice, &policy, 1_000, "TASK-9")
+            .expect_err("third live user claim exceeds the quota");
+        assert_eq!(
+            error,
+            ClaimError::QuotaExceeded {
+                bucket: QuotaBucket::User,
+                limit: 2,
+                current: 2,
+            }
+        );
+        // Renewing a held scope needs no new slot, even at the limit.
+        let admission = check_quota(&records, &alice, &policy, 1_000, "TASK-1")
+            .expect("renewal of a held scope is not a new slot");
+        assert!(!admission.new_slot);
+        assert_eq!(admission.current_active, 1);
+        // The agent bucket is independent of the user bucket.
+        let error = check_quota(&records, &agent, &policy, 1_000, "TASK-9")
+            .expect_err("second live agent claim exceeds the quota");
+        assert_eq!(
+            error,
+            ClaimError::QuotaExceeded {
+                bucket: QuotaBucket::Agent,
+                limit: 1,
+                current: 1,
+            }
+        );
+        // A released tombstone freed its slot exactly once.
+        let mut released = held("TASK-2", &alice, 5_000);
+        released.status = "released".to_string();
+        let records = vec![records[0].clone(), released];
+        check_quota(&records, &alice, &policy, 1_000, "TASK-9")
+            .expect("released slot admits one new claim");
+        // Unlimited policy and bucket-less local principal never refuse.
+        check_quota(
+            &records,
+            &alice,
+            &ClaimQuotaPolicy::unlimited(),
+            1_000,
+            "TASK-9",
+        )
+        .expect("unlimited policy admits");
+        let local_owner = local("owner");
+        let local_records = vec![held("TASK-1", &local_owner, 5_000)];
+        let admission = check_quota(&local_records, &local_owner, &policy, 1_000, "TASK-2")
+            .expect("local principal has no quota bucket");
+        assert_eq!(admission.bucket, None);
+        // Zero limits fail closed as invalid input.
+        let error = check_quota(
+            &records,
+            &alice,
+            &ClaimQuotaPolicy::new(Some(0), None),
+            1_000,
+            "TASK-9",
+        )
+        .expect_err("zero quota is invalid");
+        assert!(
+            matches!(error, ClaimError::InvalidInput("quota limit")),
+            "{error:?}"
+        );
+    }
+
+    fn candidate(
+        scope: &str,
+        enqueued_at_unix: i64,
+        blocked: bool,
+        unblocked_at_unix: Option<i64>,
+        base_priority: i64,
+    ) -> WaitingCandidate {
+        WaitingCandidate {
+            scope: scope.to_string(),
+            enqueued_at_unix,
+            blocked,
+            unblocked_at_unix,
+            base_priority,
+        }
+    }
+
+    #[test]
+    fn aging_lets_a_long_waiter_overtake_sustained_fresh_arrivals() {
+        // Sustained load: a stream of fresh base-5 candidates at
+        // t=600 never starves the base-0 waiter enqueued at t=0,
+        // because each 60s of measured wait credits one point.
+        let waiter = candidate("TASK-OLD", 0, false, None, 0);
+        assert_eq!(waiter.measured_wait_secs_at(600), Some(600));
+        assert_eq!(
+            waiter.effective_priority_at(600, 60).expect("priority"),
+            Some(10)
+        );
+        let fresh: Vec<WaitingCandidate> = (0..50)
+            .map(|index| candidate(&format!("TASK-F{index}"), 600, false, None, 5))
+            .collect();
+        let mut all = vec![waiter];
+        all.extend(fresh);
+        let ordered = order_waiting_candidates(&all, 600, 60).expect("order");
+        assert_eq!(ordered[0].scope, "TASK-OLD");
+        // Equal effective priority falls back to effective start,
+        // then scope, so the order is deterministic.
+        let tied = vec![
+            candidate("TASK-B", 100, false, None, 1),
+            candidate("TASK-A", 100, false, None, 1),
+        ];
+        let ordered = order_waiting_candidates(&tied, 100, 60).expect("order");
+        assert_eq!(ordered[0].scope, "TASK-A");
+        assert_eq!(ordered[1].scope, "TASK-B");
+        assert!(matches!(
+            order_waiting_candidates(&tied, 100, 0),
+            Err(ClaimError::InvalidInput("aging step"))
+        ));
+    }
+
+    #[test]
+    fn blocked_candidates_accrue_no_waiting_precedence() {
+        // Exception: while blocked a candidate is excluded and
+        // reports no wait; after unblocking, its measured wait
+        // restarts at the unblock instant, not at enqueue time.
+        let blocked = candidate("TASK-BLOCKED", 0, true, None, 99);
+        assert_eq!(blocked.measured_wait_secs_at(10_000), None);
+        assert_eq!(
+            blocked.effective_priority_at(10_000, 60).expect("priority"),
+            None
+        );
+        let ordered = order_waiting_candidates(
+            &[blocked, candidate("TASK-READY", 9_000, false, None, 0)],
+            10_000,
+            60,
+        )
+        .expect("order");
+        assert_eq!(ordered.len(), 1);
+        assert_eq!(ordered[0].scope, "TASK-READY");
+        let unblocked = candidate("TASK-BLOCKED", 0, false, Some(9_940), 0);
+        assert_eq!(unblocked.measured_wait_secs_at(10_000), Some(60));
+        assert_eq!(
+            unblocked
+                .effective_priority_at(10_000, 60)
+                .expect("priority"),
+            Some(1)
         );
     }
 }

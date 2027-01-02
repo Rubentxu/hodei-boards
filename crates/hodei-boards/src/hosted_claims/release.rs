@@ -43,5 +43,10 @@ pub(super) async fn release(
         .await?;
     let key = HostedClaimService::registry_key(&source_key, task_id);
     service.registry.lock().await.insert(key, record.clone());
+    // The durable release returned this slot exactly once
+    // (HDB-410): a duplicate release already refused above in
+    // `decide_release` before reaching this point, so observing
+    // the tombstone here can never free extra capacity.
+    super::acquire::quota_observe(service, &source_key, &record).await;
     Ok(record)
 }

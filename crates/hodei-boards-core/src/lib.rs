@@ -26,12 +26,13 @@ pub mod work_item;
 
 pub use claims::{
     authorize_operation, bind_claim_to_session, check_confirmation,
-    check_confirmation_with_session, decide_claim, decide_release, decide_renew,
-    decide_renew_with_session, is_claim_provider, is_principal_kind,
-    provider_supports_verified_delegation, replace_executor_session,
+    check_confirmation_with_session, check_quota, decide_claim, decide_release, decide_renew,
+    decide_renew_with_session, is_claim_provider, is_principal_kind, order_waiting_candidates,
+    provider_supports_verified_delegation, quota_admission, replace_executor_session,
     replace_executor_session_authorized, verify_delegation, verify_delegation_current,
-    with_unresolved, Assignment, ClaimError, ClaimRecord, ClaimRequest, ClaimToken,
-    DelegationAuditRecord, DelegationGrant, OperationAuthorization, VerifiedPrincipal, WorkSession,
+    with_unresolved, Assignment, ClaimError, ClaimQuotaPolicy, ClaimRecord, ClaimRequest,
+    ClaimToken, DelegationAuditRecord, DelegationGrant, OperationAuthorization, QuotaAdmission,
+    QuotaBucket, VerifiedPrincipal, WaitingCandidate, WorkSession, MAX_CLAIM_QUOTA,
     PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE,
     PROVIDER_HOSTED_SQL,
 };
