@@ -203,7 +203,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--workspace-project",
         ]),
         ["watch"] => out.extend(["--actor", "--cursor", "--follow", "--json"]),
-        ["doctor"] => out.extend(["--fix", "--support", "--yes"]),
+        ["doctor"] => out.extend(["--fix", "--support", "--yes", "--metrics", "--json"]),
         ["worktree"] => out.extend(["--help", "--json", "--plain"]),
         ["worktree", "start"] => out.extend([
             "--actor",

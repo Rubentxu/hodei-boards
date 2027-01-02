@@ -101,21 +101,26 @@ fn stamp_of(path: &Path) -> Option<FileStamp> {
         .map(|metadata| stamp_of_metadata(&metadata))
 }
 
+/// Whether an environment switch disables the on-disk cache entirely:
+/// `HODEI_BOARDS_NO_CACHE`, or the hosted multi-principal profile
+/// (HDB-27/HST-03), where the cache is keyed only by tasks-directory
+/// path and must never serve parsed records in a process that answers
+/// for several principals. The hosted composition sets
+/// HODEI_BOARDS_HOSTED_MODE and uses its own principal+revision keyed
+/// in-memory cache instead; the local single-principal profile is
+/// unaffected when the variable is absent.
+fn cache_disabled_by_env() -> bool {
+    if std::env::var_os(CACHE_ENV_DISABLE).is_some_and(|value| !value.is_empty() && value != "0") {
+        return true;
+    }
+    std::env::var_os("HODEI_BOARDS_HOSTED_MODE")
+        .is_some_and(|value| !value.is_empty() && value != "0")
+}
+
 /// Base cache directory from the environment, or `None` when the cache is
 /// disabled or no cache home can be determined (direct read then applies).
 fn cache_base_dir() -> Option<PathBuf> {
-    if std::env::var_os(CACHE_ENV_DISABLE).is_some_and(|value| !value.is_empty() && value != "0") {
-        return None;
-    }
-    // Hosted multi-principal profile (HDB-27/HST-03): the on-disk cache is
-    // keyed only by tasks-directory path, so it must never serve parsed
-    // records in a process that answers for several principals. The hosted
-    // composition sets HODEI_BOARDS_HOSTED_MODE and uses its own
-    // principal+revision keyed in-memory cache instead. The local
-    // single-principal profile is unaffected when the variable is absent.
-    if std::env::var_os("HODEI_BOARDS_HOSTED_MODE")
-        .is_some_and(|value| !value.is_empty() && value != "0")
-    {
+    if cache_disabled_by_env() {
         return None;
     }
     if let Some(dir) = std::env::var_os(CACHE_ENV_DIR) {
@@ -141,6 +146,55 @@ pub(super) fn task_cache_path(directory: &Path) -> Option<PathBuf> {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     Some(cache_base_dir()?.join(format!("tasks-{hash:016x}-v{CACHE_VERSION}.bin")))
+}
+
+/// Where the rebuildable task cache for one tasks directory lives
+/// (HDB-422): `Disabled` when an environment switch turns the cache
+/// off, `Unavailable` when no cache home can be determined, and
+/// `File` with the exact cache path otherwise. Diagnostics
+/// (`doctor`) consume this instead of recomputing the location, so
+/// the reported file is always the file the reader would use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TaskCacheLocation {
+    /// The cache is disabled by environment (`HODEI_BOARDS_NO_CACHE`
+    /// or the hosted multi-principal profile).
+    Disabled,
+    /// No cache base directory can be determined (no home).
+    Unavailable,
+    /// The cache file path for the directory.
+    File(PathBuf),
+}
+
+/// Locates the task cache file for `directory` without touching it.
+pub fn task_cache_location(directory: &Path) -> TaskCacheLocation {
+    if cache_disabled_by_env() {
+        return TaskCacheLocation::Disabled;
+    }
+    match task_cache_path(directory) {
+        Some(path) => TaskCacheLocation::File(path),
+        None => TaskCacheLocation::Unavailable,
+    }
+}
+
+/// Validates the cache file at `path` for `directory` by running the
+/// real decoder over its bytes (HDB-422): header, offset table and
+/// every entry must decode, exactly as a load would require. The
+/// error strings name the failure class only; they never embed file
+/// contents. Used by `doctor` to distinguish a damaged cache from a
+/// healthy one without duplicating the format.
+pub fn validate_task_cache_file(path: &Path, directory: &Path) -> Result<(), String> {
+    let bytes = fs::read(path).map_err(|_| "cache file cannot be read".to_string())?;
+    let invalid = || "cache file failed validation (bad header, offsets or entries)".to_string();
+    let (_header, ranges, _perm) =
+        decode_task_cache_header(&bytes, directory).ok_or_else(invalid)?;
+    for (start, end) in ranges {
+        decode_entry_blob(
+            bytes.get(start..end).ok_or_else(invalid)?,
+            TaskLoadMode::Full,
+        )
+        .ok_or_else(invalid)?;
+    }
+    Ok(())
 }
 
 /// Publishes `bytes` as the cache file at `path` via a unique temporary

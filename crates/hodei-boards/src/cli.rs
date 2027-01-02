@@ -28,6 +28,8 @@ use crate::task_questions::{
     looks_like_negative_number, parse_positive_question_number, task_answer, task_ask,
 };
 use crate::watch::{WakePoll, WatchDriver, WatchError};
+
+mod doctor_env;
 use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
     ConfigNumber,
@@ -38,7 +40,8 @@ use hodei_boards_backlog::decisions::{
     validated_question_decision_links, DecisionCreateInput, DecisionStore, DecisionUpdateInput,
 };
 use hodei_boards_backlog::doctor::{
-    CleanupRequest, DoctorHandlers, DoctorReport, DuplicateIdGroup, RepairPlan, UnreadableRecord,
+    CleanupRequest, DoctorHandlers, DoctorReport, DuplicateIdGroup, RepairOutcome, RepairPlan,
+    UnreadableRecord,
 };
 use hodei_boards_backlog::documents::{
     document_selector, Document, DocumentCreateInput, DocumentKind, DocumentStore,
@@ -133,7 +136,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  watch --actor <name> --json [options]   Wake feed as NDJSON with cursor, with or without daemon (HDB-369)\n  doctor [--fix] [--yes] [--support] [--metrics] Diagnose and repair the corpus without losing records; --support prints a redacted bundle; --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  watch --actor <name> --json [options]   Wake feed as NDJSON with cursor, with or without daemon (HDB-369)\n  doctor [--fix] [--yes] [--support] [--metrics] [--json] Diagnose and repair the corpus without losing records; --support prints a redacted bundle (text, or JSON with --json); --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -14345,7 +14348,7 @@ fn run_worktree(args: &[String]) -> ExitCode {
         )),
     }
 }
-const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes] [--support] [--metrics]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  --support  Print a redacted support bundle for an issue report (HDB-302): versions,\n        platform/glibc, project and config paths, record counts, corpus finding\n        counts and local channel health. Task titles, task bodies, file names inside\n        the corpus and secrets are never included. Cannot combine with --fix/--yes.\n  --metrics  Print board-index measurements for this corpus (HDB-370): corpus size,\n        cold build time, cache hits/misses/opens, warm p50/p95 per board endpoint,\n        process RSS and the declared budgets. Numbers only: no task titles, bodies\n        or file names. Cannot combine with --fix/--yes/--support.\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n  With --support the bundle is printed and the command exits 0 when a project was\n  resolved (corpus findings are reported as counts, not as failure), or 1 when no\n  project resolves (the bundle still prints what could be collected).\n  With --metrics the measurements are printed and the command exits 0 when the corpus\n  and warm p95 values are within the declared budgets, or 1 when a budget is exceeded\n  (the printed verdict names the breach; no page is claimed as served).\n";
+const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes] [--support] [--metrics] [--json]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  --support  Print a redacted support bundle for an issue report (HDB-302): versions,\n        platform/glibc, project and config paths, record counts, corpus finding\n        counts and local channel health. Task titles, task bodies, file names inside\n        the corpus and secrets are never included. Cannot combine with --fix/--yes.\n  --metrics  Print board-index measurements for this corpus (HDB-370): corpus size,\n        cold build time, cache hits/misses/opens, warm p50/p95 per board endpoint,\n        process RSS and the declared budgets. Numbers only: no task titles, bodies\n        or file names. Cannot combine with --fix/--yes/--support.\n  --json  With --support, print the bundle as JSON (HDB-422): the same redacted\n        content plus per-check codes, causes and actions for PATH, port,\n        directory write bits and the task cache, and the effective\n        configuration with each value origin. Cannot be used without --support.\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n  With --support the bundle is printed and the command exits 0 when a project was\n  resolved (corpus findings are reported as counts, not as failure), or 1 when no\n  project resolves (the bundle still prints what could be collected).\n  The support bundle also reports local environment checks (HDB-422): PATH, the\n  configured port, write bits on the backlog, tasks and cache directories, and\n  the task cache file validated with the real decoder. Each check carries a\n  stable code, a cause and an action, and diagnosis writes nothing. With\n  --fix --yes the classic doctor additionally moves a damaged cache file into\n  a doctor-backup directory beside it (reversible, never deleted); PATH and\n  port findings are informative in --support only and do not change the\n  classic exit code.\n  With --metrics the measurements are printed and the command exits 0 when the corpus\n  and warm p95 values are within the declared budgets, or 1 when a budget is exceeded\n  (the printed verdict names the breach; no page is claimed as served).\n";
 
 const CLEANUP_HELP: &str = "Usage: hodei-boards cleanup [--age <days>] [--yes] [--dry-run]\n\nArchive the tasks that are in the terminal status, optionally filtered by age.\n\nOptions:\n  --age <days>  Minimum age in days (0 accepts any age, default 0)\n  --yes         Confirm the selection and archive it\n  --dry-run     Show the selection without archiving anything\n  -h, --help    Display this help\n\nEffects:\n  Without --yes nothing is archived: the run is cancelled before any write, so a\n  routine cleanup never empties the board.\n";
 
@@ -14355,6 +14358,7 @@ fn run_doctor(args: &[String]) -> ExitCode {
     let mut yes = false;
     let mut support = false;
     let mut metrics = false;
+    let mut json = false;
     for arg in args {
         match arg.as_str() {
             "-h" | "--help" => return print_help(DOCTOR_HELP),
@@ -14362,6 +14366,7 @@ fn run_doctor(args: &[String]) -> ExitCode {
             "--yes" => yes = true,
             "--support" => support = true,
             "--metrics" => metrics = true,
+            "--json" => json = true,
             other => return fail(&format!("error: unexpected argument '{other}'")),
         }
     }
@@ -14373,8 +14378,12 @@ fn run_doctor(args: &[String]) -> ExitCode {
         eprintln!("--metrics cannot be combined with --fix, --yes or --support.");
         return ExitCode::from(1);
     }
+    if json && !support {
+        eprintln!("--json can only be used together with --support.");
+        return ExitCode::from(1);
+    }
     if support {
-        return run_doctor_support();
+        return run_doctor_support(json);
     }
     if metrics {
         return run_doctor_metrics();
@@ -14387,6 +14396,11 @@ fn run_doctor(args: &[String]) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
+    // HDB-422: snapshot the environment (above all the cache file)
+    // before any task load can rebuild it.
+    let env_snapshot = doctor_env::collect(Some(&project));
+    let cache_plan = doctor_env::cache_repair_plan(&env_snapshot, &project.tasks_dir());
+    let has_env_findings = env_snapshot.checks.iter().any(doctor_env::is_blocking);
     let handlers = DoctorHandlers::new(project);
     let report = match handlers.diagnose() {
         Ok(report) => report,
@@ -14414,7 +14428,7 @@ fn run_doctor(args: &[String]) -> ExitCode {
     if !has_findings && report.reserved_task_prefix.is_none() {
         println!("No duplicate IDs, self-referential dependencies, or dependency cycles found.");
     }
-    if !has_findings && archived_outside == 0 {
+    if !has_findings && archived_outside == 0 && !has_env_findings {
         return ExitCode::SUCCESS;
     }
     print_duplicate_repair_plan(&report, &plan);
@@ -14423,6 +14437,20 @@ fn run_doctor(args: &[String]) -> ExitCode {
     print_draft_identity_report(&report);
     print_dependency_defects_report(&report);
     print_archived_task_move_plan(&report, &archive_directory, !plan.changes.is_empty());
+    if has_env_findings {
+        println!("\nEnvironment findings (diagnosis wrote nothing):");
+        for line in doctor_env::render_check_lines(&env_snapshot, doctor_env::is_blocking) {
+            println!("{line}");
+        }
+        if let Some(cache_plan) = &cache_plan {
+            println!("\nDamaged cache repair preview (no files changed):");
+            println!(
+                "  {} -> {}",
+                support_redact(&support_collapse_home(&cache_plan.cache_file)),
+                support_redact(&support_collapse_home(&cache_plan.backup_file))
+            );
+        }
+    }
     if !fix {
         if !plan.changes.is_empty() {
             if plan.repairable() {
@@ -14431,7 +14459,10 @@ fn run_doctor(args: &[String]) -> ExitCode {
                 println!("\nResolve the blocked reasons above, then run 'backlog doctor' again.");
             }
         }
-        if has_findings {
+        if cache_plan.is_some() {
+            println!("\nRun 'hodei-boards doctor --fix --yes' to move the damaged cache file into its reversible doctor-backup directory.");
+        }
+        if has_findings || has_env_findings {
             return ExitCode::from(1);
         }
         return ExitCode::SUCCESS;
@@ -14442,7 +14473,7 @@ fn run_doctor(args: &[String]) -> ExitCode {
     } else {
         !report.archived_outside.is_empty()
     };
-    if !repairs_duplicates && !moves_archived_tasks {
+    if !repairs_duplicates && !moves_archived_tasks && cache_plan.is_none() {
         eprintln!("The reported findings cannot be repaired automatically; resolve them by hand.");
         return ExitCode::from(1);
     }
@@ -14455,9 +14486,14 @@ fn run_doctor(args: &[String]) -> ExitCode {
         );
         return ExitCode::from(1);
     }
-    let outcome = match handlers.apply_repair(&plan) {
-        Ok(outcome) => outcome,
-        Err(error) => return fail(&support_redact(&error.to_string())),
+    let outcome = if repairs_duplicates || moves_archived_tasks {
+        match handlers.apply_repair(&plan) {
+            Ok(outcome) => outcome,
+            Err(error) => return fail(&support_redact(&error.to_string())),
+        }
+    } else {
+        // HDB-422: cache-only repair must not touch the corpus.
+        RepairOutcome::default()
     };
     let repair_failed = !outcome.failures.is_empty();
     for failure in &outcome.failures {
@@ -14523,6 +14559,25 @@ fn run_doctor(args: &[String]) -> ExitCode {
             destination
         );
     }
+    let mut cache_failed = false;
+    if let Some(cache_plan) = &cache_plan {
+        match doctor_env::apply_cache_repair(cache_plan) {
+            Ok(doctor_env::CacheRepairOutcome::Moved) => println!(
+                "\nMoved damaged cache file to {} (reversible; the reader rebuilds the cache on the next large load).",
+                support_redact(&support_collapse_home(&cache_plan.backup_file))
+            ),
+            Ok(doctor_env::CacheRepairOutcome::AlreadyValid) => println!(
+                "\nThe damaged cache file was already rebuilt by the reader; nothing to move."
+            ),
+            Ok(doctor_env::CacheRepairOutcome::AlreadyGone) => println!(
+                "\nThe damaged cache file is already gone; nothing to move."
+            ),
+            Err(error) => {
+                eprintln!("Cache repair failed: {}", support_redact(&error));
+                cache_failed = true;
+            }
+        }
+    }
     if !report.duplicate_documents.is_empty()
         || !report.missing_document_ids.is_empty()
         || !report.unreadable_documents.is_empty()
@@ -14544,7 +14599,7 @@ fn run_doctor(args: &[String]) -> ExitCode {
         println!("Unreadable task files remain diagnostic-only and still require manual repair.");
         return ExitCode::from(1);
     }
-    if repair_failed {
+    if repair_failed || cache_failed {
         return ExitCode::from(1);
     }
     ExitCode::SUCCESS
@@ -15012,7 +15067,10 @@ fn run_doctor_metrics() -> ExitCode {
 /// prints task titles or bodies, corpus file names, credential contents or
 /// secret values: dynamic strings pass through [`support_redact`], paths
 /// collapse `$HOME` to `~`, and corpus findings are counts only.
-fn run_doctor_support() -> ExitCode {
+fn run_doctor_support(json: bool) -> ExitCode {
+    if json {
+        return run_doctor_support_json();
+    }
     println!("hodei-boards support bundle (redacted; safe to attach to an issue)");
     println!("version: {}", crate::build_info::version_line());
     println!(
@@ -15024,7 +15082,9 @@ fn run_doctor_support() -> ExitCode {
     );
     match project_context_for_support() {
         Ok(project) => {
-            print_support_project(&project);
+            // HDB-422: snapshot before the project print loads tasks.
+            let env_snapshot = doctor_env::collect(Some(&project));
+            print_support_project(&project, &env_snapshot);
             ExitCode::SUCCESS
         }
         Err(code) => {
@@ -15034,6 +15094,8 @@ fn run_doctor_support() -> ExitCode {
             println!("project: unavailable (see stderr; no project resolved)");
             print_support_channels();
             print_support_env();
+            let env_snapshot = doctor_env::collect(None);
+            print_support_env_snapshot(&env_snapshot);
             println!(
                 "note: task titles, task bodies, corpus file names and secrets are never included; $HOME collapses to ~."
             );
@@ -15043,7 +15105,10 @@ fn run_doctor_support() -> ExitCode {
     }
 }
 
-fn print_support_project(project: &hodei_boards_backlog::project::ProjectContext) {
+fn print_support_project(
+    project: &hodei_boards_backlog::project::ProjectContext,
+    env_snapshot: &doctor_env::EnvSnapshot,
+) {
     println!(
         "project.root: {}",
         support_redact(&support_collapse_home(&project.root))
@@ -15156,6 +15221,7 @@ fn print_support_project(project: &hodei_boards_backlog::project::ProjectContext
     }
     print_support_channels();
     print_support_env();
+    print_support_env_snapshot(env_snapshot);
     println!(
         "note: task titles, task bodies, corpus file names and secrets are never included; $HOME collapses to ~."
     );
@@ -15205,6 +15271,132 @@ fn print_support_env() {
             "unset"
         }
     );
+}
+
+fn print_support_env_snapshot(snapshot: &doctor_env::EnvSnapshot) {
+    for line in doctor_env::render_check_lines(snapshot, |_| true) {
+        println!("{line}");
+    }
+    for line in doctor_env::render_config_lines(snapshot) {
+        println!("{line}");
+    }
+}
+
+fn support_channels_json() -> serde_json::Value {
+    let (active, installed) = support_installed_channels();
+    serde_json::json!({
+        "current": match &active {
+            Some(label) => format!(
+                "current -> versions/{} (versioned prefix install)",
+                support_redact(label)
+            ),
+            None => "source build (binary not under a versions/<label>/ prefix)".to_string(),
+        },
+        "installed_versions": installed
+            .iter()
+            .map(|label| support_redact(label))
+            .collect::<Vec<_>>(),
+        "external_releases": "pending (not published; no download link is offered)",
+        "npm": "pending (not published; no download link is offered)",
+        "staging_rc_stable": "not queried by this bundle (operator registry; see docs/perfiles.md)",
+    })
+}
+
+/// Runs `doctor --support --json` (HDB-422): the same redacted
+/// bundle as text, as one JSON document. Environment checks are
+/// snapshotted before any task load, exactly as in text mode.
+fn run_doctor_support_json() -> ExitCode {
+    let mut bundle = serde_json::json!({
+        "bundle": "hodei-boards support bundle (redacted; safe to attach to an issue)",
+        "version": crate::build_info::version_line(),
+        "platform": {
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "target": support_target_triple(),
+            "glibc": support_glibc(),
+        },
+        "channels": support_channels_json(),
+        "note": "task titles, task bodies, corpus file names and secrets are never included; $HOME collapses to ~.",
+    });
+    let Some(object) = bundle.as_object_mut() else {
+        return ExitCode::from(1);
+    };
+    match project_context_for_support() {
+        Ok(project) => {
+            let env_snapshot = doctor_env::collect(Some(&project));
+            object.insert(
+                "project".to_string(),
+                serde_json::json!({
+                    "root": support_redact(&support_collapse_home(&project.root)),
+                    "backlog": support_redact(&support_collapse_home(&project.backlog_path)),
+                    "config": support_redact(&support_collapse_home(&project.config_path)),
+                    "task_prefix": support_redact(project.config.task_prefix.as_deref().unwrap_or("<unset>")),
+                    "filesystem_only": project.config.filesystem_only,
+                    "auto_commit": project.config.auto_commit,
+                    "default_port": match &project.config.default_port {
+                        Some(ConfigNumber::Int(value)) => serde_json::json!(value),
+                        Some(ConfigNumber::NotANumber) => serde_json::json!("<not-a-number>"),
+                        None => serde_json::Value::Null,
+                    },
+                    "counts": {
+                        "tasks": support_count_markdown(&project.tasks_dir()),
+                        "archived_tasks": support_count_markdown(&project.archived_tasks_dir()),
+                        "drafts": support_count_markdown(&project.drafts_dir()),
+                        "docs": support_count_markdown(&project.backlog_path.join("docs")),
+                        "decisions": support_count_markdown(&project.backlog_path.join("decisions")),
+                        "milestones": support_count_markdown(&project.backlog_path.join("milestones")),
+                    },
+                }),
+            );
+            let handlers = DoctorHandlers::new(project.clone());
+            let corpus = match handlers.diagnose() {
+                Ok(report) => serde_json::json!({
+                    "healthy": report.is_healthy(),
+                    "findings": {
+                        "duplicate_tasks": report.duplicate_tasks.len(),
+                        "unreadable_tasks": report.unreadable_tasks.len(),
+                        "self_dependencies": report.self_dependencies.len(),
+                        "dependency_cycles": report.dependency_cycles.len(),
+                        "missing_dependencies": report.missing_dependencies.len(),
+                        "duplicate_documents": report.duplicate_documents.len(),
+                        "unreadable_documents": report.unreadable_documents.len(),
+                        "duplicate_decisions": report.duplicate_decisions.len(),
+                        "unreadable_decisions": report.unreadable_decisions.len(),
+                        "duplicate_drafts": report.duplicate_drafts.len(),
+                        "archived_outside": report.archived_outside.len() + report.blocked_archived.len(),
+                    },
+                }),
+                Err(error) => serde_json::json!({
+                    "healthy": false,
+                    "error": support_redact(&error.to_string()),
+                }),
+            };
+            object.insert("corpus".to_string(), corpus);
+            object.insert(
+                "environment".to_string(),
+                doctor_env::checks_json_value(&env_snapshot),
+            );
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&bundle).unwrap_or_else(|_| "{}".to_string())
+            );
+            ExitCode::SUCCESS
+        }
+        Err(code) => {
+            let env_snapshot = doctor_env::collect(None);
+            object.insert("project".to_string(), serde_json::Value::Null);
+            object.insert(
+                "environment".to_string(),
+                doctor_env::checks_json_value(&env_snapshot),
+            );
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&bundle).unwrap_or_else(|_| "{}".to_string())
+            );
+            let _ = code;
+            ExitCode::from(1)
+        }
+    }
 }
 
 fn support_bool(value: Option<bool>) -> &'static str {
