@@ -190,12 +190,11 @@ pub use registry::{
     attach_to_bindings, binding_matches_remotes, canonical_repository_identity, clone_url,
     detach_from_bindings, plan_clone, preview_discoveries, projects_in_groups,
     repository_identity_matches, same_repository_identity, AttachOutcome, AuthorityMode,
-    BacklogSource, BoardView, CanonicalLocation, CloneAction, DiscoveryPreview, ObservedCheckout,
-    AuthorityState, PreviewClassification, PreviewEntry, Project, ProjectGroup, RegistryError,
-    RemoteAlias, Replica, RepositoryBinding,
-    SourceCapabilities, SourceId, TargetState, Workspace, HRN_BACKLOG_SOURCE_TYPE,
-    HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
-    HRN_WORKSPACE_TYPE,
+    AuthorityState, BacklogSource, BoardView, CanonicalLocation, CloneAction, DiscoveryPreview,
+    ObservedCheckout, PreviewClassification, PreviewEntry, Project, ProjectGroup, RegistryError,
+    RemoteAlias, Replica, RepositoryBinding, SourceCapabilities, SourceId, TargetState, Workspace,
+    HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE,
+    HRN_REPOSITORY_TYPE, HRN_WORKSPACE_TYPE,
 };
 pub use sync_policy::{
     classify_sensitive, plan_sync_item, DecisionAuthority, SensitiveDecision, SourceSyncPolicy,
