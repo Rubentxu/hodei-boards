@@ -44,6 +44,7 @@ const TOP_COMMANDS: &[&str] = &[
     "doctor",
     "draft",
     "extension",
+    "group",
     "handoff",
     "hooks",
     "init",
@@ -83,6 +84,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
         ["extension"] => &["export", "import"],
         ["interop"] => &["github"],
         ["interop", "github"] => &["apply", "preview"],
+        ["group"] => &["add", "create", "delete", "list", "projects", "remove"],
         ["hooks"] => &[
             "doctor",
             "install",
@@ -161,6 +163,15 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--plain",
             "--save-checkpoint",
             "--since",
+        ]),
+        ["group"] => out.extend([
+            "--group",
+            "--json",
+            "--limit",
+            "--name",
+            "--offset",
+            "--project",
+            "--workspace",
         ]),
         ["handoff"] => out.extend(["--json", "--now", "--plain", "--save-checkpoint"]),
         ["review"] | ["review", "open"] | ["review", "verdict"] | ["review", "show"] => {
