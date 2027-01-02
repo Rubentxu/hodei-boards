@@ -68,6 +68,7 @@ mod board_summary;
 mod read_coalescer;
 mod routes_tasks;
 mod task_read;
+mod wake;
 pub(crate) mod webmcp;
 
 pub use read_coalescer::ReadCoalescerMetrics;
@@ -2021,6 +2022,9 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/workspace", get(get_workspace))
         .route("/api/statuses", get(get_statuses))
         .route("/api/status", get(get_status))
+        .route("/api/wake", get(wake::get_wake))
+        .route("/api/wake/events", get(wake::get_wake_events))
+        .route("/api/wake/ws", get(wake::get_wake_ws))
         .route("/api/init", post(init_project))
         .route("/api/open", post(open_project))
         .route("/api/config", get(get_config).put(put_config))

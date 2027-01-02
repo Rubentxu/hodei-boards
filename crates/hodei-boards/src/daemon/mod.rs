@@ -66,6 +66,7 @@ mod workers;
 pub(crate) mod observation;
 pub(crate) mod recovery;
 pub(crate) mod transport;
+pub(crate) mod wake;
 
 pub use config::{
     default_config_home, default_state_db_path, install_service_unit, render_service_unit,
@@ -471,6 +472,29 @@ pub fn run_cli(args: &[String]) -> ExitCode {
             };
             let request = json!({
                 "op": "resume", "account": account, "source": source, "ref": ref_name,
+                "after": cli.after,
+            });
+            match request_sync(&config.socket_path, &request) {
+                Ok(response) => {
+                    print_response(&response, cli.json);
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail1(&error.to_string()),
+            }
+        }
+        "wake" => {
+            let config = match cli.config() {
+                Ok(config) => config,
+                Err(error) => return fail1(&error.to_string()),
+            };
+            let (Some(project), Some(actor)) = (
+                cli.project.as_deref().filter(|v| !v.is_empty()),
+                cli.actor.as_deref().filter(|v| !v.is_empty()),
+            ) else {
+                return fail1("--project <root> and --actor <a> are required for daemon wake");
+            };
+            let request = json!({
+                "op": "wake", "project": project, "actor": actor,
                 "after": cli.after,
             });
             match request_sync(&config.socket_path, &request) {

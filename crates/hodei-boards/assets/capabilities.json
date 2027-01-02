@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "capability-schema",
-  "count": 62,
+  "count": 63,
   "capabilities": [
     {
       "id": "capabilities.describe",
@@ -2219,6 +2219,39 @@
       "cliHelp": [
         "task",
         "why"
+      ]
+    },
+    {
+      "id": "watch.feed",
+      "version": 1,
+      "title": "Wake Feed",
+      "description": "Emit typed wake events (dependency resolved, question pending, review pending, reservation changed) as NDJSON with a resume cursor, filtered by actor identity before delivery. One-shot or following, with the daemon stopped or running; receiving a wake never reserves the task. Only the feed state under <backlog>/.work/wake-feed.json is persisted, so cursors resume across runs; tasks, drafts and claims are never written.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "watch --actor <actor> --json [options]"
+      },
+      "input": {
+        "required": [
+          "actor"
+        ],
+        "properties": [
+          "actor",
+          "cursor",
+          "follow",
+          "json"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "watch"
       ]
     }
   ]
