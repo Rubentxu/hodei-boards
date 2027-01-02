@@ -587,3 +587,141 @@ async fn terminal_walk_with_equal_completion_stamps_neither_repeats_nor_skips() 
 
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// HDB-402: each board card separates responsible, executor,
+/// status, reservation, last signal and remote freshness in
+/// `workDistribution`, over the same paginated walk: a live claim
+/// whose observed revision moved reads `stale` with its executor
+/// principal and session apart from the task assignee, an expired
+/// claim reads `expired` keeping its last holder, and a free task
+/// reads executor null with freshness `unknown`. No row repeats
+/// across pages and the legacy `claimSummary` stays intact.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn work_distribution_separates_dimensions_without_repeating_rows() {
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-hdb402-http-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let backlog = root.join("backlog");
+    for dir in ["tasks", "drafts", "archive/tasks", ".locks"] {
+        std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
+    }
+    std::fs::write(backlog.join("config.yml"), CONFIG).expect("config");
+    for index in [301u32, 302, 303] {
+        write_task(&root, false, index, &format!("Dist {index}"), "Todo", "");
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default();
+    let claim = |scope: &str,
+                 holder: &str,
+                 kind: &str,
+                 account: &str,
+                 session: &str,
+                 generation: u64,
+                 lease: i64| {
+        format!(
+            "{{\"scope\":\"{scope}\",\"provider\":\"compatible-file\",\
+             \"status\":\"active\",\"holder_subject\":\"{holder}\",\
+             \"holder_kind\":\"{kind}\",\"holder_account\":{account},\
+             \"generation\":{generation},\"lease_expires_at_unix\":{lease},\
+             \"observed_revision\":\"stale-sentinel-revision\",\
+             \"quarantined\":false,\"unresolved_operations\":0,\
+             \"session_id\":{session}}}"
+        )
+    };
+    let locks = backlog.join(".locks");
+    let signal_before = now;
+    std::fs::write(
+        locks.join("claim-task-301.json"),
+        claim(
+            "TASK-301",
+            "agent-7",
+            "agent",
+            "\"acct-9\"",
+            "\"sess-301\"",
+            7,
+            now + 3600,
+        ),
+    )
+    .expect("live claim");
+    std::fs::write(
+        locks.join("claim-task-302.json"),
+        claim("TASK-302", "Bob", "local", "null", "null", 5, now - 3600),
+    )
+    .expect("expired claim");
+    let signal_after = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default();
+
+    let address = start_server(&root).await;
+    let pages = walk(address, "/api/board/cards?statusId=Todo", 2);
+    let ids = item_ids(&pages);
+    assert_eq!(ids, ["TASK-301", "TASK-302", "TASK-303"]);
+    let unique: std::collections::HashSet<&String> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len(), "no row repeats across pages");
+    for page in &pages {
+        assert_eq!(page["totalVisible"], 3, "{page}");
+    }
+    let by_id = |id: &str| {
+        pages
+            .iter()
+            .flat_map(|p| p["items"].as_array().expect("items"))
+            .find(|item| item["taskRef"]["id"] == id)
+            .unwrap_or_else(|| panic!("{id} row"))
+            .clone()
+    };
+
+    let live = by_id("TASK-301");
+    let dist = &live["workDistribution"];
+    assert_eq!(dist["responsible"], serde_json::json!(["ana"]), "{dist}");
+    assert_eq!(
+        dist["executor"],
+        serde_json::json!({
+            "subject": "agent-7", "kind": "agent",
+            "account": "acct-9", "sessionId": "sess-301",
+        }),
+        "{dist}"
+    );
+    assert_eq!(dist["status"], "Todo", "{dist}");
+    assert_eq!(
+        dist["reservation"],
+        serde_json::json!({
+            "state": "held-by-other", "generation": 7,
+            "leaseExpiresAtUnix": now + 3600,
+            "quarantined": false, "unresolvedOperations": 0,
+        }),
+        "{dist}"
+    );
+    assert_eq!(dist["remoteFreshness"], "stale", "{dist}");
+    let signal = dist["lastSignalAtUnix"].as_i64().expect("last signal");
+    assert!(
+        (signal_before..=signal_after).contains(&signal),
+        "signal {signal} outside [{signal_before}, {signal_after}]"
+    );
+    assert_eq!(live["claimSummary"]["claimState"], "held-by-other");
+
+    let expired = by_id("TASK-302");
+    let dist = &expired["workDistribution"];
+    assert_eq!(dist["executor"]["subject"], "Bob", "{dist}");
+    assert_eq!(dist["executor"]["sessionId"], Value::Null, "{dist}");
+    assert_eq!(dist["reservation"]["state"], "expired", "{dist}");
+    assert_eq!(dist["remoteFreshness"], "expired", "{dist}");
+
+    let free = by_id("TASK-303");
+    let dist = &free["workDistribution"];
+    assert_eq!(dist["responsible"], serde_json::json!(["ana"]), "{dist}");
+    assert_eq!(dist["executor"], Value::Null, "{dist}");
+    assert_eq!(dist["reservation"]["state"], "free", "{dist}");
+    assert_eq!(dist["reservation"]["quarantined"], false, "{dist}");
+    assert_eq!(dist["remoteFreshness"], "unknown", "{dist}");
+    assert_eq!(dist["lastSignalAtUnix"], Value::Null, "{dist}");
+
+    std::fs::remove_dir_all(&root).ok();
+}
