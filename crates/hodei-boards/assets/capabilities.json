@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "capability-schema",
-  "count": 64,
+  "count": 67,
   "capabilities": [
     {
       "id": "capabilities.describe",
@@ -1441,6 +1441,109 @@
       "cliHelp": [
         "remote",
         "sync"
+      ]
+    },
+    {
+      "id": "review.open",
+      "version": 1,
+      "title": "Open Task Review",
+      "description": "Open a revision anchored to the current task and code revisions and return the review package: criteria with evidence state, execution receipts, open questions, conflicts and declared limits. Opening never changes the task.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "review open <id> --actor <a>",
+        "mcp": "task_review_open"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "review"
+      ]
+    },
+    {
+      "id": "review.show",
+      "version": 1,
+      "title": "Show Task Review",
+      "description": "Show the review sessions and verdicts of one task with their derived freshness against the current task, incarnation, criteria and code revisions.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "review show <id>",
+        "mcp": "task_review_show"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "review"
+      ]
+    },
+    {
+      "id": "review.verdict",
+      "version": 1,
+      "title": "Record Review Verdict",
+      "description": "Record a review verdict (approve or request-changes) with actor and reason, anchored to the current task revision, incarnation and criteria. A stale verdict never authorizes closure and recording never changes the task status.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "review verdict <id> --actor <a> --verdict <v> --reason <text>",
+        "mcp": "task_review_verdict"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "id",
+          "reason",
+          "verdict"
+        ],
+        "properties": [
+          "actor",
+          "id",
+          "idempotency_key",
+          "reason",
+          "verdict"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "review"
       ]
     },
     {

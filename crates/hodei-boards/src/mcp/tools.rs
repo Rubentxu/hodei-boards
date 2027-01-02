@@ -425,6 +425,9 @@ fn dispatch(
         "task_evidence_list" => Ok(task_evidence_list(project, args)),
         "task_evidence_add" => Ok(task_evidence_add(project, args)),
         "task_evidence_accept" => Ok(task_evidence_accept(project, args)),
+        "task_review_open" => Ok(task_review_open(project, args)),
+        "task_review_verdict" => Ok(task_review_verdict(project, args)),
+        "task_review_show" => Ok(task_review_show(project, args)),
         "task_change_preview" => Ok(task_change_preview(project, args)),
         "task_change_apply" => Ok(task_change_apply(project, args)),
         "task_change_view" => Ok(task_change_view(project, args)),
@@ -820,6 +823,79 @@ fn task_evidence_accept(project: &ProjectContext, args: &Map<String, Value>) -> 
             )
         }
         Err(error) => evidence_tool_error(&error),
+    }
+}
+
+fn review_tool_error(error: &crate::task_review::ReviewServiceError) -> Value {
+    error_result(error.code(), &error.to_string(), None)
+}
+
+/// Anchored review opening (HDB-375): same shared use case as
+/// CLI/API. The declared actor opens the round; the sealed
+/// package is returned without duplicating the dossier.
+fn task_review_open(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let actor = str_arg(args, "actor").unwrap_or_default();
+    match crate::task_review::open_review(project, &task, &actor, crate::task_claims::claim_now())
+    {
+        Ok(outcome) => {
+            let text = crate::task_review::render_open_plain(&outcome);
+            let value = serde_json::to_value(&outcome).unwrap_or(Value::Null);
+            structured_result(text, value)
+        }
+        Err(error) => review_tool_error(&error),
+    }
+}
+
+/// Anchored review verdict (HDB-375): approval or change
+/// request with actor and motive over the open round. A stale
+/// anchor fails closed instead of dictating over history.
+fn task_review_verdict(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let actor = str_arg(args, "actor").unwrap_or_default();
+    let verdict = str_arg(args, "verdict").unwrap_or_default();
+    let reason = str_arg(args, "reason").unwrap_or_default();
+    match crate::task_review::record_verdict(
+        project,
+        &task,
+        &actor,
+        &verdict,
+        &reason,
+        crate::task_claims::claim_now(),
+    ) {
+        Ok(view) => {
+            let text = crate::task_review::render_verdict_plain(&view);
+            let value = serde_json::to_value(&view).unwrap_or(Value::Null);
+            structured_result(text, value)
+        }
+        Err(error) => review_tool_error(&error),
+    }
+}
+
+/// Anchored review consultation (HDB-375): rounds and verdicts
+/// with freshness derived against the current anchor, same
+/// states and codes as CLI/API.
+fn task_review_show(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    match crate::task_review::show_review(project, &task) {
+        Ok(show) => {
+            let text = crate::task_review::render_show_plain(&show);
+            let value = serde_json::to_value(&show).unwrap_or(Value::Null);
+            structured_result(text, value)
+        }
+        Err(error) => review_tool_error(&error),
     }
 }
 

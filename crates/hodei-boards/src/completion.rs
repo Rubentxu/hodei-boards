@@ -53,6 +53,7 @@ const TOP_COMMANDS: &[&str] = &[
     "milestones",
     "overview",
     "resume",
+    "review",
     "search",
     "sync",
     "task",
@@ -108,6 +109,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
             "view",
             "why",
         ],
+        ["review"] => &["open", "show", "verdict"],
         ["workspace"] => &["browse", "decision", "doc", "list"],
         ["workspace", "decision"] => &[
             "archive", "create", "delete", "edit", "list", "promote", "restore", "view",
@@ -158,6 +160,17 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--since",
         ]),
         ["handoff"] => out.extend(["--json", "--now", "--plain", "--save-checkpoint"]),
+        ["review"] | ["review", "open"] | ["review", "verdict"] | ["review", "show"] => {
+            out.extend([
+                "--actor",
+                "--export",
+                "--json",
+                "--now",
+                "--plain",
+                "--reason",
+                "--verdict",
+            ])
+        }
         ["resume"] => out.extend([
             "--actor",
             "--json",

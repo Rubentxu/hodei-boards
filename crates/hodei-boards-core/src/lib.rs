@@ -21,6 +21,7 @@ pub mod planning;
 pub mod portfolio;
 pub mod proposal;
 pub mod registry;
+pub mod review;
 pub mod sync_policy;
 pub mod work_item;
 
@@ -196,6 +197,15 @@ pub use registry::{
     RemoteAlias, Replica, RepositoryBinding, SourceCapabilities, SourceId, TargetState, Workspace,
     HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE,
     HRN_REPOSITORY_TYPE, HRN_WORKSPACE_TYPE,
+};
+pub use review::{
+    assess_freshness, build_package, build_show, check_open_allowed, check_verdict_allowed,
+    render_package_markdown, valid_review_actor, verify_package, CriterionAnchor,
+    FreshnessAssessment, FreshnessState, PackageChange, PackageConflict, PackageCriterion,
+    PackageEvidence, PackageGap, PackageLimit, PackageQuestion, PackageReceipt, ReviewAnchor,
+    ReviewError, ReviewPackage, ReviewPackageInput, ReviewSessionRecord, ReviewSessionState,
+    ReviewSessionView, ReviewShow, ReviewVerdict, ReviewVerdictRecord, ReviewVerdictView,
+    REVIEW_REASON_MAX_CHARS, REVIEW_SCHEMA_VERSION,
 };
 pub use sync_policy::{
     classify_sensitive, plan_sync_item, DecisionAuthority, SensitiveDecision, SourceSyncPolicy,

@@ -153,6 +153,9 @@ pub mod task_executions;
 /// CLI `task ask` / `task answer` commands extracted from the CLI
 /// dispatcher (HDB-144); `cli` stays the single dispatch point.
 pub mod task_questions;
+/// Anchored review loop (HDB-375): open, verdict and show over
+/// one task revision, shared by CLI, MCP and the local API.
+pub mod task_review;
 /// Honest presentation of sync outcomes (HDB-108 / REV1-CLI1):
 /// prepared, applied locally, pending remote, or confirmed by a
 /// remote receipt; shared by the CLI and MCP surfaces. Conflicts,

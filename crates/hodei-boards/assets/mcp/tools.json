@@ -1685,6 +1685,114 @@
    }
   },
   {
+   "name": "task_review_open",
+   "description": "Open a revision anchored to the current task and code revisions and return the review package: criteria with evidence state, execution receipts, open questions, conflicts and declared limits. Opening never changes the task.",
+   "annotations": {
+    "title": "Open Task Review",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_review_verdict",
+   "description": "Record a review verdict (approve or request-changes) with actor and reason, anchored to the current task revision, incarnation and criteria. A stale verdict never authorizes closure and recording never changes the task status.",
+   "annotations": {
+    "title": "Record Review Verdict",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "approve",
+       "request-changes"
+      ]
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
+     }
+    },
+    "required": [
+     "id",
+     "actor",
+     "verdict",
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_review_show",
+   "description": "Show the review sessions and verdicts of one task with their derived freshness against the current task, incarnation, criteria and code revisions.",
+   "annotations": {
+    "title": "Show Task Review",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "capabilities_discover",
    "description": "Discover the capabilities available to this actor, surface and catalog version. Only available capabilities are listed; absent and denied capabilities are never announced here (use capabilities_describe for the verdict on one).",
    "annotations": {
