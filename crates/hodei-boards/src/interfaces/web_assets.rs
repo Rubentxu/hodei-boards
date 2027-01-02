@@ -117,6 +117,37 @@ pub async fn webmcp_shim() -> Response {
     asset_response(WEBMCP_SHIM_JS, "text/javascript;charset=utf-8")
 }
 
+/// Placeholder in `sw.js` replaced at serve time with the embedded
+/// chunk revision (HDB-373/0173): the served chunk name is constant
+/// while its content changes per rebuild, so the shell cache must be
+/// named after the content, never a fixed `v1`.
+const SERVICE_WORKER_REV_PLACEHOLDER: &str = "__HODEI_REV__";
+
+/// Content revision of a byte slice: FNV-1a (64-bit) over the bytes,
+/// hex-formatted. Deterministic across processes and rebuilds of the
+/// same content; any content change yields a different revision (and
+/// therefore different served SW bytes and cache name), which is all
+/// the cache-busting contract needs.
+fn chunk_revision(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// The service worker as served: the raw script with the chunk
+/// revision substituted, computed once per process.
+fn rendered_service_worker() -> &'static [u8] {
+    static RENDERED: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    RENDERED.get_or_init(|| {
+        String::from_utf8_lossy(SERVICE_WORKER_JS)
+            .replace(SERVICE_WORKER_REV_PLACEHOLDER, &chunk_revision(APP_JS))
+            .into_bytes()
+    })
+}
+
 /// Serves the HDB-373 shell service worker. `no-cache` lets the browser
 /// revalidate worker updates promptly; `Service-Worker-Allowed: /`
 /// scopes the worker to the whole origin even though it is served
@@ -135,7 +166,7 @@ pub async fn service_worker() -> Response {
                 "/".to_string(),
             ),
         ],
-        SERVICE_WORKER_JS,
+        rendered_service_worker(),
     )
         .into_response()
 }
@@ -181,7 +212,7 @@ pub(crate) fn export_files() -> Vec<(String, &'static [u8])> {
         ("Geist-OFL.txt".to_string(), GEIST_OFL),
         (
             SERVICE_WORKER_PATH.trim_start_matches('/').to_string(),
-            SERVICE_WORKER_JS,
+            rendered_service_worker(),
         ),
         (
             SITE_MANIFEST_PATH.trim_start_matches('/').to_string(),
@@ -236,9 +267,10 @@ pub(crate) fn render_export_page(snapshot_json: &str) -> String {
 mod tests {
     use super::render_export_page;
     use super::{
-        export_files, geist_ofl, index_response, legal_notice, service_worker, site_manifest,
-        webmcp_shim, GEIST_OFL, NOTICE_MD, SERVICE_WORKER_JS, SERVICE_WORKER_PATH, SITE_MANIFEST,
-        SITE_MANIFEST_PATH, WEBMCP_SHIM_JS, WEBMCP_SHIM_PATH,
+        chunk_revision, export_files, geist_ofl, index_response, legal_notice,
+        rendered_service_worker, service_worker, site_manifest, webmcp_shim, APP_JS, GEIST_OFL,
+        NOTICE_MD, SERVICE_WORKER_JS, SERVICE_WORKER_PATH, SERVICE_WORKER_REV_PLACEHOLDER,
+        SITE_MANIFEST, SITE_MANIFEST_PATH, WEBMCP_SHIM_JS, WEBMCP_SHIM_PATH,
     };
     use axum::body::to_bytes;
 
@@ -431,11 +463,13 @@ mod tests {
         let worker_body = to_bytes(worker.into_body(), usize::MAX)
             .await
             .expect("worker body");
-        assert_eq!(worker_body.as_ref(), SERVICE_WORKER_JS);
+        assert_eq!(worker_body.as_ref(), rendered_service_worker());
         let worker_text = String::from_utf8_lossy(&worker_body);
         // API traffic is never cached; navigations fall back to the shell.
         assert!(worker_text.contains("startsWith(\"/api/\")"));
         assert!(worker_text.contains("caches.match(\"/\")"));
+        // Scripts/styles are network-first with a cached fallback (0173).
+        assert!(worker_text.contains("offline without a cached asset"));
 
         let manifest = site_manifest().await;
         assert_eq!(manifest.status(), axum::http::StatusCode::OK);
@@ -459,6 +493,36 @@ mod tests {
             .find(|(name, _)| name == "sw.js")
             .map(|(_, body)| *body)
             .expect("SW in export");
-        assert_eq!(worker, SERVICE_WORKER_JS);
+        assert_eq!(worker, rendered_service_worker());
+    }
+
+    #[test]
+    fn chunk_revision_is_stable_for_same_content_and_changes_with_content() {
+        // HDB-373/0173: a rebuild with a different chunk must yield a
+        // different served SW (new cache name, old caches deleted on
+        // activate), while the same content keeps the same revision.
+        assert_eq!(chunk_revision(b"chunk-a"), chunk_revision(b"chunk-a"));
+        assert_ne!(chunk_revision(b"chunk-a"), chunk_revision(b"chunk-b"));
+        assert_ne!(chunk_revision(APP_JS), "");
+    }
+
+    #[test]
+    fn served_service_worker_versions_its_cache_by_the_chunk_revision() {
+        // The raw script carries the placeholder; served bytes never do,
+        // and the cache name is the chunk revision, never a fixed v1.
+        assert!(String::from_utf8_lossy(SERVICE_WORKER_JS)
+            .contains(SERVICE_WORKER_REV_PLACEHOLDER));
+        let served = String::from_utf8_lossy(rendered_service_worker());
+        assert!(!served.contains(SERVICE_WORKER_REV_PLACEHOLDER), "{served}");
+        assert!(
+            served.contains(&format!(
+                "hodei-boards-shell-{}",
+                chunk_revision(APP_JS)
+            )),
+            "cache name must embed the chunk revision: {served}"
+        );
+        assert!(!served.contains("hodei-boards-shell-v1"), "{served}");
+        // Activation deletes every cache that is not the current one.
+        assert!(served.contains("name !== CACHE_NAME"));
     }
 }

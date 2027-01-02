@@ -1,16 +1,21 @@
-// Hodei Boards shell service worker (HDB-373).
+// Hodei Boards shell service worker (HDB-373, versioned in 0173).
 //
-// Runtime caching only: the hashed bundle names change on every rebuild,
-// so nothing hashed is precached by name. Navigations are network-first
-// with a cached-shell fallback (offline reload keeps the app bootable;
-// the task replica/outbox in IndexedDB — src/web/lib/local-replica.ts —
-// owns the data). Scripts, styles and the shim are cache-first because
-// their served names are content-stable for a given binary. API calls
-// are never cached: the server stays the authority and a failed API
-// read falls back to the scoped replica, not to stale HTTP cache.
+// Runtime caching only: nothing is precached by hashed bundle name.
+// The served chunk keeps one constant name (/chunk-sv6qq5ky.js) while
+// its content changes on every rebuild, so the cache name below is
+// versioned at serve time with a revision of the embedded chunk
+// (web_assets.rs replaces __HODEI_REV__): a rebuild ships different
+// SW bytes, the new worker activates and deletes the previous caches.
+// Scripts, styles and the manifest are network-first with a cached
+// fallback as a second belt: online browsers never run stale JS, and
+// an offline reload still boots from the last cached shell (the task
+// replica/outbox in IndexedDB — src/web/lib/local-replica.ts — owns
+// the data). API calls are never cached: the server stays the
+// authority and a failed API read falls back to the scoped replica,
+// not to stale HTTP cache.
 "use strict";
 
-const CACHE_NAME = "hodei-boards-shell-v1";
+const CACHE_NAME = "hodei-boards-shell-__HODEI_REV__";
 const CORE_URLS = ["/", "/manifest.webmanifest", "/favicon-nj6r3f8v.png"];
 
 self.addEventListener("install", (event) => {
@@ -62,15 +67,17 @@ self.addEventListener("fetch", (event) => {
 
 	if (request.destination === "script" || request.destination === "style" || url.pathname.endsWith(".webmanifest")) {
 		event.respondWith(
-			caches.match(request).then(
-				(cached) =>
-					cached ??
-					fetch(request).then((response) => {
-						const copy = response.clone();
-						caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-						return response;
-					}),
-			),
+			fetch(request)
+				.then((response) => {
+					const copy = response.clone();
+					caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+					return response;
+				})
+				.catch(async () => {
+					const cached = await caches.match(request);
+					if (cached) return cached;
+					throw new Error("offline without a cached asset");
+				}),
 		);
 	}
 });
