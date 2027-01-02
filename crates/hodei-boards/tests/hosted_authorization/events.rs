@@ -9,9 +9,17 @@ async fn ac3_revocation_cuts_subscription_cursor_and_cache() {
     let fixture = fixture().await;
     let (alice, acme) = acme_scope(&fixture, "alice").await;
     let log = fixture.service.events();
-    log.append("task-updated", Some("HDB-1".to_string()));
-    log.append("task-updated", Some("HDB-2".to_string()));
-    log.append("source-changed", None);
+    log.append(
+        source_hrn("acme", "src-main"),
+        "task-updated",
+        Some("HDB-1".to_string()),
+    );
+    log.append(
+        source_hrn("acme", "src-main"),
+        "task-updated",
+        Some("HDB-2".to_string()),
+    );
+    log.append(source_hrn("acme", "src-main"), "source-changed", None);
 
     let (replayed, cursor) = fixture
         .service
@@ -121,13 +129,21 @@ async fn pruned_cursor_fails_closed_with_cursor_expired() {
     let fixture = fixture().await;
     let (alice, acme) = acme_scope(&fixture, "alice").await;
     let log = fixture.service.events();
-    log.append("task-updated", Some("HDB-1".to_string()));
+    log.append(
+        source_hrn("acme", "src-main"),
+        "task-updated",
+        Some("HDB-1".to_string()),
+    );
     let (_, cursor) = fixture
         .service
         .replay(&alice, &acme, None)
         .expect("initial replay");
     for _ in 0..(EVENT_LOG_MAX_RETAINED + 2) {
-        log.append("task-updated", Some("HDB-1".to_string()));
+        log.append(
+            source_hrn("acme", "src-main"),
+            "task-updated",
+            Some("HDB-1".to_string()),
+        );
     }
     assert!(log.base_seq() >= 1, "pruning must have advanced base_seq");
     assert!(log.retained_len() <= EVENT_LOG_MAX_RETAINED);
