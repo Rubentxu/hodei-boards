@@ -8,7 +8,10 @@
 //! (archived) view and the app-owned confirmation dialog, since
 //! HDB-62 also with My work and saved queries, and since HDB-309 also
 //! with the complete Studio frame (flush night rail, project selector,
-//! 18 reference destinations and actor footer); CSS and
+//! 18 reference destinations and actor footer). Since HDB-373 the shell
+//! also links the PWA manifest and registers the shell service worker
+//! at serve time (both embedded like the shim, shell bytes untouched);
+//! CSS and
 //! favicon remain byte-identical to the pinned oracle (see
 //! `assets/web/NOTICE.md`). The license notices themselves (HDB-277)
 //! travel with the binary the same way: `NOTICE.md` (Backlog.md MIT,
@@ -28,6 +31,11 @@ const NOTICE_MD: &[u8] = include_bytes!("../../assets/web/NOTICE.md");
 /// HDB-288 WebMCP bridge shim served alongside the bundle; inert in
 /// browsers without `navigator.modelContext`.
 const WEBMCP_SHIM_JS: &[u8] = include_bytes!("../../assets/web/webmcp-shim.js");
+/// HDB-373 shell service worker: runtime-caches the shell and static
+/// assets so an offline reload still boots into the IndexedDB replica.
+const SERVICE_WORKER_JS: &[u8] = include_bytes!("../../assets/web/sw.js");
+/// HDB-373 installability manifest (PWA) linked from the served shell.
+const SITE_MANIFEST: &[u8] = include_bytes!("../../assets/web/site.webmanifest");
 const GEIST_OFL: &[u8] = include_bytes!("../../assets/web/Geist-OFL.txt");
 
 /// Route of the hashed script asset referenced by the shell.
@@ -38,6 +46,10 @@ pub const APP_CSS_PATH: &str = "/chunk-t03whq8k.css";
 pub const FAVICON_PATH: &str = "/favicon-nj6r3f8v.png";
 /// Route of the HDB-288 WebMCP bridge shim script.
 pub const WEBMCP_SHIM_PATH: &str = "/webmcp-shim.js";
+/// Route of the HDB-373 shell service worker script.
+pub const SERVICE_WORKER_PATH: &str = "/sw.js";
+/// Route of the HDB-373 PWA manifest.
+pub const SITE_MANIFEST_PATH: &str = "/manifest.webmanifest";
 /// Route of the embedded license notices (Backlog.md MIT and transitive
 /// JavaScript notices; HDB-277).
 pub const NOTICE_PATH: &str = "/legal/NOTICE-web.md";
@@ -54,7 +66,18 @@ pub const GEIST_OFL_PATH: &str = "/legal/Geist-OFL.txt";
 #[must_use]
 pub fn index_response() -> Response {
     let mut html = String::from_utf8_lossy(INDEX_HTML).into_owned();
-    let tag = format!("<script src=\"{WEBMCP_SHIM_PATH}\"></script>");
+    // HDB-373: the PWA manifest link and the service-worker registration
+    // ride the same serve-time injection as the shim (pinned shell bytes
+    // untouched; the static export serves the raw shell and simply never
+    // registers a worker). Registration is feature-detected and failures
+    // are swallowed: offline capability is an enhancement, never a gate.
+    let tag = format!(
+        "<script src=\"{WEBMCP_SHIM_PATH}\"></script>\
+         <link rel=\"manifest\" href=\"{SITE_MANIFEST_PATH}\">\
+         <script>if('serviceWorker' in navigator){{window.addEventListener('load',\
+         function(){{navigator.serviceWorker.register('{SERVICE_WORKER_PATH}')\
+         .catch(function(){{}});}});}}</script>"
+    );
     match html.find("</head>") {
         Some(index) => html.insert_str(index, &tag),
         None => html.push_str(&tag),
@@ -94,6 +117,34 @@ pub async fn webmcp_shim() -> Response {
     asset_response(WEBMCP_SHIM_JS, "text/javascript;charset=utf-8")
 }
 
+/// Serves the HDB-373 shell service worker. `no-cache` lets the browser
+/// revalidate worker updates promptly; `Service-Worker-Allowed: /`
+/// scopes the worker to the whole origin even though it is served
+/// from the root already.
+pub async fn service_worker() -> Response {
+    (
+        StatusCode::OK,
+        [
+            (
+                header::CONTENT_TYPE,
+                "text/javascript;charset=utf-8".to_string(),
+            ),
+            (header::CACHE_CONTROL, "no-cache".to_string()),
+            (
+                axum::http::HeaderName::from_static("service-worker-allowed"),
+                "/".to_string(),
+            ),
+        ],
+        SERVICE_WORKER_JS,
+    )
+        .into_response()
+}
+
+/// Serves the HDB-373 PWA manifest.
+pub async fn site_manifest() -> Response {
+    asset_response(SITE_MANIFEST, "application/manifest+json;charset=utf-8")
+}
+
 /// Serves the hashed stylesheet asset.
 pub async fn app_css() -> Response {
     asset_response(APP_CSS, "text/css;charset=utf-8")
@@ -128,6 +179,14 @@ pub(crate) fn export_files() -> Vec<(String, &'static [u8])> {
         ),
         ("NOTICE-web.md".to_string(), NOTICE_MD),
         ("Geist-OFL.txt".to_string(), GEIST_OFL),
+        (
+            SERVICE_WORKER_PATH.trim_start_matches('/').to_string(),
+            SERVICE_WORKER_JS,
+        ),
+        (
+            SITE_MANIFEST_PATH.trim_start_matches('/').to_string(),
+            SITE_MANIFEST,
+        ),
     ]
 }
 
@@ -177,8 +236,9 @@ pub(crate) fn render_export_page(snapshot_json: &str) -> String {
 mod tests {
     use super::render_export_page;
     use super::{
-        export_files, geist_ofl, index_response, legal_notice, webmcp_shim, GEIST_OFL, NOTICE_MD,
-        WEBMCP_SHIM_JS, WEBMCP_SHIM_PATH,
+        export_files, geist_ofl, index_response, legal_notice, service_worker, site_manifest,
+        webmcp_shim, GEIST_OFL, NOTICE_MD, SERVICE_WORKER_JS, SERVICE_WORKER_PATH, SITE_MANIFEST,
+        SITE_MANIFEST_PATH, WEBMCP_SHIM_JS, WEBMCP_SHIM_PATH,
     };
     use axum::body::to_bytes;
 
@@ -323,5 +383,82 @@ mod tests {
             .await
             .expect("ofl body");
         assert_eq!(&ofl_body[..], GEIST_OFL);
+    }
+
+    #[tokio::test]
+    async fn served_shell_links_manifest_and_registers_service_worker() {
+        // HDB-373: pinned shell bytes stay untouched; the manifest link and
+        // the feature-detected SW registration ride the serve-time tag.
+        assert!(!String::from_utf8_lossy(super::INDEX_HTML).contains(SERVICE_WORKER_PATH));
+        assert!(!String::from_utf8_lossy(super::INDEX_HTML).contains(SITE_MANIFEST_PATH));
+        let response = index_response();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("shell body");
+        let html = String::from_utf8_lossy(&body);
+        assert!(
+            html.contains(&format!(
+                "<link rel=\"manifest\" href=\"{SITE_MANIFEST_PATH}\">"
+            )),
+            "manifest link served: {html}"
+        );
+        assert!(
+            html.contains("navigator.serviceWorker.register('/sw.js')"),
+            "service worker registration served"
+        );
+        assert!(html.contains("'serviceWorker' in navigator"));
+        for needle in ["Bearer ", "password", "api_key"] {
+            assert!(
+                !html
+                    .to_ascii_lowercase()
+                    .contains(&needle.to_ascii_lowercase()),
+                "served shell must not embed credential material ({needle})"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn service_worker_and_manifest_routes_serve_their_assets() {
+        let worker = service_worker().await;
+        assert_eq!(worker.status(), axum::http::StatusCode::OK);
+        let allowed = worker
+            .headers()
+            .get("service-worker-allowed")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("");
+        assert_eq!(allowed, "/");
+        let worker_body = to_bytes(worker.into_body(), usize::MAX)
+            .await
+            .expect("worker body");
+        assert_eq!(worker_body.as_ref(), SERVICE_WORKER_JS);
+        let worker_text = String::from_utf8_lossy(&worker_body);
+        // API traffic is never cached; navigations fall back to the shell.
+        assert!(worker_text.contains("startsWith(\"/api/\")"));
+        assert!(worker_text.contains("caches.match(\"/\")"));
+
+        let manifest = site_manifest().await;
+        assert_eq!(manifest.status(), axum::http::StatusCode::OK);
+        let manifest_body = to_bytes(manifest.into_body(), usize::MAX)
+            .await
+            .expect("manifest body");
+        assert_eq!(manifest_body.as_ref(), SITE_MANIFEST);
+        let manifest_text = String::from_utf8_lossy(&manifest_body);
+        assert!(manifest_text.contains("\"start_url\": \"/\""));
+        assert!(manifest_text.contains("\"display\": \"standalone\""));
+    }
+
+    #[test]
+    fn static_export_includes_worker_and_manifest() {
+        let files = export_files();
+        let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+        assert!(names.contains(&"sw.js"), "{names:?}");
+        assert!(names.contains(&"manifest.webmanifest"), "{names:?}");
+        let worker = files
+            .iter()
+            .find(|(name, _)| name == "sw.js")
+            .map(|(_, body)| *body)
+            .expect("SW in export");
+        assert_eq!(worker, SERVICE_WORKER_JS);
     }
 }

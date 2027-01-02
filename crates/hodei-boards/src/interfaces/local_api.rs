@@ -1263,6 +1263,14 @@ pub fn workspace_router(state: WorkspaceApiState) -> Router {
             get(crate::interfaces::web_assets::webmcp_shim),
         )
         .route(
+            crate::interfaces::web_assets::SERVICE_WORKER_PATH,
+            get(crate::interfaces::web_assets::service_worker),
+        )
+        .route(
+            crate::interfaces::web_assets::SITE_MANIFEST_PATH,
+            get(crate::interfaces::web_assets::site_manifest),
+        )
+        .route(
             crate::interfaces::web_assets::NOTICE_PATH,
             get(crate::interfaces::web_assets::legal_notice),
         )
@@ -2308,6 +2316,14 @@ pub fn router(state: LocalApiState) -> Router {
         .route(
             crate::interfaces::web_assets::WEBMCP_SHIM_PATH,
             get(crate::interfaces::web_assets::webmcp_shim),
+        )
+        .route(
+            crate::interfaces::web_assets::SERVICE_WORKER_PATH,
+            get(crate::interfaces::web_assets::service_worker),
+        )
+        .route(
+            crate::interfaces::web_assets::SITE_MANIFEST_PATH,
+            get(crate::interfaces::web_assets::site_manifest),
         )
         .route(
             crate::interfaces::web_assets::NOTICE_PATH,
