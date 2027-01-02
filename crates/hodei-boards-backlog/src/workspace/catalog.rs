@@ -1343,18 +1343,21 @@ impl LocalCatalog {
                 workspace.hrn.clone(),
                 Vec::new(),
             )?;
-            let canonical = group.hrn().canonical();
-            if !self.groups.contains_key(&canonical) {
-                let entry = GroupEntry {
-                    hrn: group.hrn().clone(),
-                    workspace_hrn: workspace.hrn.clone(),
-                    members: Vec::new(),
-                };
-                self.groups.insert(canonical, entry.clone());
-                return Ok(entry);
+            match self.groups.entry(group.hrn().canonical()) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    let entry = GroupEntry {
+                        hrn: group.hrn().clone(),
+                        workspace_hrn: workspace.hrn.clone(),
+                        members: Vec::new(),
+                    };
+                    slot.insert(entry.clone());
+                    return Ok(entry);
+                }
+                std::collections::btree_map::Entry::Occupied(_) => {
+                    candidate = format!("{base_path}-{suffix}");
+                    suffix += 1;
+                }
             }
-            candidate = format!("{base_path}-{suffix}");
-            suffix += 1;
         }
     }
 
@@ -1431,7 +1434,7 @@ impl LocalCatalog {
         let canonical_group = group_hrn.canonical();
         self.groups
             .remove(&canonical_group)
-            .ok_or_else(|| CatalogError::UnknownGroup(canonical_group))
+            .ok_or(CatalogError::UnknownGroup(canonical_group))
     }
 
     /// Resolves projects for `query` in one paginated pass,
@@ -1456,8 +1459,7 @@ impl LocalCatalog {
         if limit == 0 {
             return Err(CatalogError::InvalidPagination { offset, limit });
         }
-        let authorized: BTreeSet<String> =
-            authorized.iter().map(|hrn| hrn.canonical()).collect();
+        let authorized: BTreeSet<String> = authorized.iter().map(|hrn| hrn.canonical()).collect();
         let mut missing: BTreeSet<String> = BTreeSet::new();
         let mut candidates: BTreeSet<String> = BTreeSet::new();
         let has_filters = !query.project_hrns.is_empty()
@@ -2664,7 +2666,9 @@ mod tests {
             .expect("add a again is idempotent");
         assert_eq!(again.members.len(), 2);
         assert_eq!(
-            catalog.resolve_group(&&group.hrn.canonical()).expect("resolve"),
+            catalog
+                .resolve_group(&group.hrn.canonical())
+                .expect("resolve"),
             again
         );
         assert!(catalog.resolve_group("no-such-group").is_none());
@@ -2702,7 +2706,9 @@ mod tests {
 
         catalog.save(&dirs).expect("save");
         let loaded = LocalCatalog::load(&dirs).expect("load");
-        let reloaded = loaded.resolve_group(&&group.hrn.canonical()).expect("reloaded");
+        let reloaded = loaded
+            .resolve_group(&group.hrn.canonical())
+            .expect("reloaded");
         assert_eq!(reloaded.members, vec![proj_a.hrn().clone()]);
 
         let mut loaded = loaded;
@@ -2765,8 +2771,7 @@ mod tests {
         let mut union = canon(&first);
         union.extend(canon(&second));
         union.sort();
-        let mut expected: Vec<String> =
-            all.iter().map(|hrn| hrn.canonical()).collect();
+        let mut expected: Vec<String> = all.iter().map(|hrn| hrn.canonical()).collect();
         expected.sort();
         assert_eq!(union, expected);
 
