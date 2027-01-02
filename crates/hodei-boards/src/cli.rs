@@ -4359,7 +4359,7 @@ struct TaskListSelection {
 ///
 /// The watch reuses this selection on every pass, so the emitted documents
 /// apply the same filters, sorting and limits as the one-shot listing.
-const TASK_BOARD_CARDS_HELP: &str = "Usage: hodei-boards task board-cards [--status-id <status>] [--limit <n>] [--after <cursor>] [--plain | --json]\n\nRead one cursor page of board cards through the shared query core (HDB-362): manual board order, or completion recency for the terminal column, with the same nextCursor the GUI HTTP route issues for the same query and snapshot. Claim summaries are not enriched on this local surface (null).\n\nOptions:\n  --status-id <status>  Only this column; omit for every column in manual order\n  --limit <n>           Page size, 1 to 100 (default 20)\n  --after <cursor>      Opaque cursor from a previous page of the same query\n  --plain               Plain text output (default)\n  --json                Machine-readable page document\n  -h, --help            Display this help\n";
+const TASK_BOARD_CARDS_HELP: &str = "Usage: hodei-boards task board-cards [--status-id <status>] [--limit <n>] [--after <cursor>] [--plain | --json]\n\nRead one cursor page of board cards through the shared query core (HDB-362): manual board order, or completion recency for the terminal column, with the same nextCursor the GUI HTTP route issues for the same query and snapshot. Each card carries the live claim summary (claimState, claimHolderSubject, claimGeneration, leaseExpiresAtUnix) from the local claim store, exactly like the GUI HTTP board (HDB-378); history rows carry none.\n\nOptions:\n  --status-id <status>  Only this column; omit for every column in manual order\n  --limit <n>           Page size, 1 to 100 (default 20)\n  --after <cursor>      Opaque cursor from a previous page of the same query\n  --plain               Plain text output (default)\n  --json                Machine-readable page document\n  -h, --help            Display this help\n";
 const TASK_HISTORY_TASKS_HELP: &str = "Usage: hodei-boards task history-tasks [--scope all|completed|archived] [--from <date>] [--until <date>] [--q <text>] [--assignee <name>] [--tag <label>] [--milestone <name>] [--unknown-date] [--tz-offset-minutes <n>] [--limit <n>] [--after <cursor>] [--plain | --json]\n\nRead one cursor page of finished work through the shared query core (HDB-362): newest event first, combined filters, unknown dates selectable and never combinable with a date range. Same sequence and nextCursor as GET /api/history/tasks for the same query and snapshot.\n\nOptions:\n  --scope <scope>              all (default), completed or archived\n  --from <date>                Inclusive bound: ISO date or instant\n  --until <date>               Date expands to the whole natural day; instant is inclusive\n  --q <text>                   Case-insensitive substring over id and title\n  --assignee <name>            Exact assignee (leading @ ignored)\n  --tag <label>                Exact label match\n  --milestone <name>           Exact milestone match\n  --unknown-date               Only rows without a lifecycle stamp\n  --tz-offset-minutes <n>      Fixed zone offset for date-only bounds, -840 to 840 (default 0)\n  --limit <n>                  Page size, 1 to 100 (default 20)\n  --after <cursor>             Opaque cursor from a previous page of the same query\n  --plain                      Plain text output (default)\n  --json                       Machine-readable page document\n  -h, --help                   Display this help\n";
 
 /// Shared identity of the local CLI surface for cursor binding:
@@ -4382,10 +4382,11 @@ fn local_query_identity(project: &ProjectContext) -> crate::query_core::QueryIde
 }
 
 /// Renders one core page as the shared JSON page document
-/// (`query_core::page_json`, the same shape MCP returns). The CLI
-/// is a local surface: claim summaries stay null (declared in the
-/// query-core contract); IDs, order and cursor match the GUI.
-/// Delegating keeps a single implementation of the page shape.
+/// (`query_core::page_json`, the same shape MCP returns). Board
+/// pages arrive claim-enriched by the caller (HDB-378); history
+/// pages keep `claimSummary: null`. IDs, order and cursor match
+/// the GUI. Delegating keeps a single implementation of the
+/// page shape.
 fn render_core_page_json(page: &crate::query_core::CorePage, project_name: &str) -> String {
     crate::query_core::page_json(page, project_name).to_string()
 }
@@ -4467,7 +4468,7 @@ fn task_board_cards_cmd(args: &[String]) -> ExitCode {
         limit,
         after,
     };
-    let page = match crate::query_core::board_cards_page(
+    let mut page = match crate::query_core::board_cards_page(
         loaded,
         &configured,
         &project.config,
@@ -4477,11 +4478,32 @@ fn task_board_cards_cmd(args: &[String]) -> ExitCode {
         Ok(page) => page,
         Err(error) => return fail(error.message()),
     };
+    // Live claim dimension (HDB-378): the same enrichment the
+    // local HTTP board applies, from the same file claim store.
+    // Only page rows are read; task bodies are never opened here.
+    crate::query_core::enrich_board_claims_file_store(&project, &mut page);
     if json {
         println!("{}", render_core_page_json(&page, &identity.root));
     } else {
         for card in &page.items {
-            println!("{}\t{}", card.task.id, card.task.title);
+            match &card.claim {
+                Some(claim) => println!(
+                    "{}\t{}\t{}\tholder={}\tgeneration={}\tleaseExpiresAtUnix={}",
+                    card.task.id,
+                    card.task.title,
+                    claim.claim_state,
+                    claim.holder_subject.as_deref().unwrap_or("-"),
+                    claim
+                        .generation
+                        .map(|value| value.to_string())
+                        .unwrap_or_else(|| "-".to_string()),
+                    claim
+                        .lease_expires_at_unix
+                        .map(|value| value.to_string())
+                        .unwrap_or_else(|| "-".to_string())
+                ),
+                None => println!("{}\t{}", card.task.id, card.task.title),
+            }
         }
     }
     ExitCode::SUCCESS
@@ -5831,7 +5853,7 @@ fn task_why_cmd(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_CHANGE_HELP: &str = "Usage: hodei-boards task change <operation> [options]\n\nReview and apply proposed task changes with recoverable conflicts (Hodei change-proposal capability). Preview and apply share the same validation and scope; preview reserves nothing. Batch effects are reported per item as confirmed, rejected, failed or indeterminate local receipts; a confirmed local receipt means applied_local and still pending remote confirmation, never confirmed_by_receipt (HDB-108); there is no distributed transaction and a diff never grants permissions.\n\nOperations:\n  preview --actor <a> --input <file>\n  apply --actor <a> --token <t> [--batch <id>]\n  view --actor <a> --token <t>\n  redo --actor <a> --token <t>\n  draft --actor <a> --token <t> --task <id> [--content <file>] [--reason <text>]\n\nOptions:\n  --plain | --json    Output format\n  -h, --help          Display this help\n";
+const TASK_CHANGE_HELP: &str = "Usage: hodei-boards task change <operation> [options]\n\nReview and apply proposed task changes with recoverable conflicts (Hodei change-proposal capability). Preview and apply share the same validation and scope; preview reserves nothing. Batch effects are reported per item as confirmed, rejected, failed or indeterminate local receipts; a confirmed local receipt means applied_local and still pending remote confirmation, never confirmed_by_receipt (HDB-108); there is no distributed transaction and a diff never grants permissions.\n\nOperations:\n  preview --actor <a> --input <file>\n  apply --actor <a> --token <t> [--batch <id>]\n  view --actor <a> --token <t>\n  redo --actor <a> --token <t>\n  draft --actor <a> --token <t> --task <id> [--content <file>] [--reason <text>]\n  withdraw --actor <a> --token <t>\n\nWithdraw discards a previewed proposal without applying anything, with the same semantics as POST /api/tasks/changes/withdraw: the presenter must be the recorded binding actor, repeating it is idempotent, a fully applied proposal cannot be withdrawn, and withdrawing never releases a task claim.\n\nOptions:\n  --plain | --json    Output format\n  -h, --help          Display this help\n";
 
 fn task_change_flag_value(
     args: &[String],
@@ -5902,7 +5924,7 @@ fn task_change_cmd(args: &[String]) -> ExitCode {
     }
     let Some(operation) = operation else {
         return fail(
-            "error: task change requires an operation: preview, apply, view, redo or draft",
+            "error: task change requires an operation: preview, apply, view, redo, draft or withdraw",
         );
     };
     let Some(actor) = actor
@@ -6048,6 +6070,25 @@ fn task_change_cmd(args: &[String]) -> ExitCode {
                     None,
                 )
                 .map(|value| ("Candidate draft preserved".to_string(), value))
+            }
+            "withdraw" => {
+                let Some(token) = token else {
+                    return fail("error: --token <token> is required for withdraw");
+                };
+                crate::task_changes::withdraw_change(&project, &token, &binding, now, None)
+                    .map(|value| {
+                        let withdrawn_token = value
+                            .get("token")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        (
+                            format!(
+                                "Proposal withdrawn: {withdrawn_token}; nothing applied and no claim released"
+                            ),
+                            value,
+                        )
+                    })
             }
             other => return fail(&format!("error: unknown task change operation '{other}'")),
         };

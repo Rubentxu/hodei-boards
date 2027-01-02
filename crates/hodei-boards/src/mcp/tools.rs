@@ -430,6 +430,7 @@ fn dispatch(
         "task_change_view" => Ok(task_change_view(project, args)),
         "task_change_draft" => Ok(task_change_draft(project, args)),
         "task_change_redo" => Ok(task_change_redo(project, args)),
+        "task_change_withdraw" => Ok(task_change_withdraw(project, args)),
         "milestone_list" => Ok(milestone_list(project)),
         "milestone_add" => Ok(milestone_add(project, args)),
         "milestone_rename" => Ok(milestone_rename(project, args)),
@@ -1157,6 +1158,45 @@ fn task_change_redo(project: &ProjectContext, args: &Map<String, Value>) -> Valu
     }
 }
 
+/// Withdraw a proposal without applying it (HDB-378), with the
+/// same semantics as the HTTP route and CLI: the presenter must
+/// be the recorded binding actor, repeating it is idempotent, a
+/// fully applied proposal is refused, and no task claim is
+/// released.
+fn task_change_withdraw(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let actor = match change_actor(args) {
+        Ok(actor) => actor,
+        Err(error) => return error,
+    };
+    let token = match change_token(args) {
+        Ok(token) => token,
+        Err(error) => return error,
+    };
+    let binding = crate::task_changes::local_binding(project, &actor);
+    match crate::task_changes::withdraw_change(
+        project,
+        &token,
+        &binding,
+        crate::task_claims::claim_now(),
+        None,
+    ) {
+        Ok(value) => {
+            let withdrawn_token = value
+                .get("token")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            structured_result(
+                format!(
+                    "Proposal withdrawn: {withdrawn_token}; nothing applied and no claim released"
+                ),
+                value,
+            )
+        }
+        Err(error) => change_tool_error(&error),
+    }
+}
+
 fn task_explain_eligibility(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let requested = str_arg(args, "id").unwrap_or_default();
     let task = match claim_task_target(project, &requested) {
@@ -1605,10 +1645,16 @@ fn board_cards(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         &identity,
         &request,
     ) {
-        Ok(page) => structured_result(
-            format!("{} cards (total {})", page.items.len(), page.total_visible),
-            crate::query_core::page_json(&page, &identity.root),
-        ),
+        Ok(page) => {
+            // Live claim dimension (HDB-378): same local file
+            // store enrichment as the CLI and the local HTTP board.
+            let mut page = page;
+            crate::query_core::enrich_board_claims_file_store(project, &mut page);
+            structured_result(
+                format!("{} cards (total {})", page.items.len(), page.total_visible),
+                crate::query_core::page_json(&page, &identity.root),
+            )
+        }
         Err(error) => query_tool_error(&error),
     }
 }

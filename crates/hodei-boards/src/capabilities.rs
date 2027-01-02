@@ -1358,6 +1358,13 @@ const MCP_MAPPINGS: &[McpMapping] = &[
         "",
     ),
     mcp(
+        "task_change_withdraw",
+        "change.withdraw",
+        "task change withdraw --actor <a> --token <t>",
+        &["task", "change"],
+        "",
+    ),
+    mcp(
         "capabilities_discover",
         "capabilities.discover",
         "capabilities discover [options]",
