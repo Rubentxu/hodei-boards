@@ -11,14 +11,14 @@
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7887376,
-      "built_name": "chunk-ek6jatja.js",
-      "built_sha256": "8669a3a823fb80f394788647f43c6ab80d1b0507e13927360bd0b5756766bc30",
+      "built_bytes": 7896058,
+      "built_name": "chunk-ex4qg4ej.js",
+      "built_sha256": "7ccd182e08b523cab6db3d510fe7ad859c48b0bef6de00a0b595ed98bdd1bcd1",
       "byte_identical": true,
-      "embedded_bytes": 7887376,
-      "embedded_sha256": "8669a3a823fb80f394788647f43c6ab80d1b0507e13927360bd0b5756766bc30",
+      "embedded_bytes": 7896058,
+      "embedded_sha256": "7ccd182e08b523cab6db3d510fe7ad859c48b0bef6de00a0b595ed98bdd1bcd1",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 511121,
+      "oracle_ref_delta_bytes": 519803,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1882,9 +1882,14 @@
       "bytes": 30329,
       "file": "0171-fix-web-paridad-del-snapshot-estatico-con-el-nucleo-de-consulta-HDB-362.patch",
       "sha256": "95998f4a819068943379ee812413ccb2a826c044fcbc65b3d2f92e69dd59ccdb"
+    },
+    {
+      "bytes": 38700,
+      "file": "0172-feat-web-replica-local-y-cola-durable-HDB-373.patch",
+      "sha256": "48859c45258bbaddbda3d22aa24684da7e106e5035e6084b9ee582a074c5eb99"
     }
   ],
-  "patches_count": 171,
+  "patches_count": 172,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

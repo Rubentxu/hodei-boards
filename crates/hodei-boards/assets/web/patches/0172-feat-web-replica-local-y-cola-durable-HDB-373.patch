@@ -1,0 +1,1005 @@
+From ade0057aeb324fbab89bcfb12e60afcee85c1140 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Sat, 2 Jan 2027 11:39:24 +0100
+Subject: [PATCH] feat(web): replica local IndexedDB y cola durable de salida
+ (HDB-373)
+
+---
+ src/test/local-replica.test.ts | 242 +++++++++++++++++
+ src/web/lib/api.ts             | 189 +++++++++++++-
+ src/web/lib/local-replica.ts   | 460 +++++++++++++++++++++++++++++++++
+ 3 files changed, 887 insertions(+), 4 deletions(-)
+ create mode 100644 src/test/local-replica.test.ts
+ create mode 100644 src/web/lib/local-replica.ts
+
+diff --git a/src/test/local-replica.test.ts b/src/test/local-replica.test.ts
+new file mode 100644
+index 0000000..7eb7155
+--- /dev/null
++++ b/src/test/local-replica.test.ts
+@@ -0,0 +1,242 @@
++import { afterEach, describe, expect, it } from "bun:test";
++import type { Task } from "../types/index.ts";
++import { ApiClient } from "../web/lib/api.ts";
++import {
++	diffReplicaConflicts,
++	LocalReplica,
++	MemoryKvStore,
++	ReplicaConflictError,
++	type ReplicaScope,
++} from "../web/lib/local-replica.ts";
++
++function task(overrides: Record<string, unknown>): Task {
++	return {
++		id: "TASK-1",
++		title: "Fixture",
++		status: "To Do",
++		assignee: [],
++		labels: [],
++		acceptanceCriteriaItems: [],
++		definitionOfDoneItems: [],
++		...overrides,
++	} as unknown as Task;
++}
++
++const scopeAlice: ReplicaScope = { origin: "http://local.test", source: "local", actor: "alice" };
++const scopeBob: ReplicaScope = { origin: "http://local.test", source: "local", actor: "bob" };
++
++describe("scoped replica isolation (HDB-373 AC#5)", () => {
++	it("never surfaces another actor's tasks or pending writes", async () => {
++		const store = new MemoryKvStore();
++		const alice = new LocalReplica(store, scopeAlice);
++		const bob = new LocalReplica(store, scopeBob);
++		await alice.putTask(task({ id: "TASK-1", title: "Alice draft" }));
++		await alice.prepare({ id: "entry-a", kind: "createTask", payload: { title: "Alice draft" } });
++		expect(await bob.getTask("TASK-1")).toBeUndefined();
++		expect(await bob.listTasks()).toEqual([]);
++		expect(await bob.pendingCount()).toBe(0);
++		expect((await alice.listTasks()).map((entry) => entry.id)).toEqual(["TASK-1"]);
++	});
++
++	it("reports non-durable memory storage honestly", () => {
++		expect(new MemoryKvStore().durable).toBe(false);
++		expect(new LocalReplica(new MemoryKvStore(), scopeAlice).durable).toBe(false);
++	});
++});
++
++describe("outbox lifecycle (HDB-373 AC#1)", () => {
++	it("walks prepared -> applied_local -> pending_remote and reload keeps the entry", async () => {
++		const store = new MemoryKvStore();
++		const replica = new LocalReplica(store, scopeAlice);
++		await replica.prepare({ id: "entry-1", kind: "createTask", payload: { title: "Queued" } });
++		let entry = await replica.getOutboxEntry("entry-1");
++		expect(entry?.state).toBe("prepared");
++		await replica.applyLocal("entry-1", task({ id: "local-entry-1", title: "Queued" }));
++		entry = await replica.getOutboxEntry("entry-1");
++		expect(entry?.state).toBe("applied_local");
++		expect((await replica.getTask("local-entry-1"))?.title).toBe("Queued");
++
++		const summary = await replica.flush(async () => {
++			throw new TypeError("fetch failed");
++		});
++		expect(summary).toEqual({ flushed: 0, retained: 0, pending: 1 });
++		entry = await replica.getOutboxEntry("entry-1");
++		expect(entry?.state).toBe("pending_remote");
++		expect(entry?.attempts).toBe(1);
++
++		// Simulated reload: a new replica over the same store sees the queue.
++		const reloaded = new LocalReplica(store, scopeAlice);
++		expect(await reloaded.pendingCount()).toBe(1);
++		expect((await reloaded.getTask("local-entry-1"))?.title).toBe("Queued");
++	});
++
++	it("flushes exactly once under concurrent calls and never resends confirmed entries", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		await replica.prepare({ id: "entry-1", kind: "createTask", payload: { title: "Once" } });
++		let sends = 0;
++		const sender = async () => {
++			sends += 1;
++			await new Promise((resolve) => setTimeout(resolve, 10));
++			return task({ id: "SERVER-1", title: "Once" });
++		};
++		const [first, second] = await Promise.all([replica.flush(sender), replica.flush(sender)]);
++		expect(first).toBe(second);
++		expect(sends).toBe(1);
++		expect(first.flushed).toBe(1);
++		expect(await replica.pendingCount()).toBe(0);
++		await replica.flush(sender);
++		expect(sends).toBe(1);
++	});
++
++	it("refuses to discard pending writes without confirmation (AC#5)", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		await replica.prepare({ id: "entry-1", kind: "createTask", payload: { title: "Keep" } });
++		expect(await replica.discardPending()).toEqual({ discarded: false, count: 1 });
++		expect(await replica.pendingCount()).toBe(1);
++		expect(await replica.discardPending({ confirm: true })).toEqual({ discarded: true, count: 1 });
++		expect(await replica.pendingCount()).toBe(0);
++	});
++});
++
++describe("field conflicts (HDB-373 AC#2)", () => {
++	it("flags only fields changed on both sides to different values", () => {
++		const conflicts = diffReplicaConflicts(
++			{ title: "Base", status: "To Do", priority: "low" },
++			{ title: "Local", status: "To Do", priority: "low" },
++			{ title: "Remote", status: "Done", priority: "low" },
++		);
++		expect(conflicts).toEqual([{ field: "title", base: "Base", local: "Local", remote: "Remote" }]);
++		expect(diffReplicaConflicts({ a: 1 }, { a: 2 }, { a: 2 })).toEqual([]);
++	});
++
++	it("retains a 409 entry with its conflicts instead of overwriting", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		const base = task({ id: "TASK-1", title: "Base", revision: "r1" });
++		await replica.putTask(base);
++		await replica.prepare({
++			id: "entry-1",
++			kind: "updateTask",
++			taskId: "TASK-1",
++			payload: { title: "Local" },
++			base,
++			baseRevision: "r1",
++		});
++		const remote = task({ id: "TASK-1", title: "Remote", status: "Done", revision: "r2" });
++		const summary = await replica.flush(async () => {
++			throw new ReplicaConflictError("revision mismatch", remote);
++		});
++		expect(summary).toEqual({ flushed: 0, retained: 1, pending: 1 });
++		const entry = await replica.getOutboxEntry("entry-1");
++		expect(entry?.state).toBe("pending_remote");
++		expect(entry?.conflict?.fields).toEqual([{ field: "title", base: "Base", local: "Local", remote: "Remote" }]);
++		expect(entry?.conflict?.remote?.status).toBe("Done");
++	});
++});
++
++describe("sync meta (HDB-373 AC#2/AC#4)", () => {
++	it("rebuilds when the server revision moved or meta is missing", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		expect(await replica.needsRebuild("rev-9")).toBe(true);
++		expect(await replica.needsRebuild(undefined)).toBe(false);
++		await replica.setMeta({ cursor: "c1", revision: "rev-9" });
++		expect(await replica.needsRebuild("rev-9")).toBe(false);
++		expect(await replica.needsRebuild("rev-10")).toBe(true);
++	});
++});
++
++describe("ApiClient offline replica wiring (HDB-373 AC#1/AC#2)", () => {
++	const realFetch = globalThis.fetch;
++
++	afterEach(() => {
++		globalThis.fetch = realFetch;
++	});
++
++	function jsonResponse(body: unknown, status = 200): Response {
++		return new Response(JSON.stringify(body), {
++			status,
++			headers: { "Content-Type": "application/json" },
++		});
++	}
++
++	it("serves reads from the replica when the API is down and queues writes once", async () => {
++		const store = new MemoryKvStore();
++		const replica = new LocalReplica(store, scopeAlice);
++		const client = new ApiClient({ retries: 0, actor: "alice" }, undefined, replica);
++		const serverTasks = [task({ id: "TASK-1", title: "Seeded", revision: "r1" })];
++		const posts: Array<Record<string, unknown>> = [];
++		let online = true;
++		globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
++			if (!online) throw new TypeError("fetch failed");
++			const url = String(input);
++			const method = (init?.method ?? "GET").toUpperCase();
++			if (method === "GET" && url.startsWith("/api/tasks")) return jsonResponse(serverTasks);
++			if (method === "POST" && url === "/api/tasks") {
++				const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
++				posts.push(body);
++				return jsonResponse({ ...body, id: "SERVER-9", createdDate: "2027-01-01T00:00:00Z" });
++			}
++			if (method === "PUT") return jsonResponse({ id: "TASK-1", title: "Edited offline" });
++			return jsonResponse({ error: "unexpected" }, 404);
++		}) as typeof fetch;
++
++		// Online read seeds the replica; offline read falls back to it.
++		expect((await client.fetchTasks()).map((entry) => entry.id)).toEqual(["TASK-1"]);
++		online = false;
++		expect((await client.fetchTasks()).map((entry) => entry.title)).toEqual(["Seeded"]);
++
++		// Offline edits queue durably and apply optimistically.
++		const created = await client.createTask(task({ title: "Offline create" }) as never);
++		expect(created.id.startsWith("local-")).toBe(true);
++		const edited = await client.updateTask("TASK-1", { title: "Edited offline" });
++		expect(edited.title).toBe("Edited offline");
++		expect(await client.replicaPendingCount()).toBe(2);
++
++		// Reconnect: flush confirms both once; a second flush resends nothing.
++		online = true;
++		const summary = await client.flushReplicaOutbox();
++		expect(summary).toEqual({ flushed: 2, retained: 0, pending: 0 });
++		expect(posts).toHaveLength(1);
++		expect(typeof posts[0].createIntentKey).toBe("string");
++		expect((await replica.getTask("SERVER-9"))?.title).toBe("Offline create");
++		await client.flushReplicaOutbox();
++		expect(posts).toHaveLength(1);
++	});
++
++	it("retains a conflicted update with base/local/remote after a 409", async () => {
++		const store = new MemoryKvStore();
++		const replica = new LocalReplica(store, scopeAlice);
++		const base = task({ id: "TASK-1", title: "Base", revision: "r1" });
++		await replica.putTask(base);
++		const client = new ApiClient({ retries: 0, actor: "alice" }, undefined, replica);
++		let online = false;
++		globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
++			if (!online) throw new TypeError("fetch failed");
++			const url = String(input);
++			const method = (init?.method ?? "GET").toUpperCase();
++			if (method === "PUT") return jsonResponse({ error: "revision mismatch" }, 409);
++			if (method === "GET" && url.startsWith("/api/task/")) {
++				return jsonResponse({ ...base, title: "Remote", status: "Done", revision: "r2" });
++			}
++			return jsonResponse({ error: "unexpected" }, 404);
++		}) as typeof fetch;
++
++		await client.updateTask("TASK-1", { title: "Local" });
++		online = true;
++		const summary = await client.flushReplicaOutbox();
++		expect(summary).toEqual({ flushed: 0, retained: 1, pending: 1 });
++		const [entry] = await replica.listOutbox();
++		expect(entry.conflict?.fields).toEqual([{ field: "title", base: "Base", local: "Local", remote: "Remote" }]);
++		// The optimistic local edit is retained, never silently overwritten.
++		expect((await replica.getTask("TASK-1"))?.title).toBe("Local");
++	});
++
++	it("never queues question operations offline", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		const client = new ApiClient({ retries: 0, actor: "alice" }, undefined, replica);
++		globalThis.fetch = (async () => {
++			throw new TypeError("fetch failed");
++		}) as typeof fetch;
++		await expect(client.updateTask("TASK-1", { askQuestion: "Why?" })).rejects.toThrow();
++		expect(await client.replicaPendingCount()).toBe(0);
++	});
++});
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index d64e5ae..7393317 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -28,6 +28,14 @@ import { formatValidPriorityValues, resolvePriorityValue } from "../../utils/pri
+ import { resolveConfiguredStatuses } from "../../utils/status-filter.ts";
+ import { resolveTaskById } from "../../utils/task-id.ts";
+ import { type BrowserSnapshot, browserSnapshot } from "./browser-snapshot.ts";
++import {
++	defaultReplicaStore,
++	LocalReplica,
++	mintOutboxId,
++	ReplicaConflictError,
++	type FlushSummary,
++	type OutboxEntry,
++} from "./local-replica.ts";
+ import { projectPageBase } from "./workspace.ts";
+ 
+ const API_BASE = "/api";
+@@ -1680,6 +1688,8 @@ interface RequestConfig {
+ 	retries?: number;
+ 	timeout?: number;
+ 	Headers?: Record<string, string>;
++	/** Replica partition actor (HDB-373); defaults to "anonymous-local". */
++	actor?: string;
+ }
+ 
+ // Default configuration
+@@ -1711,14 +1721,31 @@ export class ApiClient {
+ 	private readonly config: RequestConfig;
+ 	private readonly routeBase: string;
+ 	private readonly snapshotSearch?: SearchIndex;
++	private readonly replica?: LocalReplica;
+ 	private pendingCreateIntent: { key: string; bodySignature: string } | null = null;
+ 
+ 	constructor(
+ 		config: RequestConfig = {},
+ 		private readonly snapshot?: BrowserSnapshot,
++		replica?: LocalReplica,
+ 	) {
+ 		this.config = { ...DEFAULT_CONFIG, ...config };
+ 		this.routeBase = config.workspaceRecords ? "/workspace" : config.projectId ? projectPageBase(config.projectId) : "";
++		if (!snapshot) {
++			// HDB-373: live clients keep a scoped local replica; a static
++			// export has no server to fall back from and stays replica-free.
++			this.replica =
++				replica ??
++				new LocalReplica(defaultReplicaStore(), {
++					origin: globalThis.location?.origin ?? "unknown-origin",
++					source: this.routeBase || "local",
++					actor: config.actor ?? "anonymous-local",
++				});
++			const events = globalThis as { addEventListener?: (name: string, listener: () => void) => void };
++			events.addEventListener?.("online", () => {
++				void this.flushReplicaOutbox();
++			});
++		}
+ 		if (snapshot) {
+ 			const corpus = publishedTaskCorpus(snapshot);
+ 			this.snapshotSearch = new SearchIndex({
+@@ -1734,6 +1761,76 @@ export class ApiClient {
+ 		return fetch(this.routeBase + url, options);
+ 	}
+ 
++	/** Local replica partition of this client, when live (HDB-373). */
++	getReplica(): LocalReplica | undefined {
++		return this.replica;
++	}
++
++	/** Whether replica persistence survives reloads (IndexedDB) or not. */
++	isReplicaDurable(): boolean {
++		return this.replica?.durable ?? false;
++	}
++
++	async replicaPendingCount(): Promise<number> {
++		return this.replica ? this.replica.pendingCount() : 0;
++	}
++
++	async discardReplicaPending(options: { confirm?: boolean } = {}): Promise<{ discarded: boolean; count: number }> {
++		if (!this.replica) return { discarded: true, count: 0 };
++		return this.replica.discardPending(options);
++	}
++
++	async replicaNeedsRebuild(serverRevision?: string | null): Promise<boolean> {
++		return this.replica ? this.replica.needsRebuild(serverRevision) : false;
++	}
++
++	/**
++	 * Flushes the durable outbox once (HDB-373): creates replay with
++	 * their original intent key (server dedupes, HDB-346), updates
++	 * replay against their base revision — a 409 retains the entry
++	 * with per-field conflicts (base/local/remote) instead of
++	 * overwriting, and the remote copy is fetched for that record.
++	 */
++	async flushReplicaOutbox(): Promise<FlushSummary> {
++		if (!this.replica) return { flushed: 0, retained: 0, pending: 0 };
++		return this.replica.flush(async (entry: OutboxEntry) => {
++			if (entry.kind === "createTask") {
++				return this.fetchJson<Task>(`${API_BASE}/tasks`, {
++					method: "POST",
++					body: JSON.stringify(entry.payload),
++				});
++			}
++			const body: Record<string, unknown> = { ...entry.payload };
++			if (body.expectedRevision === undefined && entry.baseRevision) body.expectedRevision = entry.baseRevision;
++			try {
++				return await this.fetchJson<Task>(`${API_BASE}/tasks/${encodeURIComponent(entry.taskId ?? "")}`, {
++					method: "PUT",
++					body: JSON.stringify(body),
++				});
++			} catch (error) {
++				if (error instanceof ApiError && error.status === 409 && entry.taskId) {
++					let remote: Task | null = null;
++					try {
++						const detail = await this.fetchJson<TaskDetail>(`${API_BASE}/task/${encodeURIComponent(entry.taskId)}`);
++						remote = (detail as TaskDetail & { task?: Task }).task ?? detail;
++					} catch {
++						// The 409 stays the evidence when the remote copy is unreadable.
++					}
++					throw new ReplicaConflictError(error.message, remote);
++				}
++				throw error;
++			}
++		});
++	}
++
++	private async replicaPutTasks(tasks: Task[]): Promise<void> {
++		try {
++			await this.replica?.putTasks(tasks);
++		} catch {
++			// Replica caching never breaks the live read.
++		}
++	}
++
+ 	// Enhanced fetch with retry logic and better error handling.
+ 	// Only safe reads (GET/HEAD) are retried by default: a write whose
+ 	// response is lost may already have been processed, so resending it
+@@ -1842,7 +1939,30 @@ export class ApiClient {
+ 		if (options?.crossBranch !== false) params.append("crossBranch", "true");
+ 
+ 		const url = `${API_BASE}/tasks${params.toString() ? `?${params.toString()}` : ""}`;
+-		return this.fetchJson<Task[]>(url);
++		try {
++			const tasks = await this.fetchJson<Task[]>(url);
++			await this.replicaPutTasks(tasks);
++			return tasks;
++		} catch (error) {
++			// HDB-373: with the API down, serve the last authorized replica
++			// subset for this scope instead of failing the reload.
++			if (error instanceof NetworkError && this.replica) {
++				const excluded = new Set(
++					(Array.isArray(options?.excludeStatus) ? options.excludeStatus : [options?.excludeStatus]).filter(Boolean),
++				);
++				const replicaTasks = (await this.replica.listTasks()).filter((task) => {
++					if (options?.status && task.status !== options.status) return false;
++					if (task.status && excluded.has(task.status)) return false;
++					if (options?.assignee && !(task.assignee ?? []).includes(options.assignee)) return false;
++					if (options?.parent && task.parentTaskId !== options.parent) return false;
++					if (options?.priority && task.priority !== options.priority) return false;
++					if (options?.labels?.length && !options.labels.every((label) => (task.labels ?? []).includes(label))) return false;
++					return true;
++				});
++				if (replicaTasks.length > 0) return replicaTasks;
++			}
++			throw error;
++		}
+ 	}
+ 
+ 	async search({
+@@ -1950,13 +2070,21 @@ export class ApiClient {
+ 		) {
+ 			throw new BoardCardsUnavailableError("Board cards endpoint answered an unrecognized page");
+ 		}
+-		return {
++		const boardPage = {
+ 			items: page.items,
+ 			totalVisible: page.totalVisible,
+ 			nextCursor: page.nextCursor ?? null,
+ 			snapshotRevision: page.snapshotRevision,
+ 			reanchored: page.reanchored ?? false,
+ 		};
++		// HDB-373: remember the board cursor + snapshot revision so a
++		// reload can tell whether the replica still matches the server.
++		try {
++			await this.replica?.setMeta({ cursor: boardPage.nextCursor, revision: boardPage.snapshotRevision });
++		} catch {
++			// Meta caching never breaks the live page.
++		}
++		return boardPage;
+ 	}
+ 
+ 	/**
+@@ -2045,7 +2173,19 @@ export class ApiClient {
+ 					throw new ApiError(`Task ${id} not found`, 404);
+ 			}
+ 		}
+-		return this.fetchJson<TaskDetail>(`${API_BASE}/task/${encodeURIComponent(id)}`);
++		try {
++			const detail = await this.fetchJson<TaskDetail>(`${API_BASE}/task/${encodeURIComponent(id)}`);
++			await this.replicaPutTasks([detail]);
++			return detail;
++		} catch (error) {
++			// HDB-373: offline detail read from the replica (graph extras
++			// beyond the stored task fields may be absent until reconnect).
++			if (error instanceof NetworkError && this.replica) {
++				const stored = await this.replica.getTask(id);
++				if (stored) return stored as TaskDetail;
++			}
++			throw error;
++		}
+ 	}
+ 
+ 	async createTask(task: Omit<Task, "id" | "createdDate">): Promise<Task> {
+@@ -2067,9 +2207,27 @@ export class ApiClient {
+ 				body: JSON.stringify({ ...task, createIntentKey: intentKey }),
+ 			});
+ 			this.pendingCreateIntent = null;
++			await this.replicaPutTasks([created]);
+ 			return created;
+ 		} catch (error) {
+ 			if (error instanceof ApiError) this.pendingCreateIntent = null;
++			// HDB-373: unknown outcome (no response) queues durably with the
++			// same intent key; the optimistic copy is edited locally until
++			// the flush confirms (or the server dedupes a lost-response replay).
++			if (error instanceof NetworkError && this.replica) {
++				const optimistic: Task = {
++					...task,
++					id: `local-${intentKey}`,
++					createdDate: new Date().toISOString(),
++				} as Task;
++				await this.replica.prepare({
++					id: intentKey,
++					kind: "createTask",
++					payload: { ...task, createIntentKey: intentKey } as Record<string, unknown>,
++				});
++				await this.replica.applyLocal(intentKey, optimistic);
++				return optimistic;
++			}
+ 			throw error;
+ 		}
+ 	}
+@@ -2078,8 +2236,31 @@ export class ApiClient {
+ 		const url = `${API_BASE}/tasks/${encodeURIComponent(id)}`;
+ 		const request = { method: "PUT", body: JSON.stringify(updates) };
+ 		// A lost response can follow a successful write. Repeating an ask would create a second question.
++		// HDB-373: question operations are never queued offline (replay could
++		// duplicate the question); plain field edits queue durably below.
+ 		if (updates.askQuestion || updates.answerQuestion) return (await this.fetchWithoutRetry(url, request)).json();
+-		return this.fetchJson<Task>(url, request);
++		try {
++			const updated = await this.fetchJson<Task>(url, request);
++			await this.replicaPutTasks([updated]);
++			return updated;
++		} catch (error) {
++			if (error instanceof NetworkError && this.replica) {
++				const base = (await this.replica.getTask(id)) ?? null;
++				const entryId = mintOutboxId();
++				const optimistic = { ...(base ?? { id }), ...updates, id } as Task;
++				await this.replica.prepare({
++					id: entryId,
++					kind: "updateTask",
++					taskId: id,
++					payload: { ...updates } as Record<string, unknown>,
++					base,
++					baseRevision: updates.expectedRevision ?? base?.revision ?? null,
++				});
++				await this.replica.applyLocal(entryId, optimistic);
++				return optimistic;
++			}
++			throw error;
++		}
+ 	}
+ 
+ 	/** Git lane of the served checkout (HDB-316): read-only, never retry-hiding. */
+diff --git a/src/web/lib/local-replica.ts b/src/web/lib/local-replica.ts
+new file mode 100644
+index 0000000..27f0fb2
+--- /dev/null
++++ b/src/web/lib/local-replica.ts
+@@ -0,0 +1,460 @@
++// Local-first replica and durable outbox for the served client (HDB-373).
++//
++// The replica holds the last authorized task subset the client saw,
++// scoped by origin, source (route base / project) and actor, so a
++// reload with the API down can keep reading and editing that subset.
++// Writes made while the outcome is unknown land in a durable outbox:
++// prepared -> applied_local (optimistic replica copy) -> pending_remote
++// until the server confirms, then the entry is removed exactly once.
++// A 409 on flush retains the entry with per-field conflicts
++// (base / local / remote) instead of overwriting silently.
++//
++// Persistence seam: a minimal key-value store. The browser uses
++// IndexedDB; environments without it (tests, very old browsers) fall
++// back to memory and say so through `durable === false` — the queue
++// then survives reloads of the page only in-process, never silently
++// presented as durable. The IndexedDB path is exercised by the real
++// browser probe (scripts/hdb373_browser_probe.mjs); unit tests drive
++// the same replica logic over the in-memory store.
++
++import type { Task } from "../../types/index.ts";
++
++/** Isolation scope of a replica partition: origin + source + actor. */
++export interface ReplicaScope {
++	origin: string;
++	source: string;
++	actor: string;
++}
++
++/** One retained per-field divergence (HDB-373 AC#2). */
++export interface ReplicaFieldConflict {
++	field: string;
++	base: unknown;
++	local: unknown;
++	remote: unknown;
++}
++
++export type OutboxState = "prepared" | "applied_local" | "pending_remote";
++
++export interface OutboxEntry {
++	id: string;
++	scopeKey: string;
++	kind: "createTask" | "updateTask";
++	taskId?: string;
++	/** Create payload (with createIntentKey) or update payload. */
++	payload: Record<string, unknown>;
++	/** Task snapshot the edit was based on (updates only). */
++	base?: Task | null;
++	baseRevision?: string | null;
++	state: OutboxState;
++	attempts: number;
++	createdAt: string;
++	conflict?: { fields: ReplicaFieldConflict[]; remote: Task | null };
++}
++
++export interface ReplicaMeta {
++	cursor?: string | null;
++	revision?: string | null;
++	savedAt: string;
++}
++
++export interface FlushSummary {
++	flushed: number;
++	retained: number;
++	pending: number;
++}
++
++/** Sender injected by the API client: resolves with the confirmed task. */
++export type OutboxSender = (entry: OutboxEntry) => Promise<Task | void>;
++
++/** Thrown by a sender when the server answers 409 for this entry. */
++export class ReplicaConflictError extends Error {
++	constructor(
++		message: string,
++		readonly remote: Task | null,
++	) {
++		super(message);
++		this.name = "ReplicaConflictError";
++	}
++}
++
++/** Minimal durable key-value seam behind the replica. */
++export interface ReplicaKvStore {
++	readonly durable: boolean;
++	get(key: string): Promise<unknown>;
++	set(key: string, value: unknown): Promise<void>;
++	delete(key: string): Promise<void>;
++	keys(prefix: string): Promise<string[]>;
++}
++
++/** In-memory store: tests and non-IndexedDB environments (not durable). */
++export class MemoryKvStore implements ReplicaKvStore {
++	readonly durable = false;
++	private readonly data = new Map<string, unknown>();
++
++	async get(key: string): Promise<unknown> {
++		return this.data.has(key) ? structuredCloneSafe(this.data.get(key)) : undefined;
++	}
++
++	async set(key: string, value: unknown): Promise<void> {
++		this.data.set(key, structuredCloneSafe(value));
++	}
++
++	async delete(key: string): Promise<void> {
++		this.data.delete(key);
++	}
++
++	async keys(prefix: string): Promise<string[]> {
++		return [...this.data.keys()].filter((key) => key.startsWith(prefix)).sort();
++	}
++}
++
++/** IndexedDB store: one object store of key/value rows, lazily opened. */
++export class IndexedDbKvStore implements ReplicaKvStore {
++	readonly durable = true;
++	private dbPromise: Promise<IDBDatabase> | null = null;
++
++	constructor(
++		private readonly dbName = "hodei-boards-replica",
++		private readonly storeName = "kv",
++	) {}
++
++	private open(): Promise<IDBDatabase> {
++		if (!this.dbPromise) {
++			this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
++				const request = indexedDB.open(this.dbName, 1);
++				request.onupgradeneeded = () => {
++					request.result.createObjectStore(this.storeName, { keyPath: "k" });
++				};
++				request.onsuccess = () => resolve(request.result);
++				request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
++			});
++		}
++		return this.dbPromise;
++	}
++
++	private async run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
++		const db = await this.open();
++		return new Promise<T>((resolve, reject) => {
++			const tx = db.transaction(this.storeName, mode);
++			const request = work(tx.objectStore(this.storeName));
++			request.onsuccess = () => resolve(request.result);
++			request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
++			tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
++		});
++	}
++
++	async get(key: string): Promise<unknown> {
++		const row = await this.run<{ v: unknown } | undefined>("readonly", (store) => store.get(key));
++		return row?.v;
++	}
++
++	async set(key: string, value: unknown): Promise<void> {
++		await this.run("readwrite", (store) => store.put({ k: key, v: value }));
++	}
++
++	async delete(key: string): Promise<void> {
++		await this.run("readwrite", (store) => store.delete(key));
++	}
++
++	async keys(prefix: string): Promise<string[]> {
++		const db = await this.open();
++		return new Promise<string[]>((resolve, reject) => {
++			const found: string[] = [];
++			const tx = db.transaction(this.storeName, "readonly");
++			const request = tx.objectStore(this.storeName).openCursor(IDBKeyRange.bound(prefix, `${prefix}￿`));
++			request.onsuccess = () => {
++				const cursor = request.result;
++				if (cursor) {
++					found.push(String(cursor.key));
++					cursor.continue();
++				} else {
++					resolve(found);
++				}
++			};
++			request.onerror = () => reject(request.error ?? new Error("IndexedDB cursor failed"));
++		});
++	}
++}
++
++function structuredCloneSafe(value: unknown): unknown {
++	if (value === undefined || value === null || typeof value !== "object") return value;
++	try {
++		return structuredClone(value);
++	} catch {
++		return JSON.parse(JSON.stringify(value));
++	}
++}
++
++let fallbackCounter = 0;
++
++/** Mints an outbox entry identity (create entries reuse the HDB-346 intent key instead). */
++export function mintOutboxId(): string {
++	const cryptoObject = globalThis.crypto;
++	if (cryptoObject && typeof cryptoObject.randomUUID === "function") return cryptoObject.randomUUID();
++	fallbackCounter += 1;
++	return `outbox-${Date.now().toString(36)}-${fallbackCounter.toString(36)}-${Math.random().toString(36).slice(2)}`;
++}
++
++/** Stable, unambiguous partition key for one scope triple. */
++export function replicaScopeKey(scope: ReplicaScope): string {
++	return JSON.stringify([scope.origin, scope.source, scope.actor]);
++}
++
++const IGNORED_CONFLICT_FIELDS = new Set(["id", "revision", "updatedAt"]);
++
++/**
++ * Three-way per-field conflicts: fields the local edit and the remote
++ * both changed from the shared base to different values. Compatible
++ * convergent edits (same value) and one-sided edits are not conflicts.
++ */
++export function diffReplicaConflicts(
++	base: Record<string, unknown> | null | undefined,
++	local: Record<string, unknown>,
++	remote: Record<string, unknown> | null | undefined,
++): ReplicaFieldConflict[] {
++	if (!remote) return [];
++	const from = base ?? {};
++	const fields = new Set([...Object.keys(from), ...Object.keys(local), ...Object.keys(remote)]);
++	const conflicts: ReplicaFieldConflict[] = [];
++	for (const field of [...fields].sort()) {
++		if (IGNORED_CONFLICT_FIELDS.has(field)) continue;
++		const baseValue = from[field];
++		const localValue = local[field];
++		const remoteValue = remote[field];
++		const localChanged = JSON.stringify(localValue) !== JSON.stringify(baseValue);
++		const remoteChanged = JSON.stringify(remoteValue) !== JSON.stringify(baseValue);
++		if (localChanged && remoteChanged && JSON.stringify(localValue) !== JSON.stringify(remoteValue)) {
++			conflicts.push({ field, base: baseValue, local: localValue, remote: remoteValue });
++		}
++	}
++	return conflicts;
++}
++
++/**
++ * Scoped replica + outbox over a {@link ReplicaKvStore}. Every read and
++ * write is prefixed by the scope key, so switching actor/source/origin
++ * can never surface another partition's tasks or pending writes.
++ */
++export class LocalReplica {
++	readonly scopeKey: string;
++	private flushing: Promise<FlushSummary> | null = null;
++
++	constructor(
++		readonly store: ReplicaKvStore,
++		readonly scope: ReplicaScope,
++		private readonly options: { now?: () => Date; onPendingChange?: (pending: number) => void } = {},
++	) {
++		this.scopeKey = replicaScopeKey(scope);
++	}
++
++	get durable(): boolean {
++		return this.store.durable;
++	}
++
++	private nowIso(): string {
++		return (this.options.now?.() ?? new Date()).toISOString();
++	}
++
++	private taskKey(taskId: string): string {
++		return `task:${this.scopeKey}:${taskId}`;
++	}
++
++	private taskPrefix(): string {
++		return `task:${this.scopeKey}:`;
++	}
++
++	private outboxKey(entryId: string): string {
++		return `outbox:${this.scopeKey}:${entryId}`;
++	}
++
++	private outboxPrefix(): string {
++		return `outbox:${this.scopeKey}:`;
++	}
++
++	private metaKey(): string {
++		return `meta:${this.scopeKey}`;
++	}
++
++	private async notifyPending(): Promise<void> {
++		if (!this.options.onPendingChange) return;
++		this.options.onPendingChange((await this.listOutbox()).length);
++	}
++
++	// -- task replica -----------------------------------------------------
++
++	async putTask(task: Task): Promise<void> {
++		await this.store.set(this.taskKey(task.id), task);
++	}
++
++	async putTasks(tasks: Task[]): Promise<void> {
++		for (const task of tasks) await this.putTask(task);
++	}
++
++	async getTask(taskId: string): Promise<Task | undefined> {
++		return (await this.store.get(this.taskKey(taskId))) as Task | undefined;
++	}
++
++	async deleteTask(taskId: string): Promise<void> {
++		await this.store.delete(this.taskKey(taskId));
++	}
++
++	/** Filtered task read over this scope only (status/assignee filters). */
++	async listTasks(filter: { status?: string; assignee?: string } = {}): Promise<Task[]> {
++		const keys = await this.store.keys(this.taskPrefix());
++		const tasks: Task[] = [];
++		for (const key of keys) {
++			const task = (await this.store.get(key)) as Task | undefined;
++			if (!task) continue;
++			if (filter.status && task.status !== filter.status) continue;
++			if (filter.assignee && !(task.assignee ?? []).includes(filter.assignee)) continue;
++			tasks.push(task);
++		}
++		return tasks;
++	}
++
++	// -- sync meta ----------------------------------------------------------
++
++	async getMeta(): Promise<ReplicaMeta | undefined> {
++		return (await this.store.get(this.metaKey())) as ReplicaMeta | undefined;
++	}
++
++	async setMeta(meta: Omit<ReplicaMeta, "savedAt">): Promise<void> {
++		await this.store.set(this.metaKey(), { ...meta, savedAt: this.nowIso() });
++	}
++
++	/**
++	 * Whether the replica must be rebuilt from the server: the server
++	 * revision moved (or no meta exists yet) while the caller knows the
++	 * current revision. Clearing site data wipes meta and replica alike,
++	 * which also lands here — the next full read rebuilds both, while
++	 * already-confirmed outbox flushes are safe server-side.
++	 */
++	async needsRebuild(serverRevision?: string | null): Promise<boolean> {
++		if (serverRevision === undefined || serverRevision === null) return false;
++		const meta = await this.getMeta();
++		return !meta || meta.revision !== serverRevision;
++	}
++
++	// -- outbox -------------------------------------------------------------
++
++	async prepare(entry: Omit<OutboxEntry, "state" | "attempts" | "createdAt" | "scopeKey">): Promise<OutboxEntry> {
++		const stored: OutboxEntry = {
++			...entry,
++			scopeKey: this.scopeKey,
++			state: "prepared",
++			attempts: 0,
++			createdAt: this.nowIso(),
++		};
++		await this.store.set(this.outboxKey(stored.id), stored);
++		await this.notifyPending();
++		return stored;
++	}
++
++	/** Applies the optimistic local copy and advances prepared -> applied_local. */
++	async applyLocal(entryId: string, optimisticTask: Task): Promise<OutboxEntry> {
++		const entry = await this.getOutboxEntry(entryId);
++		if (!entry) throw new Error(`Outbox entry ${entryId} not found in this scope`);
++		await this.putTask(optimisticTask);
++		entry.state = "applied_local";
++		await this.store.set(this.outboxKey(entryId), entry);
++		return entry;
++	}
++
++	async getOutboxEntry(entryId: string): Promise<OutboxEntry | undefined> {
++		const entry = (await this.store.get(this.outboxKey(entryId))) as OutboxEntry | undefined;
++		return entry && entry.scopeKey === this.scopeKey ? entry : undefined;
++	}
++
++	async listOutbox(): Promise<OutboxEntry[]> {
++		const keys = await this.store.keys(this.outboxPrefix());
++		const entries: OutboxEntry[] = [];
++		for (const key of keys) {
++			const entry = (await this.store.get(key)) as OutboxEntry | undefined;
++			if (entry && entry.scopeKey === this.scopeKey) entries.push(entry);
++		}
++		return entries.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
++	}
++
++	async pendingCount(): Promise<number> {
++		return (await this.listOutbox()).length;
++	}
++
++	/**
++	 * Discards pending writes only with explicit confirmation (AC#5):
++	 * without it the queue is left untouched and the refusal is reported.
++	 */
++	async discardPending(options: { confirm?: boolean } = {}): Promise<{ discarded: boolean; count: number }> {
++		const entries = await this.listOutbox();
++		if (entries.length > 0 && !options.confirm) {
++			return { discarded: false, count: entries.length };
++		}
++		for (const entry of entries) await this.store.delete(this.outboxKey(entry.id));
++		if (entries.length > 0) await this.notifyPending();
++		return { discarded: true, count: entries.length };
++	}
++
++	private async saveEntry(entry: OutboxEntry): Promise<void> {
++		await this.store.set(this.outboxKey(entry.id), entry);
++	}
++
++	/**
++	 * Flushes the queue in order, exactly once per entry per flush:
++	 * concurrent calls share the in-flight flush. A network failure
++	 * marks the entry pending_remote and stops (order is preserved);
++	 * a 409 retains the entry with its field conflicts and the flush
++	 * continues with independent entries.
++	 */
++	flush(sender: OutboxSender): Promise<FlushSummary> {
++		if (this.flushing) return this.flushing;
++		this.flushing = this.flushOnce(sender).finally(() => {
++			this.flushing = null;
++		});
++		return this.flushing;
++	}
++
++	private async flushOnce(sender: OutboxSender): Promise<FlushSummary> {
++		let flushed = 0;
++		let retained = 0;
++		for (const entry of await this.listOutbox()) {
++			entry.attempts += 1;
++			try {
++				const confirmed = await sender(entry);
++				if (confirmed && typeof confirmed === "object") {
++					await this.putTask(confirmed);
++					if (entry.kind === "createTask") await this.deleteTask(`local-${entry.id}`);
++				}
++				await this.store.delete(this.outboxKey(entry.id));
++				flushed += 1;
++			} catch (error) {
++				if (error instanceof ReplicaConflictError) {
++					const local = entry.kind === "updateTask" ? { ...(entry.base ?? {}), ...entry.payload } : entry.payload;
++					const fields = diffReplicaConflicts(
++						(entry.base ?? null) as Record<string, unknown> | null,
++						local as Record<string, unknown>,
++						(error.remote ?? null) as Record<string, unknown> | null,
++					);
++					entry.state = "pending_remote";
++					entry.conflict = { fields, remote: error.remote };
++					await this.saveEntry(entry);
++					retained += 1;
++					continue;
++				}
++				entry.state = "pending_remote";
++				await this.saveEntry(entry);
++				await this.notifyPending();
++				return { flushed, retained, pending: (await this.listOutbox()).length };
++			}
++		}
++		await this.notifyPending();
++		return { flushed, retained, pending: (await this.listOutbox()).length };
++	}
++}
++
++/** Default browser store: IndexedDB when present, memory otherwise. */
++export function defaultReplicaStore(): ReplicaKvStore {
++	const candidate = globalThis as { indexedDB?: unknown };
++	if (candidate.indexedDB) return new IndexedDbKvStore();
++	return new MemoryKvStore();
++}
++
+-- 
+2.56.1
+
