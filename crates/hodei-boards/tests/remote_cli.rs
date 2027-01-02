@@ -1595,3 +1595,81 @@ async fn binary_discovery_login_and_restore_previous_journey() {
     handle.shutdown();
     handle_b.shutdown();
 }
+
+/// Destination-mismatch live (HDB-387): asking for the served
+/// account/project under a different source passes the project
+/// probe (which never names a source) and authenticates against
+/// discovery, but the authenticated document names only the
+/// served space, so login fails typed
+/// `REMOTE_DESTINATION_MISMATCH` and persists nothing: the valid
+/// profile and its stored credential stay exactly as the first
+/// login left them. The mismatched attempt presents Bob's
+/// distinct credential (a second authorized user), so its
+/// absence from the store is observable; the origin change is
+/// explicitly approved so the pre-probe guard cannot mask the
+/// discovery branch.
+#[tokio::test]
+async fn login_with_unserved_source_fails_destination_mismatch() {
+    const BOB_TOKEN: &str = "bob-team-token-synthetic";
+    let setup = setup("mismatch-source");
+    // Second authorized user of the served account: identity line
+    // plus the permits the project probe and discovery require.
+    let mut identities =
+        std::fs::read_to_string(&setup.config.identities).expect("read identities");
+    identities.push_str(&format!(
+        "hrn:hodei:iam:global:acme:User/bob\tacme\tuser\t{}\n",
+        sha256_hex(BOB_TOKEN.as_bytes())
+    ));
+    std::fs::write(&setup.config.identities, identities).expect("write identities");
+    let mut policy = std::fs::read_to_string(&setup.config.policy).expect("read policy");
+    policy.push_str("permit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/bob\", action == Boards::Action::\"ReadProject\", resource == Boards::Project::\"hrn:hodei:boards:global:acme:Project/proj-main\");\n");
+    policy.push_str("permit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/bob\", action == Boards::Action::\"ReadSource\", resource == Boards::BacklogSource::\"hrn:hodei:boards:global:acme:BacklogSource/src-main\");\n");
+    std::fs::write(&setup.config.policy, policy).expect("write policy");
+
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition");
+    let (server_url, _addr, handle) = spawn_composed(&setup, composition.public_router).await;
+
+    let store = MemoryStore::default();
+    let profiles_path = setup.root.join("remote-profiles.json");
+    let profile = login(
+        &store,
+        &profiles_path,
+        login_request(server_url.clone(), &setup.cert, ALICE_TOKEN),
+    )
+    .await
+    .expect("valid login");
+    assert_eq!(profile.source, "src-main");
+    let file_before = std::fs::read_to_string(&profiles_path).expect("profiles before");
+    assert_eq!(
+        store.get_entry("remote/team-a").as_deref(),
+        Some(ALICE_TOKEN)
+    );
+
+    let mut mismatched = login_request(server_url, &setup.cert, BOB_TOKEN);
+    mismatched.source = "src-other".to_string();
+    mismatched.allow_origin_change = true;
+    let error = login(&store, &profiles_path, mismatched)
+        .await
+        .expect_err("unserved source must fail destination discovery");
+    assert_eq!(error.code(), "REMOTE_DESTINATION_MISMATCH", "{error}");
+    assert!(
+        !error.to_string().contains(BOB_TOKEN),
+        "typed error must not carry the token"
+    );
+
+    // Nothing persisted: profile file bytes, main credential slot
+    // and the (still empty) backup slot are untouched.
+    assert_eq!(
+        std::fs::read_to_string(&profiles_path).expect("profiles after"),
+        file_before
+    );
+    assert_eq!(
+        store.get_entry("remote/team-a").as_deref(),
+        Some(ALICE_TOKEN)
+    );
+    assert_eq!(store.get_entry("remote/team-a#previous"), None);
+
+    handle.shutdown();
+}
