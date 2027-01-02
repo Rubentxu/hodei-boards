@@ -48,6 +48,7 @@ const TOP_COMMANDS: &[&str] = &[
     "hooks",
     "init",
     "instructions",
+    "interop",
     "mcp",
     "milestone",
     "milestones",
@@ -80,6 +81,8 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
         ],
         ["draft"] => &["archive", "create", "edit", "list", "promote", "view"],
         ["extension"] => &["export", "import"],
+        ["interop"] => &["github"],
+        ["interop", "github"] => &["apply", "preview"],
         ["hooks"] => &[
             "doctor",
             "install",
