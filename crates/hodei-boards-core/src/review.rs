@@ -25,8 +25,11 @@
 //! states, never notes, outputs or payloads, so a portable
 //! export contains no secret-bearing field by construction. Its
 //! [`ReviewPackage::fingerprint`] is the SHA-256 of the package
-//! document with the fingerprint cleared, so any holder can
-//! recompute and verify it offline.
+//! document with the fingerprint cleared, serialized
+//! canonically with object keys sorted at every level, so any
+//! holder can recompute and verify it offline regardless of
+//! key order in the exported document or of the
+//! `preserve_order` feature a given build enables.
 
 use std::fmt;
 
@@ -559,10 +562,42 @@ pub fn build_package(input: ReviewPackageInput) -> ReviewPackage {
     package
 }
 
+/// Canonical form of a JSON document for fingerprinting:
+/// object keys sorted at every level, arrays kept in order.
+/// Sorting explicitly (instead of relying on the map order
+/// `serde_json::to_value` happens to produce) makes the digest
+/// identical whether the build enables `preserve_order`
+/// (insertion order, as the full workspace unifies through
+/// transitive dependencies) or not (sorted BTreeMap), and
+/// identical to what an external verifier computing over
+/// key-sorted JSON obtains.
+fn canonical_value(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut entries: Vec<(String, serde_json::Value)> = map
+                .into_iter()
+                .map(|(key, entry)| (key, canonical_value(entry)))
+                .collect();
+            entries.sort_by(|left, right| left.0.cmp(&right.0));
+            let mut sorted = serde_json::Map::new();
+            for (key, entry) in entries {
+                sorted.insert(key, entry);
+            }
+            serde_json::Value::Object(sorted)
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.into_iter().map(canonical_value).collect())
+        }
+        other => other,
+    }
+}
+
 fn cover_fingerprint(package: &ReviewPackage) -> String {
     let mut cleared = package.clone();
     cleared.fingerprint = String::new();
-    let document = serde_json::to_value(&cleared).unwrap_or(serde_json::Value::Null);
+    let document = canonical_value(
+        serde_json::to_value(&cleared).unwrap_or(serde_json::Value::Null),
+    );
     sha256_hex(document.to_string().as_bytes())
 }
 
@@ -1224,6 +1259,54 @@ mod tests {
         let markdown = render_package_markdown(&build_package(package_input(anchor())));
         assert!(markdown.contains("# Review package TASK-1"), "{markdown}");
         assert!(markdown.contains("## Declared limits"), "{markdown}");
+    }
+
+    fn canonical_string(value: &serde_json::Value) -> String {
+        match value {
+            serde_json::Value::Object(map) => {
+                let mut entries: Vec<(&String, &serde_json::Value)> = map.iter().collect();
+                entries.sort_by(|left, right| left.0.cmp(right.0));
+                let parts: Vec<String> = entries
+                    .iter()
+                    .map(|(key, entry)| {
+                        format!(
+                            "{}:{}",
+                            serde_json::to_string(key).expect("key"),
+                            canonical_string(entry)
+                        )
+                    })
+                    .collect();
+                format!("{{{}}}", parts.join(","))
+            }
+            serde_json::Value::Array(items) => format!(
+                "[{}]",
+                items
+                    .iter()
+                    .map(canonical_string)
+                    .collect::<Vec<String>>()
+                    .join(",")
+            ),
+            other => other.to_string(),
+        }
+    }
+
+    #[test]
+    fn package_fingerprint_is_canonical_under_key_reordering() {
+        let package = build_package(package_input(anchor()));
+        let mut cleared = package.clone();
+        cleared.fingerprint = String::new();
+        let document = serde_json::to_value(&cleared).expect("document");
+        // Independently built key-sorted serialization: this is
+        // what an external verifier (sorted keys) recomputes,
+        // in a build with or without preserve_order.
+        assert_eq!(
+            package.fingerprint,
+            sha256_hex(canonical_string(&document).as_bytes())
+        );
+        let exported = serde_json::to_string(&package).expect("export");
+        let reparsed: ReviewPackage =
+            serde_json::from_str(&exported).expect("reparse exported package");
+        assert!(verify_package(&reparsed));
     }
 
     #[test]
