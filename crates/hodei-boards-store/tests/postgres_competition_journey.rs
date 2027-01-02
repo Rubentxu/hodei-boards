@@ -323,6 +323,8 @@ async fn postgres_competition_journey_when_url_present() {
     // The journey assumes an empty store; drop leftovers from a
     // previous aborted run against the same database.
     for table in [
+        "hosted_journal_events",
+        "hosted_journal_counters",
         "schema_migrations",
         "audit_outbox",
         "projection_entries",

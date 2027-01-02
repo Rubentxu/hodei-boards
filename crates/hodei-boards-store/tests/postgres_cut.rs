@@ -39,7 +39,9 @@ const REF: &str = "refs/heads/main";
 const SRC: &str = "hrn:hodei:boards:global:acme:BacklogSource/hdb292-cut";
 const MIGRATOR_PW: &str = "hdb292-migrator-test-pw";
 const RUNTIME_PW: &str = "hdb292-runtime-test-pw";
-const TABLES: [&str; 8] = [
+const TABLES: [&str; 10] = [
+    "hosted_journal_events",
+    "hosted_journal_counters",
     "schema_migrations",
     "audit_outbox",
     "projection_entries",
@@ -317,7 +319,10 @@ async fn phase_before(admin_raw: &str) {
         Some(cut_ref().as_str())
     );
     assert_eq!(captured.schema_version, CURRENT_SCHEMA_VERSION);
-    assert_eq!(captured.schema_checksums.len(), 2);
+    assert_eq!(
+        captured.schema_checksums.len(),
+        CURRENT_SCHEMA_VERSION as usize
+    );
     let lsn = captured.wal_lsn.clone().expect("capture names a WAL point");
     assert!(lsn.contains('/'), "WAL LSN shape: {lsn}");
     println!(
@@ -391,7 +396,7 @@ async fn phase_before(admin_raw: &str) {
         matches!(
             schema_write,
             Err(OpStoreError::SchemaNotReady {
-                found_version: 2,
+                found_version: CURRENT_SCHEMA_VERSION,
                 expected_version: 1
             })
         ),
@@ -467,7 +472,10 @@ async fn phase_verify_restored(admin_raw: &str) {
         Some(cut_ref().as_str())
     );
     assert_eq!(captured.schema_version, CURRENT_SCHEMA_VERSION);
-    assert_eq!(captured.schema_checksums.len(), 2);
+    assert_eq!(
+        captured.schema_checksums.len(),
+        CURRENT_SCHEMA_VERSION as usize
+    );
 
     // Cross-check at the cut: before/cut/bound rows present and
     // confirmed, post-cut operation and audit absent (measured
