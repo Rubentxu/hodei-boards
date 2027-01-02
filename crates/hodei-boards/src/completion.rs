@@ -57,6 +57,7 @@ const TOP_COMMANDS: &[&str] = &[
     "sync",
     "task",
     "tasks",
+    "watch",
     "worktree",
     "workspace",
 ];
@@ -201,6 +202,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--workspace-file",
             "--workspace-project",
         ]),
+        ["watch"] => out.extend(["--actor", "--cursor", "--follow", "--json"]),
         ["doctor"] => out.extend(["--fix", "--support", "--yes"]),
         ["worktree"] => out.extend(["--help", "--json", "--plain"]),
         ["worktree", "start"] => out.extend([

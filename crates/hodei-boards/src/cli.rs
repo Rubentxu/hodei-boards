@@ -27,7 +27,7 @@ use crate::task_edit_command::{
 use crate::task_questions::{
     looks_like_negative_number, parse_positive_question_number, task_answer, task_ask,
 };
-use crate::watch::{WatchDriver, WatchError};
+use crate::watch::{WakePoll, WatchDriver, WatchError};
 use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
     ConfigNumber,
@@ -133,7 +133,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] [--metrics] Diagnose and repair the corpus without losing records; --support prints a redacted bundle; --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  watch --actor <name> --json [options]   Wake feed as NDJSON with cursor, with or without daemon (HDB-369)\n  doctor [--fix] [--yes] [--support] [--metrics] Diagnose and repair the corpus without losing records; --support prints a redacted bundle; --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1702,6 +1702,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "hooks" => return run_hooks(&args[1..]),
         "sync" => return run_sync(&args[1..]),
         "daemon" => return crate::daemon::run_cli(&args[1..]),
+        "watch" => return run_watch(&args[1..]),
         "worktree" => return run_worktree(&args[1..]),
         "start" => return run_worktree_start_alias(&args[1..]),
         "cleanup" => return run_cleanup(&args[1..]),
@@ -4862,6 +4863,136 @@ fn run_task_list_watch(options: &ListOptions) -> ExitCode {
             Err(_) => Err(WatchError::Read(
                 "the task list could not be read".to_string(),
             )),
+        }
+    };
+    match driver.run(&mut read, &inputs) {
+        Ok(outcome) => ExitCode::from(outcome.exit_code()),
+        Err(WatchError::Read(_)) => ExitCode::from(1),
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+const WATCH_HELP: &str = "Usage: hodei-boards watch --actor <name> --json [--cursor <n>] [--follow]\n\nEmit the wake feed (HDB-369 / R12-WAKE) as NDJSON: one typed JSON\nwake event per line with sequence (cursor), operationId, kind,\ntaskId, reason and suggestionDoesNotReserve (always true:\nreceiving a wake never reserves the task). Kinds:\ndependency-resolved, question-pending, review-pending and\nreservation-changed. The feed is filtered by actor identity\nbefore delivery: in the local profile an actor sees only tasks\nassigned to them or reserved by them. Works without the daemon\nand never writes tasks, drafts or claims; only the feed state\nunder <backlog>/.work/wake-feed.json is persisted, so a later\nrun resumes by cursor without duplicating events.\n\nOptions:\n  --actor <name>    Declaring actor receiving the feed (required)\n  --json            NDJSON output (required)\n  --cursor <n>      Resume after this last consumed sequence (default 0)\n  --follow          Keep emitting new wakes as the corpus changes\n  -h, --help        Display this help\n\nWithout --follow the command prints the wakes after the cursor\nonce and exits (nothing when up to date). With --follow it keeps\nprinting each new wake until interrupted or the pipe closes. A\nlagging cursor prints one coverage-gap document\n({\"kind\":\"coverage-gap\",\"expectedNext\":N,\"earliestAvailable\":M,\n\"coverageComplete\":false}) instead of payload. Exit 1 on a\nmissing actor, missing --json, an invalid cursor, an unreadable\ncorpus or an unwritable feed state.\n";
+
+/// Renders one wake poll as NDJSON lines plus the cursor the
+/// consumer resumes from next: the latest retained sequence,
+/// except after a coverage gap, where resuming at the retained
+/// window start re-offers what is still available.
+fn wake_poll_lines(poll: &WakePoll, latest_sequence: u64, cursor: u64) -> (String, u64) {
+    match poll {
+        WakePoll::Ready(events) => {
+            let mut text = String::new();
+            for event in events {
+                text.push_str(&event.to_json().to_string());
+                text.push('\n');
+            }
+            (text, latest_sequence.max(cursor))
+        }
+        WakePoll::UpToDate { .. } => (String::new(), latest_sequence.max(cursor)),
+        WakePoll::Gap {
+            expected_next,
+            earliest_available,
+        } => (
+            format!(
+                "{}\n",
+                serde_json::json!({
+                    "kind": "coverage-gap",
+                    "expectedNext": expected_next,
+                    "earliestAvailable": earliest_available,
+                    "coverageComplete": false,
+                })
+            ),
+            earliest_available.saturating_sub(1),
+        ),
+        WakePoll::Revoked { actor } => (
+            format!(
+                "{}\n",
+                serde_json::json!({"kind": "access-revoked", "actor": actor})
+            ),
+            cursor,
+        ),
+    }
+}
+
+/// Runs the wake feed over the local project (HDB-369): one
+/// fetch after `--cursor`, or a following NDJSON stream driven
+/// by the same snapshot driver as `task list --watch`.
+fn run_watch(args: &[String]) -> ExitCode {
+    let mut actor: Option<String> = None;
+    let mut json = false;
+    let mut follow = false;
+    let mut cursor: u64 = 0;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-h" | "--help" => return print_help(WATCH_HELP),
+            "--actor" => {
+                index += 1;
+                match args.get(index) {
+                    Some(value) => actor = Some(value.clone()),
+                    None => {
+                        return fail("error: option '--actor' argument missing\nRun with --help to see accepted fields and examples.")
+                    }
+                }
+            }
+            "--json" => json = true,
+            "--follow" => follow = true,
+            "--cursor" => {
+                index += 1;
+                match args.get(index).and_then(|value| value.parse::<u64>().ok()) {
+                    Some(value) => cursor = value,
+                    None => {
+                        return fail("error: option '--cursor' requires a non-negative integer\nRun with --help to see accepted fields and examples.")
+                    }
+                }
+            }
+            other => {
+                return fail(&format!(
+                    "error: unknown option '{other}'\nRun with --help to see accepted fields and examples."
+                ))
+            }
+        }
+        index += 1;
+    }
+    let Some(actor) = actor else {
+        return fail("error: watch requires --actor <name>. Try 'hodei-boards watch --help' for options.");
+    };
+    if !json {
+        return fail("error: watch requires --json (the wake feed is NDJSON). Try 'hodei-boards watch --help' for options.");
+    }
+    if actor.is_empty()
+        || actor.len() > crate::watch::MAX_WAKE_ACTOR_LEN
+        || actor.chars().any(char::is_control)
+    {
+        return fail("error: invalid --actor identity for the wake feed.");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    if !follow {
+        return match crate::watch::poll_project(&project, &actor, cursor) {
+            Ok(outcome) => {
+                let (text, _) = wake_poll_lines(&outcome.poll, outcome.latest_sequence, cursor);
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&format!("error: {error}")),
+        };
+    }
+    let mut inputs = task_list_watch_inputs(&project);
+    inputs.push(project.backlog_path.join(".locks"));
+    let state = std::cell::Cell::new(cursor);
+    let mut driver = WatchDriver::new();
+    let mut read = || -> Result<Option<String>, WatchError> {
+        match crate::watch::poll_project(&project, &actor, state.get()) {
+            Ok(outcome) => {
+                let (text, next) =
+                    wake_poll_lines(&outcome.poll, outcome.latest_sequence, state.get());
+                state.set(next);
+                Ok(Some(text))
+            }
+            Err(error) => Err(WatchError::Read(error.to_string())),
         }
     };
     match driver.run(&mut read, &inputs) {
