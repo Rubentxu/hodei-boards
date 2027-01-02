@@ -357,7 +357,9 @@ pub enum NextClaimOperationOutcome {
         operation: OperationRecord,
         /// Conserved operation payload, recovered verbatim.
         draft: Vec<u8>,
-        /// Candidates skipped by contention before this one.
+        /// Candidates skipped before this one: fresh
+        /// ineligibility at confirmation (authoritative path)
+        /// or contention during the claim loop.
         skipped: Vec<crate::task_claims::NextSkippedCandidate>,
         /// Whether an existing operation was adopted by key.
         recovered_existing: bool,
@@ -1096,7 +1098,10 @@ impl HostedClaimService {
     /// must rank `candidates` against a fresh authoritative
     /// corpus (never a readiness index): this service revalidates
     /// authority and claim state, but task status and dependencies
-    /// are the caller's fresh snapshot.
+    /// are the caller's fresh snapshot. Callers that hold the
+    /// corpus at confirmation time should prefer
+    /// [`Self::claim_next_authoritative`], which re-derives the
+    /// ranking inside the authority in the same step.
     pub async fn claim_next_operation(
         &self,
         context: &VerifiedContext,
@@ -1189,6 +1194,161 @@ impl HostedClaimService {
             }
         }
         Ok(NextClaimOperationOutcome::NoWork { skipped })
+    }
+
+    /// Compact reason for a candidate the fresh confirmation
+    /// pass found ineligible: the ordered eligibility reason
+    /// codes, any visible blocking dependencies (hidden or
+    /// missing ones are only counted, never named), and the
+    /// valid next action from the report's resume condition.
+    fn fresh_skip_reason(report: &EligibilityReport) -> String {
+        let mut reason = format!(
+            "not eligible at confirmation ({})",
+            report.reasons.join(", ")
+        );
+        if !report.visible_blocking_dependencies.is_empty() {
+            reason.push_str(&format!(
+                "; blocking dependencies: {}",
+                report.visible_blocking_dependencies.join(", ")
+            ));
+        }
+        if report.hidden_or_missing_dependencies > 0 {
+            reason.push_str(&format!(
+                "; hidden or missing dependencies: {}",
+                report.hidden_or_missing_dependencies
+            ));
+        }
+        reason.push_str(&format!("; valid action: {}", report.resume_condition));
+        reason
+    }
+
+    /// Selects and reserves the next task in one authoritative
+    /// step (HDB-407): eligibility, dependencies, authorization
+    /// and claim state are re-explained against `visible_tasks`
+    /// at confirmation time — never against a ranking a caller
+    /// computed earlier — then the ranked survivors reserve
+    /// through [`Self::claim_next_operation`], where authority
+    /// and claim state are revalidated again at acquisition.
+    /// `visible_tasks` must be the corpus as read for this
+    /// confirmation (only tasks the principal may read) and
+    /// `config` its configuration; a dependency that became
+    /// blocked after an earlier preview therefore prevents the
+    /// reservation here instead of being carried by a stale
+    /// candidate. Initial-status tasks the fresh pass finds
+    /// ineligible ride back as typed skips ahead of any
+    /// contention skips, each naming its blocking dependencies
+    /// and valid action, so the answer explains the choice
+    /// without the caller re-deriving it. A retry with the
+    /// same `operation_key_base` recovers the same reservation
+    /// through the existing operation identity.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn claim_next_authoritative(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        visible_tasks: &[Task],
+        config: &BacklogConfig,
+        operation_key_base: &str,
+        lease_ttl_secs: i64,
+        provisional_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<NextClaimOperationOutcome, HostedClaimError> {
+        Self::check_operation_key(operation_key_base)?;
+        let principal = claim_principal(context)?;
+        let mut reports = Vec::with_capacity(visible_tasks.len());
+        let mut freshly_skipped: Vec<crate::task_claims::NextSkippedCandidate> = Vec::new();
+        for task in visible_tasks {
+            let mut report = self
+                .explain_eligibility(
+                    context,
+                    scope,
+                    task,
+                    visible_tasks,
+                    config,
+                    now_unix,
+                    hodei_boards_backlog::claims::task_revision(task),
+                )
+                .await?;
+            // The caller's own prepared (not yet confirmed)
+            // operation makes the journal report the scope
+            // quarantined; recovery must still reach
+            // `claim_operation`, which consults the operation
+            // identity and adopts it. A fresh operation key
+            // under the same holder quarantines there instead.
+            let own_unresolved = report.claim_state == "quarantined"
+                && report.claim_holder_subject.as_deref() == Some(principal.subject.as_str());
+            if own_unresolved {
+                report.eligible = true;
+            }
+            if !report.eligible
+                && hodei_boards_backlog::task::is_initial_status(&report.status, config)
+            {
+                freshly_skipped.push(crate::task_claims::NextSkippedCandidate {
+                    task_id: report.task_id.clone(),
+                    reason: Self::fresh_skip_reason(&report),
+                });
+            }
+            reports.push(report);
+        }
+        let ranked = crate::task_claims::rank_next_candidates(
+            crate::task_claims::build_next_candidates(visible_tasks, &reports, config),
+        );
+        let outcome = self
+            .claim_next_operation(
+                context,
+                scope,
+                &ranked,
+                operation_key_base,
+                lease_ttl_secs,
+                provisional_ttl_secs,
+                now_unix,
+            )
+            .await?;
+        Ok(match outcome {
+            NextClaimOperationOutcome::Claimed {
+                task_id,
+                operation_key,
+                record,
+                operation,
+                draft,
+                skipped,
+                recovered_existing,
+            } => {
+                let mut all_skipped = freshly_skipped;
+                all_skipped.extend(skipped);
+                NextClaimOperationOutcome::Claimed {
+                    task_id,
+                    operation_key,
+                    record,
+                    operation,
+                    draft,
+                    skipped: all_skipped,
+                    recovered_existing,
+                }
+            }
+            NextClaimOperationOutcome::Provisional {
+                task_id,
+                operation_key,
+                intent,
+                skipped,
+            } => {
+                let mut all_skipped = freshly_skipped;
+                all_skipped.extend(skipped);
+                NextClaimOperationOutcome::Provisional {
+                    task_id,
+                    operation_key,
+                    intent,
+                    skipped: all_skipped,
+                }
+            }
+            NextClaimOperationOutcome::NoWork { skipped } => {
+                let mut all_skipped = freshly_skipped;
+                all_skipped.extend(skipped);
+                NextClaimOperationOutcome::NoWork {
+                    skipped: all_skipped,
+                }
+            }
+        })
     }
 
     /// Recovers one confirmed next-claim reservation by its exact
