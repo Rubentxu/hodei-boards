@@ -251,7 +251,10 @@ fn ac2_rejects_root_escapes_and_symlink_escapes() {
         .expect("internal symlink");
 
     for (path, subdir) in [
-        ("linked", RepositorySubdirectory::new("linked").expect("subdir")),
+        (
+            "linked",
+            RepositorySubdirectory::new("linked").expect("subdir"),
+        ),
         (
             "dangling",
             RepositorySubdirectory::new("dangling").expect("subdir"),
@@ -325,14 +328,8 @@ fn ac2_rejects_root_escapes_and_symlink_escapes() {
     ));
     bind_checkout(&machine, INSTANCE, TENANT, &outside_binding, &root).expect("bind outside");
     bind_checkout(&machine, INSTANCE, TENANT, &dangling_binding, &root).expect("bind dangling");
-    bind_checkout(
-        &machine,
-        INSTANCE,
-        TENANT,
-        &nested_dangling_binding,
-        &root,
-    )
-    .expect("bind nested dangling");
+    bind_checkout(&machine, INSTANCE, TENANT, &nested_dangling_binding, &root)
+        .expect("bind nested dangling");
     for (project_path, source, binding_value) in [
         ("linked-project", "src-linked", outside_binding),
         ("dangling-project", "src-dangling", dangling_binding),
@@ -391,7 +388,7 @@ fn checkout_file_requires_version_escapes_paths_and_rejects_redacted_userinfo() 
     let raw = fs::read_to_string(&checkouts_path).expect("raw checkouts file");
     let backslash = char::from(92);
     assert!(
-        raw.contains(&format!("{backslash}"")),
+        raw.contains(&format!("{backslash}\"")),
         "quote must be escaped: {raw}"
     );
     assert!(
@@ -401,10 +398,18 @@ fn checkout_file_requires_version_escapes_paths_and_rejects_redacted_userinfo() 
     assert!(raw.starts_with("version = 1\n"), "{raw}");
     let loaded = load_checkout_bindings(&machine, INSTANCE, TENANT).expect("reload escaped");
     assert_eq!(
-        loaded.for_binding(portable.hrn()).expect("binding").checkout_root(),
+        loaded
+            .for_binding(portable.hrn())
+            .expect("binding")
+            .checkout_root(),
         weird.as_path()
     );
-    let project = project("weird-project", "Weird", "src-weird", vec![portable.clone()]);
+    let project = project(
+        "weird-project",
+        "Weird",
+        "src-weird",
+        vec![portable.clone()],
+    );
     let resolved = resolve_project_checkouts(&machine, INSTANCE, TENANT, &project)
         .expect("resolve escaped path");
     assert_eq!(resolved.roots()[0].path(), weird.join("apps/x"));

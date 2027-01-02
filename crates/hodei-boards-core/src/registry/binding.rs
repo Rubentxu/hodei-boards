@@ -159,7 +159,9 @@ fn redact_url_userinfo(raw: &str) -> String {
     let Some(userinfo) = url_userinfo(raw) else {
         return raw.to_string();
     };
-    let scheme_end = raw.find("://").expect("userinfo implies a scheme separator");
+    let scheme_end = raw
+        .find("://")
+        .expect("userinfo implies a scheme separator");
     let authority_start = scheme_end + 3;
     let prefix_len = authority_start + userinfo.len();
     format!(

@@ -144,9 +144,7 @@ fn field(value: &str, what: &str) -> Result<String, BindingsError> {
 }
 
 fn escape_checkout_root(value: &str) -> Result<String, BindingsError> {
-    if value.is_empty()
-        || value.len() > MAX_STORED_PATH_LEN
-        || value.chars().any(char::is_control)
+    if value.is_empty() || value.len() > MAX_STORED_PATH_LEN || value.chars().any(char::is_control)
     {
         return Err(BindingsError::Invalid(
             "local checkout root cannot be stored in the checkout bindings file".to_string(),
