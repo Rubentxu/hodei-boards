@@ -136,7 +136,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  watch --actor <name> --json [options]   Wake feed as NDJSON with cursor, with or without daemon (HDB-369)\n  doctor [--fix] [--yes] [--support] [--metrics] [--json] Diagnose and repair the corpus without losing records; --support prints a redacted bundle (text, or JSON with --json); --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  interop github preview|apply  Synchronize tasks with GitHub Issues via preview/apply (HDB-377)\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  review open|verdict|show <id> Anchored review: package, attributed verdict with freshness, consultation (HDB-375)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  watch --actor <name> --json [options]   Wake feed as NDJSON with cursor, with or without daemon (HDB-369)\n  doctor [--fix] [--yes] [--support] [--metrics] [--json] Diagnose and repair the corpus without losing records; --support prints a redacted bundle (text, or JSON with --json); --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  interop github preview|apply  Synchronize tasks with GitHub Issues via preview/apply (HDB-377)\n  group create|list|add|remove|delete|projects Manage personal-catalog project groups and scoped project queries (HDB-404)\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  review open|verdict|show <id> Anchored review: package, attributed verdict with freshness, consultation (HDB-375)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1712,6 +1712,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         "interop" => return crate::interop_github::run_cli(&args[1..]),
+        "group" => return run_group(&args[1..]),
         "context" => return run_context(&args[1..]),
         "capabilities" => return run_capabilities(&args[1..]),
         "discover" | "describe" => {
@@ -10458,6 +10459,428 @@ fn active_request(
         request = request.with_search_root(absolute);
     }
     request
+}
+
+const GROUP_HELP: &str = "Usage: hodei-boards group <command> [options]\n\nManage project groups in the personal catalog and query projects by project, group or space (HDB-404). Groups relate projects of one workspace; they own no tasks and grant no permission.\n\nCommands:\n  create --workspace <hrn|alias> --name <name> [--json]\n  list [--workspace <hrn|alias>] [--json]\n  add --group <hrn> --project <hrn|alias|slug> [--json]\n  remove --group <hrn> --project <hrn|alias|slug> [--json]\n  delete --group <hrn> [--json]\n  projects [--project <hrn|alias|slug>] [--group <hrn>] [--workspace <hrn|alias>] [--offset <n>] [--limit <n>] [--json]\n\nOptions:\n  --json        Versioned JSON result\n  -h, --help    Display this help\n\nThe projects query intersects every filter with the catalogued projects (local owner mode) in one paginated pass and reports missing sources; a partial result never enables bulk writes. Operating without a group needs no filter: `group projects` lists every catalogued project. Paging is by offset over the catalog loaded by each invocation, with no snapshot token between invocations: a catalog change between pages can duplicate or omit entries.\n";
+
+struct GroupOptions {
+    json: bool,
+    values: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl GroupOptions {
+    fn first(&self, name: &str) -> Option<&str> {
+        self.values
+            .get(name)
+            .and_then(|values| values.first())
+            .map(String::as_str)
+    }
+
+    fn all(&self, name: &str) -> Vec<&str> {
+        self.values
+            .get(name)
+            .map(|values| values.iter().map(String::as_str).collect())
+            .unwrap_or_default()
+    }
+}
+
+fn parse_group_options(args: &[String]) -> Result<GroupOptions, ExitCode> {
+    let mut json = false;
+    let mut values: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        match name {
+            "-h" | "--help" => return Err(print_help(GROUP_HELP)),
+            "--json" => json = true,
+            "--workspace" | "--name" | "--group" | "--project" | "--offset" | "--limit" => {
+                let value = match inline_value {
+                    Some(value) => value,
+                    None => next_value(args, &mut index, name)?,
+                };
+                values.entry(name.to_string()).or_default().push(value);
+            }
+            other if other.starts_with('-') => {
+                return Err(fail(&format!("error: unknown option '{other}'")));
+            }
+            positional => {
+                return Err(fail(&format!("error: unexpected argument '{positional}'")));
+            }
+        }
+        index += 1;
+    }
+    Ok(GroupOptions { json, values })
+}
+
+fn parse_group_usize(
+    options: &GroupOptions,
+    name: &str,
+    default: usize,
+) -> Result<usize, ExitCode> {
+    match options.first(name) {
+        None => Ok(default),
+        Some(value) => value.parse::<usize>().map_err(|_| {
+            fail(&format!(
+                "error: invalid value {value:?} for {name}: expected a non-negative integer"
+            ))
+        }),
+    }
+}
+
+fn group_entry_json(group: &hodei_boards_backlog::workspace::GroupEntry) -> serde_json::Value {
+    serde_json::json!({
+        "hrn": group.hrn.canonical(),
+        "workspace": group.workspace_hrn.canonical(),
+        "members": group.members.iter().map(|member| member.canonical()).collect::<Vec<_>>(),
+    })
+}
+
+fn print_group_json(document: &serde_json::Value) -> ExitCode {
+    match serde_json::to_string_pretty(document) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&format!("error: cannot serialize result: {error}")),
+    }
+}
+
+fn save_group_catalog(
+    dirs: &hodei_boards_backlog::workspace::BoardsDirs,
+    catalog: &hodei_boards_backlog::workspace::LocalCatalog,
+) -> Result<PathBuf, ExitCode> {
+    catalog.save(dirs).map_err(|error| fail(&error.to_string()))
+}
+
+/// Runs `group ...`: project-group management and scoped project
+/// queries over the personal catalog (HDB-404). Mutations persist
+/// through the catalog save path; reads never write.
+fn run_group(args: &[String]) -> ExitCode {
+    use hodei_boards_backlog::workspace::ScopedProjectQuery;
+
+    let Some(command) = args.first().map(String::as_str) else {
+        print!("{GROUP_HELP}");
+        return ExitCode::SUCCESS;
+    };
+    if matches!(command, "-h" | "--help" | "help") {
+        return print_help(GROUP_HELP);
+    }
+    let options = match parse_group_options(&args[1..]) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
+    let (dirs, mut catalog) = match load_active_catalog_and_dirs() {
+        Ok(pair) => pair,
+        Err(code) => return code,
+    };
+    match command {
+        "create" => {
+            let Some(workspace_ref) = options.first("--workspace") else {
+                return fail("error: --workspace <hrn|alias> is required");
+            };
+            let Some(name) = options.first("--name") else {
+                return fail("error: --name <name> is required");
+            };
+            let Some(workspace) = catalog.resolve_workspace(workspace_ref) else {
+                return fail(&format!("error: no catalogued workspace {workspace_ref:?}"));
+            };
+            let group = match catalog.create_group(&workspace.hrn, name) {
+                Ok(group) => group,
+                Err(error) => return fail(&error.to_string()),
+            };
+            let path = match save_group_catalog(&dirs, &catalog) {
+                Ok(path) => path,
+                Err(code) => return code,
+            };
+            if options.json {
+                print_group_json(&serde_json::json!({
+                    "schemaVersion": 1,
+                    "group": group_entry_json(&group),
+                    "catalogFile": path.display().to_string(),
+                }))
+            } else {
+                println!(
+                    "Group {} created in workspace {} (0 members).\ncatalog: {}",
+                    group.hrn.canonical(),
+                    group.workspace_hrn.canonical(),
+                    path.display()
+                );
+                ExitCode::SUCCESS
+            }
+        }
+        "list" => {
+            let groups = match options.first("--workspace") {
+                Some(workspace_ref) => {
+                    let Some(workspace) = catalog.resolve_workspace(workspace_ref) else {
+                        return fail(&format!("error: no catalogued workspace {workspace_ref:?}"));
+                    };
+                    catalog.groups_in_workspace(&workspace.hrn)
+                }
+                None => catalog.groups(),
+            };
+            if options.json {
+                print_group_json(&serde_json::json!({
+                    "schemaVersion": 1,
+                    "groups": groups.iter().map(group_entry_json).collect::<Vec<_>>(),
+                }))
+            } else if groups.is_empty() {
+                println!("No groups in the personal catalog.");
+                ExitCode::SUCCESS
+            } else {
+                for group in &groups {
+                    println!(
+                        "{} workspace={} members={}",
+                        group.hrn.canonical(),
+                        group.workspace_hrn.canonical(),
+                        group.members.len()
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+        }
+        "add" | "remove" => {
+            let Some(group_ref) = options.first("--group") else {
+                return fail("error: --group <hrn> is required");
+            };
+            let Some(project_ref) = options.first("--project") else {
+                return fail("error: --project <hrn|alias|slug> is required");
+            };
+            let Some(group) = catalog.resolve_group(group_ref) else {
+                return fail(&format!("error: no catalogued group {group_ref:?}"));
+            };
+            let Some(project) = catalog.resolve_project(project_ref) else {
+                return fail(&format!("error: no catalogued project {project_ref:?}"));
+            };
+            let already_member = group.members.contains(&project.hrn);
+            let updated = if command == "add" {
+                catalog.add_group_member(&group.hrn, &project.hrn)
+            } else {
+                catalog.remove_group_member(&group.hrn, &project.hrn)
+            };
+            let updated = match updated {
+                Ok(group) => group,
+                Err(error) => return fail(&error.to_string()),
+            };
+            let path = match save_group_catalog(&dirs, &catalog) {
+                Ok(path) => path,
+                Err(code) => return code,
+            };
+            if options.json {
+                let mut document = serde_json::json!({
+                    "schemaVersion": 1,
+                    "group": group_entry_json(&updated),
+                    "catalogFile": path.display().to_string(),
+                });
+                if command == "add" {
+                    document["added"] = serde_json::json!(!already_member);
+                }
+                print_group_json(&document)
+            } else if command == "add" && already_member {
+                println!(
+                    "Project {} is already a member of group {}.",
+                    project.hrn.canonical(),
+                    group.hrn.canonical()
+                );
+                ExitCode::SUCCESS
+            } else if command == "add" {
+                println!(
+                    "Project {} added to group {} ({} members).",
+                    project.hrn.canonical(),
+                    group.hrn.canonical(),
+                    updated.members.len()
+                );
+                ExitCode::SUCCESS
+            } else {
+                println!(
+                    "Project {} removed from group {} ({} members).",
+                    project.hrn.canonical(),
+                    group.hrn.canonical(),
+                    updated.members.len()
+                );
+                ExitCode::SUCCESS
+            }
+        }
+        "delete" => {
+            let Some(group_ref) = options.first("--group") else {
+                return fail("error: --group <hrn> is required");
+            };
+            let Some(group) = catalog.resolve_group(group_ref) else {
+                return fail(&format!("error: no catalogued group {group_ref:?}"));
+            };
+            let deleted = match catalog.delete_group(&group.hrn) {
+                Ok(group) => group,
+                Err(error) => return fail(&error.to_string()),
+            };
+            let path = match save_group_catalog(&dirs, &catalog) {
+                Ok(path) => path,
+                Err(code) => return code,
+            };
+            if options.json {
+                print_group_json(&serde_json::json!({
+                    "schemaVersion": 1,
+                    "deleted": group_entry_json(&deleted),
+                    "catalogFile": path.display().to_string(),
+                }))
+            } else {
+                println!(
+                    "Group {} deleted; its member projects are untouched.\ncatalog: {}",
+                    deleted.hrn.canonical(),
+                    path.display()
+                );
+                ExitCode::SUCCESS
+            }
+        }
+        "projects" => {
+            // Goldfish F1 (HDB-404): a reference with HRN shape
+            // already entered the core query, where an unknown
+            // HRN is a missing source in a partial result. A
+            // non-HRN reference that resolves to nothing (0
+            // visible-name candidates) must take the same path:
+            // a missing source with the rest returned, never a
+            // hard failure hiding it. A visible name shared by
+            // 2+ projects is ambiguous, not unknown, and keeps
+            // failing typed: it never resolves silently.
+            let mut query = ScopedProjectQuery::default();
+            let mut unresolved: Vec<String> = Vec::new();
+            for value in options.all("--project") {
+                match catalog.resolve_project(value) {
+                    Some(entry) => query.project_hrns.push(entry.hrn),
+                    None => match hodei_hrn::Hrn::parse(value) {
+                        Ok(hrn) => query.project_hrns.push(hrn),
+                        Err(_) => {
+                            let candidates = catalog.project_name_candidates(value);
+                            if candidates.len() >= 2 {
+                                let named = candidates
+                                    .iter()
+                                    .map(|entry| entry.hrn.canonical())
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                return fail(&format!(
+                                    "error: project reference {value:?} is ambiguous: it is the visible name of {} catalogued projects ({named}); use an exact HRN, alias or slug",
+                                    candidates.len()
+                                ));
+                            }
+                            unresolved.push(format!("project:{value}"));
+                        }
+                    },
+                }
+            }
+            for value in options.all("--group") {
+                match catalog.resolve_group(value) {
+                    Some(entry) => query.group_hrns.push(entry.hrn),
+                    None => match hodei_hrn::Hrn::parse(value) {
+                        Ok(hrn) => query.group_hrns.push(hrn),
+                        Err(_) => unresolved.push(format!("group:{value}")),
+                    },
+                }
+            }
+            for value in options.all("--workspace") {
+                match catalog.resolve_workspace(value) {
+                    Some(entry) => query.workspace_hrns.push(entry.hrn),
+                    None => match hodei_hrn::Hrn::parse(value) {
+                        Ok(hrn) => query.workspace_hrns.push(hrn),
+                        Err(_) => unresolved.push(format!("workspace:{value}")),
+                    },
+                }
+            }
+            let offset = match parse_group_usize(&options, "--offset", 0) {
+                Ok(value) => value,
+                Err(code) => return code,
+            };
+            let limit = match parse_group_usize(&options, "--limit", 50) {
+                Ok(value) => value,
+                Err(code) => return code,
+            };
+            let authorized: Vec<hodei_hrn::Hrn> = catalog
+                .projects()
+                .iter()
+                .map(|entry| entry.hrn.clone())
+                .collect();
+            let mut page = match catalog.query_projects_scoped(&query, &authorized, offset, limit) {
+                Ok(page) => page,
+                Err(error) => return fail(&error.to_string()),
+            };
+            if !unresolved.is_empty() {
+                let query_empty = query.project_hrns.is_empty()
+                    && query.group_hrns.is_empty()
+                    && query.workspace_hrns.is_empty();
+                if query_empty {
+                    // Every supplied filter was an unresolved
+                    // non-HRN reference: the core empty query
+                    // would otherwise list every project. The
+                    // honest result is empty and partial.
+                    page.projects.clear();
+                    page.total = 0;
+                }
+                let mut missing: std::collections::BTreeSet<String> =
+                    page.missing_sources.iter().cloned().collect();
+                missing.extend(unresolved);
+                page.missing_sources = missing.into_iter().collect();
+            }
+            let partial = page.is_partial();
+            let allows_bulk_write = page.allows_bulk_write();
+            if options.json {
+                let next_offset = if offset + page.projects.len() < page.total {
+                    Some(offset + page.projects.len())
+                } else {
+                    None
+                };
+                print_group_json(&serde_json::json!({
+                    "schemaVersion": 1,
+                    "projects": page.projects.iter().map(|entry| serde_json::json!({
+                        "hrn": entry.hrn.canonical(),
+                        "workspace": entry.workspace_hrn.canonical(),
+                        "slug": entry.slug,
+                        "alias": entry.alias,
+                        "status": serde_json::to_value(entry.status).unwrap_or(serde_json::Value::Null),
+                    })).collect::<Vec<_>>(),
+                    "total": page.total,
+                    "offset": page.offset,
+                    "limit": page.limit,
+                    "nextOffset": next_offset,
+                    "missingSources": page.missing_sources,
+                    "partial": partial,
+                    "allowsBulkWrite": allows_bulk_write,
+                }))
+            } else {
+                if page.projects.is_empty() {
+                    println!("No catalogued projects match.");
+                }
+                for entry in &page.projects {
+                    match &entry.alias {
+                        Some(alias) => println!(
+                            "{} slug={} workspace={} alias={}",
+                            entry.hrn.canonical(),
+                            entry.slug,
+                            entry.workspace_hrn.canonical(),
+                            alias
+                        ),
+                        None => println!(
+                            "{} slug={} workspace={}",
+                            entry.hrn.canonical(),
+                            entry.slug,
+                            entry.workspace_hrn.canonical()
+                        ),
+                    }
+                }
+                if partial {
+                    println!(
+                        "Partial coverage: missing sources: {}. Bulk writes are not enabled on this result.",
+                        page.missing_sources.join(", ")
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+        }
+        other => fail(&format!(
+            "error: unknown group command '{other}'\n\n{GROUP_HELP}"
+        )),
+    }
 }
 
 fn load_active_catalog_and_dirs(

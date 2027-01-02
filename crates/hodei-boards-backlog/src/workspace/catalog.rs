@@ -94,6 +94,15 @@ pub enum CatalogError {
     UnknownProject(String),
     /// No catalogued workspace has the given identity or name.
     UnknownWorkspace(String),
+    /// No catalogued group has the given identity.
+    UnknownGroup(String),
+    /// A paginated query asked for a zero limit.
+    InvalidPagination {
+        /// Requested page offset.
+        offset: usize,
+        /// Requested page limit.
+        limit: usize,
+    },
     /// A group member HRN resolves to no known project.
     UnknownGroupMember {
         /// Canonical group HRN.
@@ -140,6 +149,11 @@ impl std::fmt::Display for CatalogError {
             }
             Self::UnknownProject(name) => write!(formatter, "No catalogued project {name:?}"),
             Self::UnknownWorkspace(name) => write!(formatter, "No catalogued workspace {name:?}"),
+            Self::UnknownGroup(name) => write!(formatter, "No catalogued group {name:?}"),
+            Self::InvalidPagination { offset, limit } => write!(
+                formatter,
+                "Invalid pagination offset {offset} limit {limit}: limit must be at least 1"
+            ),
             Self::UnknownGroupMember { group, member } => {
                 write!(formatter, "Group {group} member {member} is not a known project")
             }
@@ -307,6 +321,68 @@ pub struct RebuildReport {
     /// A previous catalog file existed but could not be read, so
     /// its slug and alias assignments could not be preserved.
     pub previous_catalog_unreadable: bool,
+}
+
+/// Filters of one scoped project query over the catalog.
+///
+/// The three lists form a union: a catalogued project is a
+/// candidate when any filter selects it. An empty query (all
+/// lists empty) selects every catalogued project, so operating
+/// without a group needs no special case. Every candidate is
+/// intersected with the caller's authorized set before paging;
+/// identity is always the project HRN, never a display name, so
+/// two projects with the same visible name stay distinct.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScopedProjectQuery {
+    /// Explicit project HRNs.
+    pub project_hrns: Vec<Hrn>,
+    /// Group HRNs whose members are candidates.
+    pub group_hrns: Vec<Hrn>,
+    /// Workspace (space) HRNs whose projects are candidates.
+    pub workspace_hrns: Vec<Hrn>,
+}
+
+/// One page of [`LocalCatalog::query_projects_scoped`].
+///
+/// `missing_sources` names every explicit filter source that did
+/// not resolve to an authorized candidate, as `project:<hrn>`,
+/// `group:<hrn>` or `workspace:<hrn>`, in sorted order. A
+/// non-empty list means partial coverage: the page is honest
+/// about what it could not include and
+/// [`ScopedProjectPage::allows_bulk_write`] is false, so a
+/// partial page never enables implicit massive writes. Members
+/// of a resolved group that the caller is not authorized for are
+/// excluded by the authorization intersection; they are not
+/// missing sources, because the group filter selects a set
+/// rather than naming each project explicitly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedProjectPage {
+    /// Page items in canonical project-HRN order.
+    pub projects: Vec<ProjectEntry>,
+    /// Explicit sources that resolved to no authorized candidate.
+    pub missing_sources: Vec<String>,
+    /// Total matching projects across all pages.
+    pub total: usize,
+    /// Requested page offset.
+    pub offset: usize,
+    /// Requested page limit.
+    pub limit: usize,
+}
+
+impl ScopedProjectPage {
+    /// Whether any explicit source was missing, so the page
+    /// covers only part of what was asked for.
+    #[must_use]
+    pub fn is_partial(&self) -> bool {
+        !self.missing_sources.is_empty()
+    }
+
+    /// Whether bulk writes may act on this page: only complete
+    /// coverage enables them, never a partial one.
+    #[must_use]
+    pub fn allows_bulk_write(&self) -> bool {
+        !self.is_partial()
+    }
 }
 
 /// Outcome of [`LocalCatalog::refresh_paths`].
@@ -1156,6 +1232,39 @@ impl LocalCatalog {
             })
     }
 
+    /// Projects whose visible name matches `name` only through
+    /// the slug derived from it, in canonical-HRN order.
+    ///
+    /// A project's slug is assigned once from its visible name
+    /// ([`slugify_name`], with a `-2`, `-3`, … suffix when another
+    /// project already took the base), so projects sharing one
+    /// visible name carry slugs under that same base (`core`,
+    /// `core-2`, …). A reference that slugifies to such a base —
+    /// or to the slugified local alias — therefore names a
+    /// visible name, never an identity: zero candidates means the
+    /// reference names nothing catalogued, and two or more means
+    /// it is ambiguous and only an exact HRN, alias or slug can
+    /// resolve it. This helper never resolves a reference by
+    /// itself; callers compare its count against
+    /// [`LocalCatalog::resolve_project`] (HDB-404, goldfish F1).
+    #[must_use]
+    pub fn project_name_candidates(&self, name: &str) -> Vec<ProjectEntry> {
+        let base = slugify_name(name);
+        let prefixed = format!("{base}-");
+        self.projects
+            .values()
+            .filter(|entry| {
+                entry.slug == base
+                    || entry.slug.starts_with(&prefixed)
+                    || entry
+                        .alias
+                        .as_deref()
+                        .is_some_and(|alias| slugify_name(alias) == base)
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Resolves a workspace by exact canonical HRN first, then by
     /// local alias.
     #[must_use]
@@ -1221,6 +1330,242 @@ impl LocalCatalog {
             .filter(|entry| entry.members.contains(project_hrn))
             .cloned()
             .collect()
+    }
+
+    /// Resolves a group by exact canonical HRN (or any parseable
+    /// spelling of it). Groups carry no local alias in the catalog
+    /// format, so identity is the HRN alone.
+    #[must_use]
+    pub fn resolve_group(&self, name: &str) -> Option<GroupEntry> {
+        if let Some(entry) = self.groups.get(name) {
+            return Some(entry.clone());
+        }
+        let hrn = Hrn::parse(name).ok()?;
+        self.groups.get(&hrn.canonical()).cloned()
+    }
+
+    /// Creates an empty group in one catalogued workspace.
+    ///
+    /// The group HRN path is the workspace resource path plus the
+    /// slug derived from `name`; when that identity is already
+    /// taken, the smallest free `-2`, `-3`, … suffix is used, so
+    /// creating a second group with the same name never overwrites
+    /// the first. The core constructor validates the display name
+    /// and the HRN shape. The catalog format stores group identity
+    /// and membership only, never the display name.
+    pub fn create_group(
+        &mut self,
+        workspace_hrn: &Hrn,
+        name: &str,
+    ) -> Result<GroupEntry, CatalogError> {
+        let workspace = self
+            .workspaces
+            .get(&workspace_hrn.canonical())
+            .cloned()
+            .ok_or_else(|| CatalogError::UnknownWorkspace(workspace_hrn.canonical()))?;
+        let base_path = format!("{}/{}", workspace.hrn.resource_path(), slugify_name(name));
+        let mut candidate = base_path.clone();
+        let mut suffix = 2u32;
+        loop {
+            let group = ProjectGroup::new(
+                workspace.hrn.partition(),
+                workspace.hrn.region(),
+                workspace.hrn.account(),
+                &candidate,
+                name,
+                workspace.hrn.clone(),
+                Vec::new(),
+            )?;
+            match self.groups.entry(group.hrn().canonical()) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    let entry = GroupEntry {
+                        hrn: group.hrn().clone(),
+                        workspace_hrn: workspace.hrn.clone(),
+                        members: Vec::new(),
+                    };
+                    slot.insert(entry.clone());
+                    return Ok(entry);
+                }
+                std::collections::btree_map::Entry::Occupied(_) => {
+                    candidate = format!("{base_path}-{suffix}");
+                    suffix += 1;
+                }
+            }
+        }
+    }
+
+    /// Adds one catalogued project to a catalogued group.
+    ///
+    /// The project must be assigned to the group workspace;
+    /// another workspace is a typed mismatch, never a silent
+    /// grouping. Adding an existing member is idempotent and
+    /// returns the group unchanged.
+    pub fn add_group_member(
+        &mut self,
+        group_hrn: &Hrn,
+        project_hrn: &Hrn,
+    ) -> Result<GroupEntry, CatalogError> {
+        let canonical_group = group_hrn.canonical();
+        let group = self
+            .groups
+            .get(&canonical_group)
+            .cloned()
+            .ok_or_else(|| CatalogError::UnknownGroup(canonical_group.clone()))?;
+        let project = self
+            .projects
+            .get(&project_hrn.canonical())
+            .cloned()
+            .ok_or_else(|| CatalogError::UnknownProject(project_hrn.canonical()))?;
+        if project.workspace_hrn != group.workspace_hrn {
+            return Err(CatalogError::GroupWorkspaceMismatch {
+                group: canonical_group,
+                member: project_hrn.canonical(),
+                expected: group.workspace_hrn.canonical(),
+                actual: project.workspace_hrn.canonical(),
+            });
+        }
+        let entry = self
+            .groups
+            .get_mut(&canonical_group)
+            .expect("group checked above");
+        if !entry.members.contains(project_hrn) {
+            entry.members.push(project_hrn.clone());
+        }
+        Ok(entry.clone())
+    }
+
+    /// Removes one membership from a catalogued group. The
+    /// project itself, its directory and its records are never
+    /// touched; only the link is dropped. An absent membership
+    /// is a typed error.
+    pub fn remove_group_member(
+        &mut self,
+        group_hrn: &Hrn,
+        project_hrn: &Hrn,
+    ) -> Result<GroupEntry, CatalogError> {
+        let canonical_group = group_hrn.canonical();
+        let entry = self
+            .groups
+            .get_mut(&canonical_group)
+            .ok_or_else(|| CatalogError::UnknownGroup(canonical_group.clone()))?;
+        let position = entry
+            .members
+            .iter()
+            .position(|member| member == project_hrn)
+            .ok_or_else(|| CatalogError::UnknownGroupMember {
+                group: canonical_group.clone(),
+                member: project_hrn.canonical(),
+            })?;
+        entry.members.remove(position);
+        Ok(entry.clone())
+    }
+
+    /// Deletes one catalogued group and returns it. Only the
+    /// membership links die with it: member projects and
+    /// everything recorded against them stay untouched.
+    pub fn delete_group(&mut self, group_hrn: &Hrn) -> Result<GroupEntry, CatalogError> {
+        let canonical_group = group_hrn.canonical();
+        self.groups
+            .remove(&canonical_group)
+            .ok_or(CatalogError::UnknownGroup(canonical_group))
+    }
+
+    /// Resolves projects for `query` in one paginated pass,
+    /// intersected with the caller's `authorized` project set.
+    ///
+    /// An empty query selects every authorized catalogued
+    /// project, which is how callers operate without a group.
+    /// Explicit project HRNs that are unknown or unauthorized,
+    /// unknown groups and unknown workspaces are reported in
+    /// [`ScopedProjectPage::missing_sources`] instead of failing
+    /// the whole query; any missing source makes the page partial
+    /// and disables bulk writes on it. Results are sorted by
+    /// canonical project HRN, so two projects sharing a visible
+    /// name remain distinct entries and paging is stable within
+    /// one loaded catalog snapshot. There is no snapshot token
+    /// between invocations: a catalog change between two paged
+    /// calls (for example two CLI runs) can duplicate or omit
+    /// entries across the pages, so callers must not treat
+    /// offset paging across processes as a consistent snapshot
+    /// (HDB-404, goldfish F3).
+    pub fn query_projects_scoped(
+        &self,
+        query: &ScopedProjectQuery,
+        authorized: &[Hrn],
+        offset: usize,
+        limit: usize,
+    ) -> Result<ScopedProjectPage, CatalogError> {
+        if limit == 0 {
+            return Err(CatalogError::InvalidPagination { offset, limit });
+        }
+        let authorized: BTreeSet<String> = authorized.iter().map(|hrn| hrn.canonical()).collect();
+        let mut missing: BTreeSet<String> = BTreeSet::new();
+        let mut candidates: BTreeSet<String> = BTreeSet::new();
+        let has_filters = !query.project_hrns.is_empty()
+            || !query.group_hrns.is_empty()
+            || !query.workspace_hrns.is_empty();
+        if !has_filters {
+            for entry in self.projects.values() {
+                if authorized.contains(&entry.hrn.canonical()) {
+                    candidates.insert(entry.hrn.canonical());
+                }
+            }
+        } else {
+            for hrn in &query.project_hrns {
+                match self.projects.get(&hrn.canonical()) {
+                    Some(entry) if authorized.contains(&entry.hrn.canonical()) => {
+                        candidates.insert(entry.hrn.canonical());
+                    }
+                    _ => {
+                        missing.insert(format!("project:{}", hrn.canonical()));
+                    }
+                }
+            }
+            for hrn in &query.group_hrns {
+                match self.groups.get(&hrn.canonical()) {
+                    Some(group) => {
+                        for member in &group.members {
+                            if let Some(entry) = self.projects.get(&member.canonical()) {
+                                if authorized.contains(&entry.hrn.canonical()) {
+                                    candidates.insert(entry.hrn.canonical());
+                                }
+                            }
+                        }
+                    }
+                    None => {
+                        missing.insert(format!("group:{}", hrn.canonical()));
+                    }
+                }
+            }
+            for hrn in &query.workspace_hrns {
+                match self.workspaces.get(&hrn.canonical()) {
+                    Some(workspace) => {
+                        for entry in self.projects_in_workspace(&workspace.hrn) {
+                            if authorized.contains(&entry.hrn.canonical()) {
+                                candidates.insert(entry.hrn.canonical());
+                            }
+                        }
+                    }
+                    None => {
+                        missing.insert(format!("workspace:{}", hrn.canonical()));
+                    }
+                }
+            }
+        }
+        let total = candidates.len();
+        let projects = candidates
+            .iter()
+            .skip(offset)
+            .take(limit)
+            .filter_map(|canonical| self.projects.get(canonical).cloned())
+            .collect();
+        Ok(ScopedProjectPage {
+            projects,
+            missing_sources: missing.into_iter().collect(),
+            total,
+            offset,
+            limit,
+        })
     }
 
     /// Reconciles recorded path statuses with the filesystem:
@@ -2319,6 +2664,326 @@ mod tests {
                 CatalogError::Dirs(DirsError::InvalidPersonalFile { .. })
             ),
             "{error}"
+        );
+        cleanup(&dirs);
+    }
+
+    #[test]
+    fn group_create_add_remove_delete_round_trip_through_save_load() {
+        let dirs = temp_dirs("group-crud");
+        let ws_a = make_workspace("ws-a", "Alpha");
+        let ws_b = make_workspace("ws-b", "Beta");
+        let proj_a = make_project("core-a", "Core", "src-a", Some(&ws_a));
+        let proj_b = make_project("core-b", "Core", "src-b", Some(&ws_a));
+        let proj_c = make_project("core-c", "Core", "src-c", Some(&ws_b));
+        let mut catalog = LocalCatalog::new();
+        for project in [&proj_a, &proj_b, &proj_c] {
+            catalog
+                .record_project(&dirs, project, ReassignmentPolicy::Refuse)
+                .expect("record project");
+        }
+
+        let group = catalog
+            .create_group(ws_a.hrn(), "Pipeline K")
+            .expect("create group");
+        assert!(group.members.is_empty());
+        assert_eq!(catalog.groups().len(), 1);
+        let second = catalog
+            .create_group(ws_a.hrn(), "Pipeline K")
+            .expect("create same-named group");
+        assert_ne!(second.hrn, group.hrn, "same name never overwrites");
+        catalog.delete_group(&second.hrn).expect("delete second");
+
+        let group = catalog
+            .add_group_member(&group.hrn, proj_a.hrn())
+            .expect("add a");
+        let group = catalog
+            .add_group_member(&group.hrn, proj_b.hrn())
+            .expect("add b");
+        let again = catalog
+            .add_group_member(&group.hrn, proj_a.hrn())
+            .expect("add a again is idempotent");
+        assert_eq!(again.members.len(), 2);
+        assert_eq!(
+            catalog
+                .resolve_group(&group.hrn.canonical())
+                .expect("resolve"),
+            again
+        );
+        assert!(catalog.resolve_group("no-such-group").is_none());
+
+        let foreign = catalog
+            .add_group_member(&group.hrn, proj_c.hrn())
+            .expect_err("foreign workspace member refused");
+        assert!(
+            matches!(foreign, CatalogError::GroupWorkspaceMismatch { .. }),
+            "{foreign}"
+        );
+        let ghost = Hrn::parse(&format!(
+            "hrn:{PARTITION}:boards:{REGION}:{ACCOUNT}:Project/ghost"
+        ))
+        .expect("ghost hrn");
+        let unknown_project = catalog
+            .add_group_member(&group.hrn, &ghost)
+            .expect_err("unknown project refused");
+        assert!(
+            matches!(unknown_project, CatalogError::UnknownProject(_)),
+            "{unknown_project}"
+        );
+
+        let group = catalog
+            .remove_group_member(&group.hrn, proj_b.hrn())
+            .expect("remove b");
+        assert_eq!(group.members, vec![proj_a.hrn().clone()]);
+        let absent = catalog
+            .remove_group_member(&group.hrn, proj_b.hrn())
+            .expect_err("absent membership refused");
+        assert!(
+            matches!(absent, CatalogError::UnknownGroupMember { .. }),
+            "{absent}"
+        );
+
+        catalog.save(&dirs).expect("save");
+        let loaded = LocalCatalog::load(&dirs).expect("load");
+        let reloaded = loaded
+            .resolve_group(&group.hrn.canonical())
+            .expect("reloaded");
+        assert_eq!(reloaded.members, vec![proj_a.hrn().clone()]);
+
+        let mut loaded = loaded;
+        let deleted = loaded.delete_group(&group.hrn).expect("delete");
+        assert_eq!(deleted.hrn, group.hrn.clone());
+        assert!(loaded.groups().is_empty());
+        let gone = loaded
+            .delete_group(&group.hrn)
+            .expect_err("second delete refused");
+        assert!(matches!(gone, CatalogError::UnknownGroup(_)), "{gone}");
+        cleanup(&dirs);
+    }
+
+    #[test]
+    fn scoped_query_filters_paginate_and_reports_partial_coverage() {
+        let dirs = temp_dirs("scoped-query");
+        let ws_a = make_workspace("ws-a", "Alpha");
+        let ws_b = make_workspace("ws-b", "Beta");
+        // proj_a and proj_c share the visible name "Core".
+        let proj_a = make_project("core-a", "Core", "src-a", Some(&ws_a));
+        let proj_b = make_project("core-b", "Other", "src-b", Some(&ws_a));
+        let proj_c = make_project("core-c", "Core", "src-c", Some(&ws_b));
+        let proj_d = make_project("core-d", "Extra", "src-d", Some(&ws_a));
+        let mut catalog = LocalCatalog::new();
+        for project in [&proj_a, &proj_b, &proj_c, &proj_d] {
+            catalog
+                .record_project(&dirs, project, ReassignmentPolicy::Refuse)
+                .expect("record project");
+        }
+        let group = catalog.create_group(ws_a.hrn(), "Team").expect("group");
+        catalog
+            .add_group_member(&group.hrn, proj_a.hrn())
+            .expect("add a");
+        catalog
+            .add_group_member(&group.hrn, proj_b.hrn())
+            .expect("add b");
+
+        let canon = |page: &ScopedProjectPage| {
+            page.projects
+                .iter()
+                .map(|entry| entry.hrn.canonical())
+                .collect::<Vec<_>>()
+        };
+        let all: Vec<Hrn> = catalog
+            .projects()
+            .iter()
+            .map(|entry| entry.hrn.clone())
+            .collect();
+
+        // No group and no filters: everything authorized, paged stably.
+        let first = catalog
+            .query_projects_scoped(&ScopedProjectQuery::default(), &all, 0, 2)
+            .expect("first page");
+        assert_eq!(first.total, 4);
+        assert_eq!(first.projects.len(), 2);
+        assert!(!first.is_partial() && first.allows_bulk_write());
+        let second = catalog
+            .query_projects_scoped(&ScopedProjectQuery::default(), &all, 2, 2)
+            .expect("second page");
+        let mut union = canon(&first);
+        union.extend(canon(&second));
+        union.sort();
+        let mut expected: Vec<String> = all.iter().map(|hrn| hrn.canonical()).collect();
+        expected.sort();
+        assert_eq!(union, expected);
+
+        let by_group = catalog
+            .query_projects_scoped(
+                &ScopedProjectQuery {
+                    group_hrns: vec![group.hrn.clone()],
+                    ..Default::default()
+                },
+                &all,
+                0,
+                10,
+            )
+            .expect("by group");
+        assert_eq!(
+            canon(&by_group),
+            vec![proj_a.hrn().canonical(), proj_b.hrn().canonical()]
+        );
+
+        let by_space = catalog
+            .query_projects_scoped(
+                &ScopedProjectQuery {
+                    workspace_hrns: vec![ws_b.hrn().clone()],
+                    ..Default::default()
+                },
+                &all,
+                0,
+                10,
+            )
+            .expect("by space");
+        assert_eq!(canon(&by_space), vec![proj_c.hrn().canonical()]);
+
+        let by_project = catalog
+            .query_projects_scoped(
+                &ScopedProjectQuery {
+                    project_hrns: vec![proj_c.hrn().clone()],
+                    ..Default::default()
+                },
+                &all,
+                0,
+                10,
+            )
+            .expect("by project");
+        assert_eq!(
+            canon(&by_project),
+            vec![proj_c.hrn().canonical()],
+            "the homonym in the other workspace stays distinct"
+        );
+
+        // Authorization narrows every source; an explicit
+        // unauthorized project is a missing source, a group member
+        // outside the authorized set is simply filtered out.
+        let subset: Vec<Hrn> = [proj_a.hrn(), proj_b.hrn(), proj_c.hrn()]
+            .into_iter()
+            .cloned()
+            .collect();
+        let narrowed = catalog
+            .query_projects_scoped(
+                &ScopedProjectQuery {
+                    workspace_hrns: vec![ws_a.hrn().clone()],
+                    ..Default::default()
+                },
+                &subset,
+                0,
+                10,
+            )
+            .expect("narrowed by authorization");
+        assert_eq!(
+            canon(&narrowed),
+            vec![proj_a.hrn().canonical(), proj_b.hrn().canonical()]
+        );
+        assert!(!narrowed.is_partial());
+        let explicit = catalog
+            .query_projects_scoped(
+                &ScopedProjectQuery {
+                    project_hrns: vec![proj_d.hrn().clone()],
+                    ..Default::default()
+                },
+                &subset,
+                0,
+                10,
+            )
+            .expect("explicit unauthorized project");
+        assert!(explicit.projects.is_empty());
+        assert_eq!(
+            explicit.missing_sources,
+            vec![format!("project:{}", proj_d.hrn().canonical())]
+        );
+        assert!(explicit.is_partial() && !explicit.allows_bulk_write());
+
+        let unknown_group = Hrn::parse(&format!(
+            "hrn:{PARTITION}:boards:{REGION}:{ACCOUNT}:ProjectGroup/nope"
+        ))
+        .expect("unknown group hrn");
+        let partial = catalog
+            .query_projects_scoped(
+                &ScopedProjectQuery {
+                    group_hrns: vec![unknown_group.clone()],
+                    ..Default::default()
+                },
+                &all,
+                0,
+                10,
+            )
+            .expect("unknown group is partial, not an error");
+        assert_eq!(
+            partial.missing_sources,
+            vec![format!("group:{}", unknown_group.canonical())]
+        );
+        assert!(partial.is_partial() && !partial.allows_bulk_write());
+
+        let bad_page = catalog
+            .query_projects_scoped(&ScopedProjectQuery::default(), &all, 0, 0)
+            .expect_err("zero limit refused");
+        assert!(
+            matches!(bad_page, CatalogError::InvalidPagination { .. }),
+            "{bad_page}"
+        );
+        cleanup(&dirs);
+    }
+
+    #[test]
+    fn project_name_candidates_distinguish_unknown_from_shared_visible_name() {
+        // Goldfish F1 (HDB-404): a reference that names no
+        // catalogued project (0 candidates) is unknown and must be
+        // reportable as a missing source, while a visible name
+        // shared by 2+ projects is ambiguous and must never
+        // resolve silently. Exact HRN/alias/slug resolution keeps
+        // its documented precedence (see resolve_project).
+        let dirs = temp_dirs("name-candidates");
+        let ws_a = make_workspace("ws-a", "Alpha");
+        let ws_b = make_workspace("ws-b", "Beta");
+        let proj_a = make_project("core-a", "Core", "src-a", Some(&ws_a));
+        let proj_b = make_project("core-b", "Core", "src-b", Some(&ws_b));
+        let proj_c = make_project("solo", "Solo", "src-c", Some(&ws_a));
+        let mut catalog = LocalCatalog::new();
+        for project in [&proj_a, &proj_b, &proj_c] {
+            catalog
+                .record_project(&dirs, project, ReassignmentPolicy::Refuse)
+                .expect("record project");
+        }
+        // The shared visible name derives slug bases core/core-2.
+        let slugs: Vec<String> = catalog
+            .projects()
+            .iter()
+            .map(|entry| entry.slug.clone())
+            .collect();
+        assert!(slugs.contains(&"core".to_string()), "{slugs:?}");
+        assert!(slugs.contains(&"core-2".to_string()), "{slugs:?}");
+
+        let shared = catalog.project_name_candidates("Core");
+        assert_eq!(
+            shared
+                .iter()
+                .map(|entry| entry.hrn.canonical())
+                .collect::<Vec<_>>(),
+            vec![proj_a.hrn().canonical(), proj_b.hrn().canonical()],
+            "the shared visible name has two candidates"
+        );
+        assert_eq!(catalog.project_name_candidates("Solo").len(), 1);
+        assert!(
+            catalog.project_name_candidates("nope-alias").is_empty(),
+            "an unknown alias has zero candidates"
+        );
+        // The helper never resolves: the visible name itself still
+        // does not resolve, the exact slug still does.
+        assert!(catalog.resolve_project("Core").is_none());
+        assert_eq!(
+            catalog
+                .resolve_project("core")
+                .expect("exact slug resolves")
+                .hrn,
+            proj_a.hrn().clone()
         );
         cleanup(&dirs);
     }
