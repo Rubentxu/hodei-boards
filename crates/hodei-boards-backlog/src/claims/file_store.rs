@@ -273,9 +273,11 @@ impl FileClaimStore {
     /// fallback, mirroring [`Self::current`]). Claim acquisition,
     /// renewal and release rewrite the record, so the stamp names
     /// the last of those signals the file provider persisted; it
-    /// is never derived from the lease expiry. `None` when no
-    /// record file exists or its stamp cannot be read as Unix
-    /// seconds.
+    /// is never derived from the lease expiry. It is a file
+    /// stamp, not a liveness signal: any rewrite or touch of the
+    /// record file refreshes it, and on a released tombstone it
+    /// stamps the release. `None` when no record file exists or
+    /// its stamp cannot be read as Unix seconds.
     #[must_use]
     pub fn record_last_signal_unix(&self, scope: &str) -> Option<i64> {
         let path = self.record_path(scope);

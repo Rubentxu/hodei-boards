@@ -121,22 +121,36 @@
 //! Every board card also carries a `workDistribution` block
 //! (HDB-402) keeping the work dimensions separate for Studio:
 //! `responsible` is the task assignee list, `executor` is the
-//! claim holder principal (subject, kind, account, session) or
-//! null, `status` mirrors the card status, `reservation` carries
-//! the claim state with generation, lease, quarantine and
-//! unresolved counts, `lastSignalAtUnix` is the compatible-file
-//! provider's last persisted reservation signal (its record file
-//! stamp, null when no record was consulted), and
-//! `remoteFreshness` mirrors the eligibility freshness: `stale`
-//! when the revision observed at claim time no longer matches the
-//! current task revision, `expired` on an expired claim, `fresh`
-//! when they match (or no revision was observed on a live claim),
-//! otherwise `unknown`. The current revision is read only for a
-//! page row whose claim observed one, so the paginate-before-
-//! enriching split above still holds. The block is null on
-//! history rows, which carry no live claim. Rendering and
-//! keyboard navigation of these dimensions in Studio are not
-//! part of this contract.
+//! last holder recorded on the claim record (subject, kind,
+//! account, session) or null, `status` mirrors the card status,
+//! `reservation` carries the claim state with generation, lease,
+//! quarantine and unresolved counts, `lastSignalAtUnix` is the
+//! compatible-file provider's last persisted reservation signal
+//! (its record file stamp, null when no record was consulted),
+//! and `remoteFreshness` mirrors the eligibility freshness:
+//! `expired` on an expired claim, `stale` when the revision
+//! observed at claim time no longer matches the current task
+//! revision (equal reads `fresh`), `fresh` on an active record
+//! with no revision pair, otherwise `unknown`. The current
+//! revision is read only for a page row whose claim observed
+//! one, so the paginate-before-enriching split above still
+//! holds. The block is null on history rows, which carry no
+//! live claim. Rendering and keyboard navigation of these
+//! dimensions in Studio are not part of this contract.
+//!
+//! Two consumer warnings are part of the contract. `executor`
+//! names the last recorded holder: it is a live executor only
+//! when `reservation.state` backs a live hold
+//! (`held-by-you`/`held-by-other`); on `expired` or `released`
+//! states it merely retains the last holder (exactly as
+//! `claimSummary` retains the holder subject), and on
+//! `quarantined` the reservation is blocked pending
+//! reconciliation — no consumer may render it as currently
+//! executing outside a live hold. `lastSignalAtUnix` is a file
+//! modification stamp, never a liveness signal: any rewrite or
+//! touch of the record file refreshes it, and on a released
+//! tombstone it stamps the release, so no consumer may paint
+//! it as proof that a holder is alive.
 //!
 //! Out of scope, by design and declared in HDB-361: the separate
 //! all-events audit view. The lifecycle model carries a `journal`
@@ -344,14 +358,26 @@ fn query_identity(
 }
 
 /// Remote lag of one page row (HDB-402), mirroring the
-/// eligibility freshness exactly: an expired claim reads
-/// `expired`; a consulted record whose observed revision moved
-/// against the current task revision reads `stale` (equal reads
-/// `fresh`); a live claim that observed no revision reads
-/// `fresh`; anything else — free, released without both
-/// revisions, unknown, or no live claim on history rows — reads
-/// `unknown`. The task file is read only when the claim observed
-/// a revision.
+/// eligibility freshness exactly, branch for branch:
+///
+/// - an expired claim state reads `expired` (eligibility checks
+///   this first; quarantined and released outrank expired in
+///   the claim state, so they never reach this branch);
+/// - a consulted record with both revisions — observed at
+///   claim time and current — reads `fresh` when they are equal
+///   and `stale` when they moved, whatever the record status
+///   (an active claim and a released tombstone alike);
+/// - an active record without a revision pair reads `fresh`
+///   (including a quarantined active claim, whose state is
+///   `quarantined` but whose status is still `active`);
+/// - anything else reads `unknown`: a released record without
+///   a revision pair (claim state `released`, or `quarantined`
+///   when the tombstone retained quarantine — the case the
+///   record status alone separates), free, unknown, or no live
+///   claim on history rows.
+///
+/// The task file is read only when the claim observed a
+/// revision.
 fn remote_freshness(task: &Task, claim: &Option<TaskClaimSummary>) -> String {
     let Some(summary) = claim else {
         return "unknown".to_string();
@@ -372,9 +398,10 @@ fn remote_freshness(task: &Task, claim: &Option<TaskClaimSummary>) -> String {
             "stale".to_string()
         };
     }
-    match summary.claim_state.as_str() {
-        "held-by-you" | "held-by-other" | "quarantined" => "fresh".to_string(),
-        _ => "unknown".to_string(),
+    if summary.record_status.as_deref() == Some("active") {
+        "fresh".to_string()
+    } else {
+        "unknown".to_string()
     }
 }
 
@@ -671,6 +698,17 @@ fn claim_json(claim: &Option<TaskClaimSummary>) -> Value {
 /// signal and remote freshness as distinct fields. Null on
 /// history rows, which carry no live claim; the executor is null
 /// whenever the record names no holder (free or unknown).
+///
+/// `executor` names the last holder recorded on the claim
+/// record, retained on expired and released records exactly as
+/// `claimSummary` retains the holder subject: it is a live
+/// executor only when `reservation.state` backs a live hold
+/// (`held-by-you`/`held-by-other`), and a Studio render must
+/// not paint it as currently executing on `expired`,
+/// `released` or `quarantined` states. `lastSignalAtUnix` is
+/// the record file's modification stamp — any record rewrite
+/// or touch refreshes it and a released tombstone stamps the
+/// release — never a liveness signal.
 fn work_distribution_json(card: &CardSummary) -> Value {
     match &card.claim {
         Some(summary) => {
@@ -2040,5 +2078,300 @@ mod tests {
         assert_eq!(budget["kind"], "warm_validation_latency");
         drop(state);
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// HDB-402 goldfish: `remote_freshness` mirrors the
+    /// eligibility freshness in every constructible class. A
+    /// released tombstone retains quarantine, holder and the
+    /// observed revision, so a released+quarantined record
+    /// reads `quarantined` as claim state while eligibility
+    /// answers `unknown` without a revision pair (or `stale` /
+    /// `fresh` with one): only the record status separates it
+    /// from a quarantined active claim, which stays `fresh`
+    /// without a pair. Each row pins both sides to the same
+    /// literal, so the mirror cannot drift on either side.
+    #[test]
+    fn remote_freshness_mirrors_eligibility_in_every_constructible_class() {
+        use hodei_boards_backlog::claims::{
+            claim_summary_fields, explain_eligibility, task_revision, AuthorizationVerdict,
+            ClaimLookup, EligibilityInput,
+        };
+        use hodei_boards_backlog::task::Task;
+        use hodei_boards_core::ClaimRecord;
+
+        use super::remote_freshness;
+        use crate::interfaces::local_api::task_read::TaskClaimSummary;
+
+        const NOW: i64 = 10_000;
+        const LIVE: i64 = NOW + 3600;
+        const PAST: i64 = NOW - 3600;
+
+        let dir = std::env::temp_dir().join(format!(
+            "hodei-boards-hdb402-freshness-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&dir).expect("freshness dir");
+        let task_file = dir.join("task-1.md");
+        std::fs::write(&task_file, "task body\n").expect("task file");
+        let task_with_current = Task {
+            id: "TASK-1".to_string(),
+            title: "One".to_string(),
+            status: "To Do".to_string(),
+            file_path: Some(task_file),
+            ..Task::default()
+        };
+        let current = task_revision(&task_with_current).expect("current revision");
+        let task_without_current = Task {
+            file_path: None,
+            ..task_with_current.clone()
+        };
+        let config = hodei_boards_backlog::BacklogConfig {
+            statuses: vec!["To Do".to_string(), "Done".to_string()],
+            task_prefix: Some("TASK".to_string()),
+            ..hodei_boards_backlog::BacklogConfig::default()
+        };
+        let record = |status: &str,
+                      lease_expires_at_unix: i64,
+                      quarantined: bool,
+                      unresolved_operations: u64,
+                      observed_revision: Option<String>| {
+            ClaimRecord {
+                scope: "TASK-1".to_string(),
+                provider: "compatible-file".to_string(),
+                status: status.to_string(),
+                holder_subject: Some("alice".to_string()),
+                holder_kind: Some("local".to_string()),
+                holder_account: None,
+                generation: 3,
+                lease_expires_at_unix,
+                observed_revision,
+                quarantined,
+                unresolved_operations,
+                session_id: None,
+            }
+        };
+        let moved = || Some("moved-revision".to_string());
+        // (name, lookup, current revision available, expected)
+        let cases: Vec<(&str, ClaimLookup, bool, &str)> = vec![
+            ("free", ClaimLookup::Known(None), true, "unknown"),
+            ("unconsultable", ClaimLookup::Unknown, true, "unknown"),
+            (
+                "active live, no observed",
+                ClaimLookup::Known(Some(record("active", LIVE, false, 0, None))),
+                true,
+                "fresh",
+            ),
+            (
+                "active live, observed equal",
+                ClaimLookup::Known(Some(record(
+                    "active",
+                    LIVE,
+                    false,
+                    0,
+                    Some(current.clone()),
+                ))),
+                true,
+                "fresh",
+            ),
+            (
+                "active live, observed moved",
+                ClaimLookup::Known(Some(record("active", LIVE, false, 0, moved()))),
+                true,
+                "stale",
+            ),
+            (
+                "active live, observed but no current",
+                ClaimLookup::Known(Some(record("active", LIVE, false, 0, moved()))),
+                false,
+                "fresh",
+            ),
+            (
+                "active live, no observed, no current",
+                ClaimLookup::Known(Some(record("active", LIVE, false, 0, None))),
+                false,
+                "fresh",
+            ),
+            (
+                "active expired lease, no observed",
+                ClaimLookup::Known(Some(record("active", PAST, false, 0, None))),
+                true,
+                "expired",
+            ),
+            (
+                "active expired lease, observed moved",
+                ClaimLookup::Known(Some(record("active", PAST, false, 0, moved()))),
+                true,
+                "expired",
+            ),
+            (
+                "active quarantined, live, no observed",
+                ClaimLookup::Known(Some(record("active", LIVE, true, 0, None))),
+                true,
+                "fresh",
+            ),
+            (
+                "active unresolved, expired lease, no observed",
+                ClaimLookup::Known(Some(record("active", PAST, false, 2, None))),
+                true,
+                "fresh",
+            ),
+            (
+                "active quarantined, observed moved",
+                ClaimLookup::Known(Some(record("active", LIVE, true, 0, moved()))),
+                true,
+                "stale",
+            ),
+            (
+                "released, live lease, no observed",
+                ClaimLookup::Known(Some(record("released", LIVE, false, 0, None))),
+                true,
+                "unknown",
+            ),
+            (
+                "released, expired lease, no observed",
+                ClaimLookup::Known(Some(record("released", PAST, false, 0, None))),
+                true,
+                "unknown",
+            ),
+            (
+                "released, observed equal",
+                ClaimLookup::Known(Some(record(
+                    "released",
+                    LIVE,
+                    false,
+                    0,
+                    Some(current.clone()),
+                ))),
+                true,
+                "fresh",
+            ),
+            (
+                "released, observed moved",
+                ClaimLookup::Known(Some(record("released", LIVE, false, 0, moved()))),
+                true,
+                "stale",
+            ),
+            (
+                "released, observed but no current",
+                ClaimLookup::Known(Some(record("released", LIVE, false, 0, moved()))),
+                false,
+                "unknown",
+            ),
+            (
+                "released+quarantined tombstone, live, no observed",
+                ClaimLookup::Known(Some(record("released", LIVE, true, 2, None))),
+                true,
+                "unknown",
+            ),
+            (
+                "released+quarantined tombstone, expired lease, no observed",
+                ClaimLookup::Known(Some(record("released", PAST, true, 0, None))),
+                true,
+                "unknown",
+            ),
+            (
+                "released+unresolved tombstone, live, no observed",
+                ClaimLookup::Known(Some(record("released", LIVE, false, 2, None))),
+                true,
+                "unknown",
+            ),
+            (
+                "released+quarantined tombstone, observed moved",
+                ClaimLookup::Known(Some(record("released", LIVE, true, 0, moved()))),
+                true,
+                "stale",
+            ),
+            (
+                "released+quarantined tombstone, observed equal",
+                ClaimLookup::Known(Some(record(
+                    "released",
+                    LIVE,
+                    true,
+                    0,
+                    Some(current.clone()),
+                ))),
+                true,
+                "fresh",
+            ),
+            (
+                "released+quarantined tombstone, observed but no current",
+                ClaimLookup::Known(Some(record("released", LIVE, true, 0, moved()))),
+                false,
+                "unknown",
+            ),
+        ];
+        for (name, claim, with_current, expected) in &cases {
+            let task = if *with_current {
+                &task_with_current
+            } else {
+                &task_without_current
+            };
+            let report = explain_eligibility(EligibilityInput {
+                task,
+                visible_tasks: std::slice::from_ref(task),
+                config: &config,
+                claim: claim.clone(),
+                provider: "compatible-file".to_string(),
+                claim_scope_visibility: "local".to_string(),
+                authorization: AuthorizationVerdict::Allowed,
+                requesting_principal: None,
+                now_unix: NOW,
+                current_revision: with_current.then(|| current.clone()),
+                expose_holder: true,
+            });
+            assert_eq!(report.freshness, *expected, "{name}: eligibility");
+            // The summary the list read builds from the same
+            // lookup, field for field (task_read mapping).
+            let summary = match claim {
+                ClaimLookup::Unknown => TaskClaimSummary {
+                    claim_state: "unknown".to_string(),
+                    holder_subject: None,
+                    generation: None,
+                    lease_expires_at_unix: None,
+                    holder_kind: None,
+                    holder_account: None,
+                    session_id: None,
+                    quarantined: None,
+                    unresolved_operations: None,
+                    observed_revision: None,
+                    record_status: None,
+                    last_signal_at_unix: None,
+                },
+                ClaimLookup::Known(record) => {
+                    let (claim_state, holder_subject, generation, lease_expires_at_unix) =
+                        claim_summary_fields(claim, None, true, NOW);
+                    TaskClaimSummary {
+                        claim_state,
+                        holder_subject,
+                        generation,
+                        lease_expires_at_unix,
+                        holder_kind: record.as_ref().and_then(|r| r.holder_kind.clone()),
+                        holder_account: record.as_ref().and_then(|r| r.holder_account.clone()),
+                        session_id: record.as_ref().and_then(|r| r.session_id.clone()),
+                        quarantined: Some(record.as_ref().is_some_and(|r| r.quarantined)),
+                        unresolved_operations: Some(
+                            record.as_ref().map_or(0, |r| r.unresolved_operations),
+                        ),
+                        observed_revision: record
+                            .as_ref()
+                            .and_then(|r| r.observed_revision.clone()),
+                        record_status: record.as_ref().map(|r| r.status.clone()),
+                        last_signal_at_unix: None,
+                    }
+                }
+            };
+            assert_eq!(
+                remote_freshness(task, &Some(summary)),
+                *expected,
+                "{name}: board mirror"
+            );
+        }
+        // History rows carry no live claim summary at all.
+        assert_eq!(remote_freshness(&task_with_current, &None), "unknown");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

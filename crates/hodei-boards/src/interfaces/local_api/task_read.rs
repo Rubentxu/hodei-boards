@@ -69,9 +69,21 @@ pub(super) struct TaskClaimSummary {
     /// comparing it against the current revision belongs to the
     /// board-card projection, never to this read.
     pub(super) observed_revision: Option<String>,
+    /// Record status exactly as persisted (`active` or
+    /// `released`); `None` when no record backs the summary
+    /// (free or unknown). A released tombstone retains
+    /// quarantine, holder and observed revision, so the claim
+    /// state alone cannot mirror the eligibility freshness:
+    /// only the record status separates a quarantined active
+    /// claim from a quarantined released tombstone.
+    pub(super) record_status: Option<String>,
     /// Last reservation signal the compatible-file provider
-    /// persisted (claim record file stamp); `None` on the
-    /// `unknown` summary and when no record exists.
+    /// persisted: the claim record file's modification stamp,
+    /// never derived from the lease. Any rewrite or touch of
+    /// the record file refreshes it (on a released tombstone it
+    /// stamps the release), so it must never be rendered as
+    /// proof that a holder is alive. `None` on the `unknown`
+    /// summary and when no record exists.
     pub(super) last_signal_at_unix: Option<i64>,
 }
 
@@ -88,6 +100,7 @@ impl TaskClaimSummary {
             quarantined: None,
             unresolved_operations: None,
             observed_revision: None,
+            record_status: None,
             last_signal_at_unix: None,
         }
     }
@@ -428,18 +441,26 @@ pub(super) fn list_claim_summaries_counted(
                 // Executor, quarantine and signal dimensions ride
                 // the same single record read (HDB-402); no extra
                 // file or revision read is spent here.
-                let (holder_kind, holder_account, session_id, quarantined, unresolved, observed) =
-                    match &record {
-                        Some(record) => (
-                            record.holder_kind.clone(),
-                            record.holder_account.clone(),
-                            record.session_id.clone(),
-                            Some(record.quarantined),
-                            Some(record.unresolved_operations),
-                            record.observed_revision.clone(),
-                        ),
-                        None => (None, None, None, Some(false), Some(0), None),
-                    };
+                let (
+                    holder_kind,
+                    holder_account,
+                    session_id,
+                    quarantined,
+                    unresolved,
+                    observed,
+                    record_status,
+                ) = match &record {
+                    Some(record) => (
+                        record.holder_kind.clone(),
+                        record.holder_account.clone(),
+                        record.session_id.clone(),
+                        Some(record.quarantined),
+                        Some(record.unresolved_operations),
+                        record.observed_revision.clone(),
+                        Some(record.status.clone()),
+                    ),
+                    None => (None, None, None, Some(false), Some(0), None, None),
+                };
                 let last_signal_at_unix = if record.is_some() {
                     store.record_last_signal_unix(&task.id)
                 } else {
@@ -458,6 +479,7 @@ pub(super) fn list_claim_summaries_counted(
                     quarantined,
                     unresolved_operations: unresolved,
                     observed_revision: observed,
+                    record_status,
                     last_signal_at_unix,
                 }
             }
@@ -745,6 +767,7 @@ mod tests {
         assert_eq!(live.quarantined, Some(false));
         assert_eq!(live.unresolved_operations, Some(0));
         assert_eq!(live.observed_revision, None);
+        assert_eq!(live.record_status.as_deref(), Some("active"));
         assert!(
             live.last_signal_at_unix
                 .is_some_and(|stamp| stamp <= now && stamp > now - 3600),
@@ -752,6 +775,7 @@ mod tests {
         );
         let corrupt = summary("TASK-3");
         assert_eq!(corrupt.claim_state, "unknown");
+        assert_eq!(corrupt.record_status, None);
         assert_eq!(corrupt.holder_subject, None);
         assert_eq!(corrupt.generation, None);
         assert_eq!(corrupt.lease_expires_at_unix, None);
@@ -765,6 +789,7 @@ mod tests {
         assert_eq!(absent.generation, None);
         assert_eq!(absent.lease_expires_at_unix, None);
         assert_eq!(absent.holder_kind, None);
+        assert_eq!(absent.record_status, None);
         assert_eq!(absent.quarantined, Some(false));
         assert_eq!(absent.unresolved_operations, Some(0));
         assert_eq!(absent.last_signal_at_unix, None);
