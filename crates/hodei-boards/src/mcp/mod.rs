@@ -22,7 +22,7 @@ mod protocol;
 mod resources;
 pub(crate) mod schemas;
 mod shutdown;
-mod tools;
+pub(crate) mod tools;
 mod transport;
 
 use std::path::{Path, PathBuf};

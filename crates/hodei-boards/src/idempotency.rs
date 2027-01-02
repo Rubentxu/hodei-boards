@@ -13,7 +13,10 @@
 //!
 //! Scope is `(operation, actor)` inside one project ledger file,
 //! so the same key under another tool or actor is a different
-//! retry identity. Retention is the ledger file's lifetime in the
+//! retry identity. A surface carrying a key holds the ledger lock
+//! across lookup, dispatch and store, so two concurrent calls
+//! with the same scoped key serialize instead of both applying
+//! their effects. Retention is the ledger file's lifetime in the
 //! project; deleting the record forgets the key. Only successful
 //! results are recorded: a failed validation or refusal applies
 //! nothing and may be corrected and resent under the same key.
@@ -53,9 +56,26 @@ pub(crate) struct Record {
 }
 
 /// Append-only receipt ledger of one project.
+#[derive(Debug, Clone)]
 pub(crate) struct Ledger {
     path: PathBuf,
 }
+
+/// Hold on the ledger file lock, kept by a surface across its
+/// lookup, dispatch and store so two concurrent calls carrying
+/// the same scoped key cannot both pass the lookup and apply
+/// their effects twice (check-then-act race). Dropping the hold
+/// releases the lock file.
+pub(crate) struct LedgerHold {
+    _lock: FileLock,
+}
+
+/// How long a surface may wait to hold the ledger while another
+/// keyed call is between lookup and store. The bound covers the
+/// slowest covered dispatch (a `task run` command, whose own
+/// timeout caps at 300 seconds) plus margin; the short append in
+/// `store` keeps its own brief wait.
+const HOLD_WAIT: Duration = Duration::from_secs(600);
 
 impl Ledger {
     /// Opens the ledger living in one backlog directory.
@@ -105,16 +125,48 @@ impl Ledger {
         Ok(found)
     }
 
-    /// Appends one receipt under the ledger file lock, so two
-    /// sessions recording at once cannot interleave a torn line.
-    pub(crate) fn store(&self, record: &Record) -> Result<(), String> {
+    /// Ensures the ledger directory exists so the lock file and
+    /// the ledger itself can be created beside each other.
+    fn ensure_parent(&self) -> Result<(), String> {
         let parent = self
             .path
             .parent()
             .ok_or_else(|| "idempotency ledger has no parent directory".to_string())?;
         std::fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
-        let _guard = FileLock::acquire(&self.path)?;
+            .map_err(|error| format!("cannot create {}: {error}", parent.display()))
+    }
+
+    /// Takes the hold a surface keeps across lookup, dispatch and
+    /// store. Failing to take it applies nothing: the caller must
+    /// not dispatch a keyed mutation it could not serialize.
+    pub(crate) fn acquire_hold(&self) -> Result<LedgerHold, String> {
+        self.ensure_parent()?;
+        Ok(LedgerHold {
+            _lock: FileLock::acquire_with_timeout(&self.path, HOLD_WAIT)?,
+        })
+    }
+
+    /// Appends one receipt under the ledger file lock, so two
+    /// sessions recording at once cannot interleave a torn line.
+    /// Surfaces dispatching a keyed mutation use `acquire_hold`
+    /// plus `store_locked` instead; this short form remains for
+    /// recording without a dispatch in between.
+    #[allow(dead_code)]
+    pub(crate) fn store(&self, record: &Record) -> Result<(), String> {
+        self.ensure_parent()?;
+        let _guard = FileLock::acquire_with_timeout(&self.path, Duration::from_secs(10))?;
+        self.append(record)
+    }
+
+    /// Appends one receipt while the caller already holds the
+    /// ledger lock through `acquire_hold`; acquiring it again
+    /// here would deadlock against the caller's own hold.
+    pub(crate) fn store_locked(&self, record: &Record, _hold: &LedgerHold) -> Result<(), String> {
+        self.append(record)
+    }
+
+    /// Appends one receipt line; the caller owns the lock.
+    fn append(&self, record: &Record) -> Result<(), String> {
         let line = json!({
             "operation": record.operation,
             "scopeActor": record.scope_actor,
@@ -134,15 +186,15 @@ impl Ledger {
     }
 }
 
-/// Exclusive lock file beside the ledger, held only for one append.
+/// Exclusive lock file beside the ledger.
 struct FileLock {
     path: PathBuf,
 }
 
 impl FileLock {
-    fn acquire(ledger_path: &Path) -> Result<Self, String> {
+    fn acquire_with_timeout(ledger_path: &Path, wait: Duration) -> Result<Self, String> {
         let path = ledger_path.with_extension("lock");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + wait;
         loop {
             match std::fs::OpenOptions::new()
                 .write(true)
@@ -304,6 +356,48 @@ mod tests {
         assert!(ledger.lookup("mcp:task_create", "bob", "k-1").expect("lookup").is_none());
         assert!(ledger.lookup("mcp:task_edit", "alice", "k-1").expect("lookup").is_none());
         assert!(ledger.lookup("mcp:task_create", "alice", "k-2").expect("lookup").is_none());
+        std::fs::remove_dir_all(&backlog).ok();
+    }
+
+    #[test]
+    fn hold_serializes_lookup_dispatch_store_across_threads() {
+        // The check-then-act race this closes: while one caller
+        // holds the ledger between lookup and store, a second
+        // caller with the same scoped key must wait, then see the
+        // first receipt instead of applying its effects again.
+        let backlog = temp_backlog("hold");
+        let ledger = Ledger::for_backlog(&backlog);
+        let hold = ledger.acquire_hold().expect("first hold");
+        assert!(ledger
+            .lookup("mcp:task_create", "alice", "k-race")
+            .expect("lookup")
+            .is_none());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let contender = ledger.clone();
+        let thread = std::thread::spawn(move || {
+            let contender_hold = contender.acquire_hold().expect("contender hold");
+            let found = contender
+                .lookup("mcp:task_create", "alice", "k-race")
+                .expect("contender lookup");
+            sender
+                .send(found.map(|record| record.result))
+                .expect("send");
+            drop(contender_hold);
+        });
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_millis(300)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout),
+            "the contender must wait while the first caller holds the ledger"
+        );
+        ledger
+            .store_locked(&record("k-race", "fp-race", json!({"id": "TASK-1"})), &hold)
+            .expect("store under hold");
+        drop(hold);
+        let seen = receiver
+            .recv_timeout(Duration::from_secs(10))
+            .expect("contender proceeds after release");
+        assert_eq!(seen, Some(json!({"id": "TASK-1"})));
+        thread.join().expect("contender thread");
         std::fs::remove_dir_all(&backlog).ok();
     }
 

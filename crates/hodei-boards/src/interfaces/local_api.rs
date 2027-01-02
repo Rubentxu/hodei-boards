@@ -2558,14 +2558,42 @@ async fn idempotency_guard(
         return next.run(rebuild(parts, bytes)).await;
     };
     let operation = format!("api:{method}:{path}");
+    // The query string is content: two calls to one route with
+    // different queries are different mutations even under one
+    // key, so it joins the fingerprint (the operation identity
+    // stays the route, matching how handlers read the query).
     let fingerprint = crate::idempotency::fingerprint(&json!({
         "method": method.as_str(),
         "path": path,
+        "query": parts.uri.query().unwrap_or_default(),
         "body": parsed_body,
     }));
     let ledger = {
         let project = state.project.read().expect("project lock");
         crate::idempotency::Ledger::for_backlog(&project.backlog_path)
+    };
+    // Serialize lookup+dispatch+store under the ledger lock so
+    // concurrent requests with the same scoped key cannot both
+    // pass the lookup and apply their effects twice. Acquiring
+    // spins on a file lock, so it runs on the blocking pool:
+    // holding it across the handler await must never park an
+    // executor thread (which would deadlock a current-thread
+    // runtime against the suspended first request).
+    let hold_ledger = ledger.clone();
+    let hold = match tokio::task::spawn_blocking(move || hold_ledger.acquire_hold()).await {
+        Ok(Ok(hold)) => hold,
+        Ok(Err(error)) => {
+            return json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": format!("idempotency ledger: {error}"), "code": "IDEMPOTENCY_LEDGER_ERROR"}),
+            );
+        }
+        Err(_) => {
+            return json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": "idempotency ledger: lock acquisition task failed", "code": "IDEMPOTENCY_LEDGER_ERROR"}),
+            );
+        }
     };
     match ledger.lookup(&operation, &scope_actor, &key) {
         Ok(Some(found)) if found.fingerprint == fingerprint => {
@@ -2652,7 +2680,7 @@ async fn idempotency_guard(
     if let Some(content_type) = parts.headers.get(header::CONTENT_TYPE) {
         rebuilt_response.headers_mut().insert(header::CONTENT_TYPE, content_type.clone());
     }
-    if let Err(error) = ledger.store(&record) {
+    if let Err(error) = ledger.store_locked(&record, &hold) {
         eprintln!(
             "warning: mutation succeeded but its idempotency receipt could not be recorded ({error})"
         );

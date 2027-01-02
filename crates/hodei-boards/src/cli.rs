@@ -3632,17 +3632,40 @@ fn cli_operation(area: &str, args: &[String]) -> String {
 }
 
 /// Scope actor of one CLI invocation, from its actor option.
+/// Both spellings count: the separate-token form
+/// (`--actor alice`, `--producer probe`) and the inline form
+/// (`--actor=alice`). Without the inline form (or `--producer`)
+/// the same logical actor would scope differently per spelling
+/// and a retry could slip past the ledger lookup as a new
+/// identity instead of replaying or conflicting.
 fn cli_actor_scope(args: &[String]) -> String {
+    const ACTOR_OPTIONS: [&str; 4] = ["--actor", "--accept-by", "--author", "--producer"];
     let mut index = 0usize;
     while index < args.len() {
-        if matches!(args[index].as_str(), "--actor" | "--accept-by" | "--author") {
-            if let Some(value) = args.get(index + 1) {
+        let arg = args[index].as_str();
+        for option in ACTOR_OPTIONS {
+            if arg == option {
+                if let Some(value) = args.get(index + 1) {
+                    return crate::idempotency::normalize_actor(value);
+                }
+            } else if let Some(value) = arg.strip_prefix(&format!("{option}=")) {
                 return crate::idempotency::normalize_actor(value);
             }
         }
         index += 1;
     }
     String::new()
+}
+
+/// Whether an invocation carries a personal-project selection in
+/// either spelling the personal handler accepts: the separate
+/// token `--personal <selector>` or the inline `--personal=<slug>`.
+/// Missing the inline form would let the idempotency wrapper
+/// extract the retry key and lock the checkout ledger for a
+/// command that actually runs against the personal project.
+fn cli_has_personal_selection(rest: &[String]) -> bool {
+    rest.iter()
+        .any(|arg| arg == "--personal" || arg.starts_with("--personal="))
 }
 
 /// Dispatches one task, doc or decision invocation by area.
@@ -3652,6 +3675,82 @@ fn dispatch_cli_area(area: &str, args: &[String]) -> ExitCode {
         "doc" => run_doc(args),
         _ => run_decision(args),
     }
+}
+
+/// Dispatches one invocation and returns its exit code plus the
+/// first line of its stdout, so the idempotency receipt can carry
+/// the original result and a replay can hand it back (a caller
+/// that lost the first response still learns which record the
+/// first call created). Stdout is redirected to a scratch file
+/// for the duration of the dispatch and streamed back afterwards;
+/// stderr stays live throughout. Any redirection failure falls
+/// back to a plain dispatch with no captured line.
+#[cfg(unix)]
+fn dispatch_cli_area_captured(area: &str, args: &[String]) -> (ExitCode, Option<String>) {
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
+    use std::os::unix::io::AsFd;
+
+    let mut stdout = std::io::stdout();
+    let _ = stdout.flush();
+    let Ok(saved) = nix::unistd::dup(stdout.as_fd()) else {
+        return (dispatch_cli_area(area, args), None);
+    };
+    let scratch = std::env::temp_dir().join(format!(
+        "hodei-boards-idem-{}-{}.out",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or_default()
+    ));
+    let Ok(scratch_file) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&scratch)
+    else {
+        return (dispatch_cli_area(area, args), None);
+    };
+    if nix::unistd::dup2_stdout(scratch_file.as_fd()).is_err() {
+        let _ = std::fs::remove_file(&scratch);
+        return (dispatch_cli_area(area, args), None);
+    }
+    let code = dispatch_cli_area(area, args);
+    let _ = stdout.flush();
+    drop(scratch_file);
+    let restored = nix::unistd::dup2_stdout(saved.as_fd()).is_ok();
+    let first_line = {
+        let Ok(file) = std::fs::File::open(&scratch) else {
+            let _ = std::fs::remove_file(&scratch);
+            return (code, None);
+        };
+        let mut reader = BufReader::new(file);
+        let mut line = String::new();
+        let _ = reader.by_ref().take(8192).read_line(&mut line);
+        let line = line.trim_end_matches(['\r', '\n']).to_string();
+        let _ = reader.seek(SeekFrom::Start(0));
+        if restored {
+            let mut lock = stdout.lock();
+            let _ = std::io::copy(&mut reader, &mut lock);
+            let _ = lock.flush();
+        } else if let Ok(owned) = saved.as_fd().try_clone_to_owned() {
+            let mut file = std::fs::File::from(owned);
+            let _ = std::io::copy(&mut reader, &mut file);
+            let _ = file.flush();
+        }
+        if line.is_empty() || line == "{" || line == "[" {
+            None
+        } else {
+            Some(line)
+        }
+    };
+    let _ = std::fs::remove_file(&scratch);
+    (code, first_line)
+}
+
+/// Non-unix fallback: dispatch without stdout capture.
+#[cfg(not(unix))]
+fn dispatch_cli_area_captured(area: &str, args: &[String]) -> (ExitCode, Option<String>) {
+    (dispatch_cli_area(area, args), None)
 }
 
 /// Runs one task, doc or decision command, honoring its
@@ -3664,7 +3763,10 @@ fn run_with_cli_idempotency(area: &str, rest: &[String]) -> ExitCode {
     // Personal managed projects resolve a different project than
     // the checkout the ledger lookup would open here, so their
     // commands keep the untouched dispatch (and option errors).
-    if rest.iter().any(|arg| arg == "--personal") {
+    // Both spellings bypass, so with `--personal=<slug>` the key
+    // stays an unknown option for the personal handler exactly as
+    // it does after the separate-token form: no ledger, no effect.
+    if cli_has_personal_selection(rest) {
         return dispatch_cli_area(area, rest);
     }
     let (key, cleaned) = match extract_cli_idempotency(rest) {
@@ -3677,11 +3779,34 @@ fn run_with_cli_idempotency(area: &str, rest: &[String]) -> ExitCode {
             "error: option '--idempotency-key' requires a non-empty value\nNext: pass --idempotency-key <key> with a non-empty value, or omit the option.",
         );
     }
+    // A caller that supplies a key believes the call is protected
+    // against duplicate effects; a verb outside the ledger
+    // coverage must therefore refuse before dispatching instead
+    // of silently running unprotected (for example `task
+    // execution` or `task fabric`). Accepted means protected.
     if !cli_mutation(area, &cleaned) {
-        return dispatch_cli_area(area, &cleaned);
+        let operation = cli_operation(area, &cleaned);
+        return fail(&format!(
+            "error: --idempotency-key is not supported for '{operation}' because that command is not covered by the idempotency ledger; nothing was executed.\nNext: omit --idempotency-key for this command, or use a covered mutating command (see `capabilities describe`)."
+        ));
     }
+    // `task run` has its own native key (`--key`, of which
+    // `--idempotency-key` is an alias in its parser): reinject
+    // the caller's key as `--key` so the run receipt and evidence
+    // carry the key the user asked for, and its typed native
+    // conflict stays intact beneath the ledger.
+    let dispatch_args: Vec<String> = if area == "task"
+        && cli_subcommand(&cleaned).map(|(_, token)| token).as_deref() == Some("run")
+    {
+        let mut args = cleaned.clone();
+        args.push("--key".to_string());
+        args.push(key.clone());
+        args
+    } else {
+        cleaned.clone()
+    };
     let Ok(project) = project_context() else {
-        return dispatch_cli_area(area, &cleaned);
+        return dispatch_cli_area(area, &dispatch_args);
     };
     let ledger = crate::idempotency::Ledger::for_backlog(&project.backlog_path);
     let operation = cli_operation(area, &cleaned);
@@ -3692,6 +3817,14 @@ fn run_with_cli_idempotency(area: &str, rest: &[String]) -> ExitCode {
         .cloned()
         .collect();
     let fingerprint = crate::idempotency::fingerprint(&serde_json::json!(content));
+    // Serialize lookup+dispatch+store under the ledger lock: two
+    // concurrent processes with the same scoped key must not both
+    // observe a miss and apply their effects twice. The second
+    // waits, then replays (or conflicts) on the first receipt.
+    let hold = match ledger.acquire_hold() {
+        Ok(hold) => hold,
+        Err(error) => return fail(&format!("error: idempotency ledger: {error}")),
+    };
     match ledger.lookup(&operation, &scope_actor, &key) {
         Ok(Some(found)) if found.fingerprint == fingerprint => {
             if cleaned.iter().any(|arg| arg == "--json") {
@@ -3706,6 +3839,14 @@ fn run_with_cli_idempotency(area: &str, rest: &[String]) -> ExitCode {
                         "replayed": true,
                         "result": found.result,
                     })
+                );
+            } else if let Some(first_line) = found
+                .result
+                .get("stdoutFirstLine")
+                .and_then(serde_json::Value::as_str)
+            {
+                println!(
+                    "Idempotent replay: {operation} for key '{key}' was already applied with the same content; no effects were applied again. Original result: {first_line}"
                 );
             } else {
                 println!(
@@ -3724,16 +3865,20 @@ fn run_with_cli_idempotency(area: &str, rest: &[String]) -> ExitCode {
         Ok(None) => {}
         Err(error) => return fail(&format!("error: idempotency ledger: {error}")),
     }
-    let code = dispatch_cli_area(area, &cleaned);
+    let (code, first_line) = dispatch_cli_area_captured(area, &dispatch_args);
     if code == ExitCode::SUCCESS {
+        let mut result = serde_json::json!({"summary": "completed"});
+        if let Some(first_line) = first_line {
+            result["stdoutFirstLine"] = serde_json::json!(first_line);
+        }
         let record = crate::idempotency::Record {
             operation,
             scope_actor,
             key,
             fingerprint,
-            result: serde_json::json!({"summary": "completed"}),
+            result,
         };
-        if let Err(error) = ledger.store(&record) {
+        if let Err(error) = ledger.store_locked(&record, &hold) {
             eprintln!(
                 "warning: the command completed but its idempotency receipt could not be recorded ({error}); do not retry blindly with the same key"
             );
@@ -16159,7 +16304,7 @@ fn task_fabric_cmd(args: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::render_active_project_plain;
+    use super::{cli_actor_scope, cli_has_personal_selection, render_active_project_plain};
     use hodei_boards_backlog::workspace::{
         ActiveProjectExplanation, ACTIVE_PROJECT_SCHEMA_VERSION,
     };
@@ -16175,6 +16320,45 @@ mod tests {
             candidates: Vec::new(),
             truncated,
         }
+    }
+
+    #[test]
+    fn cli_actor_scope_covers_producer_and_inline_forms() {
+        let owned =
+            |args: &[&str]| -> Vec<String> { args.iter().map(|arg| (*arg).to_string()).collect() };
+        assert_eq!(
+            cli_actor_scope(&owned(&["task", "claim", "TASK-1", "--actor", "Alice"])),
+            "alice"
+        );
+        assert_eq!(cli_actor_scope(&owned(&["--actor=@Alice"])), "alice");
+        assert_eq!(cli_actor_scope(&owned(&["--accept-by", "Bob"])), "bob");
+        assert_eq!(cli_actor_scope(&owned(&["--accept-by=Bob"])), "bob");
+        assert_eq!(cli_actor_scope(&owned(&["--producer", "Probe"])), "probe");
+        assert_eq!(cli_actor_scope(&owned(&["--producer=Probe"])), "probe");
+        assert_eq!(cli_actor_scope(&owned(&["task", "create", "T"])), "");
+    }
+
+    #[test]
+    fn personal_selection_detection_covers_both_spellings() {
+        let owned =
+            |args: &[&str]| -> Vec<String> { args.iter().map(|arg| (*arg).to_string()).collect() };
+        assert!(cli_has_personal_selection(&owned(&[
+            "create",
+            "T",
+            "--personal",
+            "slug",
+        ])));
+        assert!(cli_has_personal_selection(&owned(&[
+            "create",
+            "T",
+            "--personal=slug",
+        ])));
+        assert!(!cli_has_personal_selection(&owned(&[
+            "create",
+            "T",
+            "--personalized",
+        ])));
+        assert!(!cli_has_personal_selection(&owned(&["create", "T"])));
     }
 
     #[test]

@@ -15,6 +15,132 @@ async fn rejects_requests_from_an_untrusted_authority() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+/// One keyed mutation over a raw socket, for layer-order tests
+/// the shared `request` helper (no `Idempotency-Key` header)
+/// cannot express.
+fn keyed_request(
+    address: SocketAddr,
+    path: &str,
+    body: &str,
+    host: &str,
+    key: &str,
+) -> (u16, String) {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(address).expect("connect");
+    let raw = format!(
+        "POST {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Type: application/json\r\nIdempotency-Key: {key}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(raw.as_bytes()).expect("write");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .unwrap_or((response.as_str(), ""));
+    let status = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .unwrap_or(0);
+    (status, body.to_string())
+}
+
+fn task_count(root: &Path) -> usize {
+    std::fs::read_dir(root.join("backlog/tasks"))
+        .expect("tasks dir")
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "md"))
+        .count()
+}
+
+/// The host guard layers outside idempotency: a bad authority
+/// gets 403 before any replay can serve the recorded body and
+/// before a fresh key can create or register anything. If the
+/// layers were reordered, the bad-host replay would leak the
+/// original 201 body and this test would fail.
+#[tokio::test(flavor = "multi_thread")]
+async fn idempotency_never_serves_or_records_behind_failed_host_guard() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let body = r#"{"title":"AxumOrderGuard"}"#;
+    let (status, created) =
+        keyed_request(address, "/api/tasks", body, "127.0.0.1", "axum-order-k1");
+    assert_eq!(status, 201, "good-host create: {created}");
+    assert!(created.contains("TASK-1"), "{created}");
+    assert_eq!(task_count(&root), 1);
+
+    let (status, leaked) =
+        keyed_request(address, "/api/tasks", body, "evil.example", "axum-order-k1");
+    assert_eq!(status, 403, "bad-host replay must be refused: {leaked}");
+    assert!(
+        !leaked.contains("TASK-1"),
+        "the host guard must refuse before idempotent replay can serve data: {leaked}"
+    );
+    assert_eq!(task_count(&root), 1);
+
+    let (status, refused) = keyed_request(
+        address,
+        "/api/tasks",
+        r#"{"title":"AxumOrderOther"}"#,
+        "evil.example",
+        "axum-order-k2",
+    );
+    assert_eq!(status, 403, "bad-host fresh key must be refused: {refused}");
+    assert_eq!(task_count(&root), 1, "the refused call created nothing");
+    let ledger =
+        std::fs::read_to_string(root.join("backlog/.idempotency/ledger.jsonl")).unwrap_or_default();
+    assert!(
+        ledger.contains("axum-order-k1") && !ledger.contains("axum-order-k2"),
+        "the refused fresh key must not be recorded: {ledger}"
+    );
+
+    let (status, replayed) =
+        keyed_request(address, "/api/tasks", body, "127.0.0.1", "axum-order-k1");
+    assert_eq!(status, 201, "good-host replay: {replayed}");
+    assert_eq!(
+        replayed, created,
+        "the good-host replay serves the original body"
+    );
+    assert_eq!(task_count(&root), 1);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// The query string is part of the fingerprinted content: the
+/// same key and body against a different query conflicts instead
+/// of replaying the first response.
+#[tokio::test(flavor = "multi_thread")]
+async fn idempotency_fingerprint_includes_the_query_string() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let body = r#"{"title":"QueryFingerprint"}"#;
+    let (status, created) =
+        keyed_request(address, "/api/tasks?probe=a", body, "127.0.0.1", "query-k1");
+    assert_eq!(status, 201, "first query create: {created}");
+    assert_eq!(task_count(&root), 1);
+
+    let (status, conflict) =
+        keyed_request(address, "/api/tasks?probe=b", body, "127.0.0.1", "query-k1");
+    assert_eq!(
+        status, 409,
+        "a different query under one key must conflict: {conflict}"
+    );
+    assert!(
+        conflict.contains("IDEMPOTENCY_CONFLICT"),
+        "the conflict must be typed: {conflict}"
+    );
+    assert_eq!(task_count(&root), 1, "the conflict applied nothing");
+
+    let (status, replayed) =
+        keyed_request(address, "/api/tasks?probe=a", body, "127.0.0.1", "query-k1");
+    assert_eq!(status, 201, "same query replays: {replayed}");
+    assert_eq!(replayed, created);
+    assert_eq!(task_count(&root), 1);
+    std::fs::remove_dir_all(&root).ok();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_project_file_stays_inside_the_project() {
     let root = fixture_root();

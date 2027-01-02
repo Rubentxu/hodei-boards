@@ -350,6 +350,12 @@ fn dispatch_with_idempotency(
     let scope_actor = crate::idempotency::actor_scope(args);
     let fingerprint = crate::idempotency::fingerprint_without_key(args);
     let ledger = crate::idempotency::Ledger::for_backlog(&project.backlog_path);
+    // Serialize lookup+dispatch+store under the ledger lock so
+    // concurrent calls with the same scoped key cannot both pass
+    // the lookup and apply their effects twice.
+    let hold = ledger
+        .acquire_hold()
+        .map_err(|error| ToolFailure::Tool(format!("idempotency ledger: {error}")))?;
     match ledger.lookup(&operation, &scope_actor, key) {
         Ok(Some(found)) if found.fingerprint == fingerprint => return Ok(found.result),
         Ok(Some(_)) => {
@@ -378,7 +384,7 @@ fn dispatch_with_idempotency(
             fingerprint,
             result: result.clone(),
         };
-        ledger.store(&record).map_err(|error| {
+        ledger.store_locked(&record, &hold).map_err(|error| {
             ToolFailure::Tool(format!(
                 "mutation applied but its idempotency receipt could not be recorded ({error}); do not retry blindly with the same key"
             ))

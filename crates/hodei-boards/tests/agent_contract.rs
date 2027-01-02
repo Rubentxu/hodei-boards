@@ -412,6 +412,12 @@ fn cli_retry_key_replays_without_duplicating_and_conflicts_closed() {
         "retry must replay, not reapply: {}",
         String::from_utf8_lossy(&replayed.stdout)
     );
+    assert!(
+        String::from_utf8_lossy(&replayed.stdout)
+            .contains("Original result: Created task TASK-1"),
+        "the replay must hand back the original first line so a caller that lost the first response learns what was created: {}",
+        String::from_utf8_lossy(&replayed.stdout)
+    );
     assert_eq!(task_files(&root), 1, "one retry, one task");
 
     let conflict = run_cli(
@@ -514,5 +520,236 @@ async fn http_idempotency_key_replays_and_conflicts_closed() {
     assert_eq!(conflict.0, StatusCode::CONFLICT, "{conflict:?}");
     assert_eq!(conflict.1["code"], json!("IDEMPOTENCY_CONFLICT"));
     assert_eq!(task_files(&root), 1, "the conflict applied nothing");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+fn output_text(output: &std::process::Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+/// Two CLI processes racing with the same scoped key must apply
+/// one effect: the loser waits under the ledger lock, then
+/// replays the winner's receipt (with its original first line)
+/// instead of creating a second task.
+#[test]
+fn cli_concurrent_same_key_applies_one_effect() {
+    let root = project(&temporary("cli-race"));
+    let root_ref = &root;
+    let outputs: Vec<std::process::Output> = std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            run_cli(
+                root_ref,
+                &[
+                    "task",
+                    "create",
+                    "Race task",
+                    "--idempotency-key",
+                    "cli-race-1",
+                ],
+            )
+        });
+        let second = scope.spawn(|| {
+            run_cli(
+                root_ref,
+                &[
+                    "task",
+                    "create",
+                    "Race task",
+                    "--idempotency-key",
+                    "cli-race-1",
+                ],
+            )
+        });
+        vec![
+            first.join().expect("first racer"),
+            second.join().expect("second racer"),
+        ]
+    });
+    assert!(
+        outputs.iter().all(|output| output.status.success()),
+        "both racers must succeed (apply or replay): {:?}",
+        outputs.iter().map(output_text).collect::<Vec<_>>()
+    );
+    assert_eq!(task_files(&root), 1, "one raced key, one task");
+    let texts: Vec<String> = outputs.iter().map(output_text).collect();
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|text| text.starts_with("Created task TASK-1"))
+            .count(),
+        1,
+        "exactly one racer creates the task (the loser only quotes it in its replay): {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text.contains("Idempotent replay")
+            && text.contains("Original result: Created task TASK-1")),
+        "the losing racer replays the original result: {texts:?}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// Key-contract corrections on the CLI surface: a key on a verb
+/// the ledger does not cover refuses before dispatching, the
+/// native `task run` key survives the wrapper, and the
+/// `--personal=<slug>` spelling bypasses the wrapper exactly
+/// like the separate-token form.
+#[test]
+fn cli_key_contract_corrections() {
+    let root = project(&temporary("cli-contract"));
+    let created = run_cli(
+        &root,
+        &[
+            "task",
+            "create",
+            "Contract task",
+            "--ac",
+            "Criterion one",
+            "--idempotency-key",
+            "contract-create-1",
+        ],
+    );
+    assert!(
+        created.status.success(),
+        "create failed: {}",
+        output_text(&created)
+    );
+    assert_eq!(task_files(&root), 1);
+
+    // Uncovered verbs refuse the key before dispatching: nothing
+    // executes (the fabric verb would otherwise fail later with
+    // its own mapping error, and execution would silently apply).
+    for args in [
+        vec![
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--idempotency-key",
+            "exec-k1",
+        ],
+        vec![
+            "task",
+            "fabric",
+            "register",
+            "TASK-1",
+            "--request",
+            "req-1",
+            "--idempotency-key",
+            "fab-k1",
+        ],
+    ] {
+        let refused = run_cli(&root, &args);
+        assert!(!refused.status.success(), "must refuse: {args:?}");
+        let text = output_text(&refused);
+        assert!(
+            text.contains("not covered by the idempotency ledger")
+                && text.contains("nothing was executed"),
+            "the refusal must name the uncovered key and that nothing ran: {text}"
+        );
+    }
+    let ledger =
+        std::fs::read_to_string(root.join("backlog/.idempotency/ledger.jsonl")).unwrap_or_default();
+    assert!(
+        !ledger.contains("exec-k1") && !ledger.contains("fab-k1"),
+        "refused verbs record no receipt: {ledger}"
+    );
+
+    // `task run` keeps the caller's key natively: the receipt
+    // line carries it, and the replay hands that line back.
+    let first = run_cli(
+        &root,
+        &[
+            "task",
+            "run",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--command",
+            "true",
+            "--authorize-local",
+            "--idempotency-key",
+            "run-key-1",
+            "--producer",
+            "probe",
+        ],
+    );
+    assert!(
+        first.status.success(),
+        "run failed: {}",
+        output_text(&first)
+    );
+    let first_text = String::from_utf8_lossy(&first.stdout).to_string();
+    assert!(
+        first_text.contains("key=run-key-1"),
+        "the run receipt must carry the caller's key, not a derived one: {first_text}"
+    );
+    let replayed = run_cli(
+        &root,
+        &[
+            "task",
+            "run",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--command",
+            "true",
+            "--authorize-local",
+            "--idempotency-key",
+            "run-key-1",
+            "--producer",
+            "probe",
+        ],
+    );
+    assert!(
+        replayed.status.success(),
+        "run replay failed: {}",
+        output_text(&replayed)
+    );
+    let replay_text = String::from_utf8_lossy(&replayed.stdout).to_string();
+    assert!(
+        replay_text.contains("Idempotent replay") && replay_text.contains("key=run-key-1"),
+        "the run replay must return the original receipt line: {replay_text}"
+    );
+
+    // `--personal=<slug>` bypasses the wrapper: the key reaches
+    // the personal handler as an unknown option and nothing is
+    // created in this checkout.
+    let personal = run_cli(
+        &root,
+        &[
+            "task",
+            "create",
+            "Personal task",
+            "--personal=nosuchslug",
+            "--idempotency-key",
+            "personal-k1",
+        ],
+    );
+    assert!(
+        !personal.status.success(),
+        "personal bypass must not succeed here"
+    );
+    let personal_text = output_text(&personal);
+    assert!(
+        personal_text.contains("--idempotency-key"),
+        "with the inline personal form the key is left for the personal parser, not extracted: {personal_text}"
+    );
+    assert_eq!(
+        task_files(&root),
+        1,
+        "the personal call created nothing here"
+    );
+    let ledger =
+        std::fs::read_to_string(root.join("backlog/.idempotency/ledger.jsonl")).unwrap_or_default();
+    assert!(
+        !ledger.contains("personal-k1"),
+        "the bypassed call records no checkout receipt: {ledger}"
+    );
     std::fs::remove_dir_all(&root).ok();
 }

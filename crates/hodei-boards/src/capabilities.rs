@@ -1784,11 +1784,15 @@ fn check_annotation_hints(
 /// computed over explicit inputs so tests can feed synthetic
 /// drift: every MCP tool of a capability and every WebMCP
 /// descriptor must publish the three hints the capability implies,
-/// and every catalog WebMCP alias must have a descriptor.
+/// every catalog WebMCP alias must have a descriptor, no announced
+/// MCP or WebMCP tool may lack a declaring capability, and every
+/// inline workspace tool (which no catalog capability declares)
+/// must still publish the three hints explicitly.
 fn annotation_conflicts_in(
     capabilities: &[Capability],
     mcp_annotations: &std::collections::BTreeMap<String, Value>,
     webmcp_annotations: &std::collections::BTreeMap<String, Value>,
+    workspace_annotations: &std::collections::BTreeMap<String, Value>,
 ) -> Vec<String> {
     let mut conflicts = Vec::new();
     for capability in capabilities {
@@ -1823,6 +1827,23 @@ fn annotation_conflicts_in(
             ));
         }
     }
+    for tool in mcp_annotations.keys() {
+        if !capabilities
+            .iter()
+            .any(|capability| capability.mcp_tool == Some(tool.as_str()))
+        {
+            conflicts.push(format!(
+                "mcp tool '{tool}' publishes annotations but no catalog capability declares it"
+            ));
+        }
+    }
+    for (tool, annotations) in workspace_annotations {
+        for hint in ["readOnlyHint", "destructiveHint", "idempotentHint"] {
+            if annotations.get(hint).and_then(Value::as_bool).is_none() {
+                conflicts.push(format!("workspace tool '{tool}' does not publish {hint}"));
+            }
+        }
+    }
     conflicts
 }
 
@@ -1855,7 +1876,24 @@ pub fn annotation_conflicts() -> Vec<String> {
             );
         }
     }
-    annotation_conflicts_in(catalog(), &mcp_annotations, &webmcp_annotations)
+    let mut workspace_annotations = std::collections::BTreeMap::new();
+    let workspace_tools = crate::mcp::tools::list_workspace_tools();
+    if let Some(tools) = workspace_tools.get("tools").and_then(Value::as_array) {
+        for entry in tools {
+            if let Some(name) = entry.get("name").and_then(Value::as_str) {
+                workspace_annotations.insert(
+                    name.to_string(),
+                    entry.get("annotations").cloned().unwrap_or(Value::Null),
+                );
+            }
+        }
+    }
+    annotation_conflicts_in(
+        catalog(),
+        &mcp_annotations,
+        &webmcp_annotations,
+        &workspace_annotations,
+    )
 }
 
 /// Renders the full capability schema document: every catalogued
@@ -3713,7 +3751,18 @@ mod tests {
             "synthetic_web_tool".to_string(),
             json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}),
         );
-        let conflicts = annotation_conflicts_in(&[capability.clone()], &mcp, &web);
+        let mut orphan_mcp = mcp.clone();
+        orphan_mcp.insert(
+            "orphan_tool".to_string(),
+            json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}),
+        );
+        let mut workspace = std::collections::BTreeMap::new();
+        workspace.insert(
+            "workspace_synthetic".to_string(),
+            json!({"readOnlyHint": true}),
+        );
+        let conflicts =
+            annotation_conflicts_in(&[capability.clone()], &orphan_mcp, &web, &workspace);
         assert!(
             conflicts
                 .iter()
@@ -3732,6 +3781,17 @@ mod tests {
                 .any(|line| line.contains("synthetic_web_tool") && line.contains("idempotentHint=true")),
             "{conflicts:?}"
         );
+        assert!(
+            conflicts.iter().any(|line| line.contains("orphan_tool")
+                && line.contains("no catalog capability declares it")),
+            "an announced MCP tool without a declaring capability must be named: {conflicts:?}"
+        );
+        assert!(
+            conflicts.iter().any(
+                |line| line.contains("workspace_synthetic") && line.contains("destructiveHint")
+            ),
+            "an inline workspace tool missing a hint must be named: {conflicts:?}"
+        );
 
         let mut fixed_mcp = std::collections::BTreeMap::new();
         fixed_mcp.insert("synthetic_tool".to_string(), expected_annotations(&capability));
@@ -3740,8 +3800,13 @@ mod tests {
             "synthetic_web_tool".to_string(),
             expected_annotations(&capability),
         );
+        let mut fixed_workspace = std::collections::BTreeMap::new();
+        fixed_workspace.insert(
+            "workspace_synthetic".to_string(),
+            json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}),
+        );
         assert_eq!(
-            annotation_conflicts_in(&[capability], &fixed_mcp, &fixed_web),
+            annotation_conflicts_in(&[capability], &fixed_mcp, &fixed_web, &fixed_workspace),
             Vec::<String>::new()
         );
     }
