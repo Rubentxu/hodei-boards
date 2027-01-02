@@ -13,8 +13,10 @@
 //! records, and no stored byte is rewritten when a revision
 //! moves. A verdict whose anchor no longer matches is presented
 //! as stale and never authorizes closure; even a current
-//! approval only *authorizes* and never closes the task by
-//! itself.
+//! approval only *authorizes* — and only while the sealed
+//! package carries no open blocker (see
+//! [`ReviewVerdictView::authorizes_close`]) — and never closes
+//! the task by itself.
 //!
 //! The review package is a projection over the dossier planes
 //! (native criteria, observed executions and receipts, open
@@ -770,9 +772,23 @@ pub struct ReviewVerdictView {
     /// Stable freshness reason codes.
     pub stale_reasons: Vec<String>,
     /// Whether this verdict currently authorizes closure: an
-    /// approval over a still-current anchor. A stale or
-    /// unknown approval never authorizes, and even a current
-    /// approval never closes the task by itself.
+    /// approval over a still-current anchor whose sealed
+    /// package carries no open blocker. Blockers are exactly
+    /// what the sealed package itself models: still-open
+    /// questions, package conflicts other than historical
+    /// `evidence-stale` entries (stale evidence of a superseded
+    /// criterion text accredits nothing new, but current
+    /// fulfillment is modeled separately and history never
+    /// blocks by itself), and criteria that are unchecked or
+    /// not fulfilled by verified support. Declared coverage
+    /// limits and criterion gaps are explanatory and never
+    /// block by themselves. Gates not modeled in the package
+    /// (dependency readiness, claims, coverage limits) stay
+    /// out of this signal; the name is scoped to freshness,
+    /// verdict and modeled blockers. A stale or unknown
+    /// approval never authorizes, a verdict whose session
+    /// package is missing never authorizes, and even an
+    /// authorizing approval never closes the task by itself.
     pub authorizes_close: bool,
 }
 
@@ -793,6 +809,27 @@ pub struct ReviewShow {
     pub verdicts: Vec<ReviewVerdictView>,
     /// Fingerprint of the latest session package, when any.
     pub latest_package_fingerprint: Option<String>,
+}
+
+/// Whether a sealed package still carries an open blocker,
+/// derived only from fields the package itself models: open
+/// questions, conflicts other than historical `evidence-stale`
+/// entries, and criteria unchecked or without verified
+/// support. Unknown future conflict kinds fail closed (they
+/// block); only the historical stale-evidence kind is exempt,
+/// because it stays in the tray forever for a superseded
+/// criterion text while current fulfillment is modeled by the
+/// current criteria and their own pending conflicts.
+fn package_has_open_blockers(package: &ReviewPackage) -> bool {
+    !package.open_questions.is_empty()
+        || package
+            .conflicts
+            .iter()
+            .any(|conflict| conflict.kind != crate::INTERVENTION_EVIDENCE_STALE)
+        || package
+            .criteria
+            .iter()
+            .any(|criterion| !criterion.checked || !criterion.fulfilled_by_verified_support)
 }
 
 /// Derives the consultation view from stored records and the
@@ -830,6 +867,16 @@ pub fn build_show(
         .iter()
         .map(|verdict| {
             let assessment = assess_freshness(&verdict.anchor, &current);
+            // Fail closed when the dictated session (and with
+            // it the sealed package) is missing: unblocked
+            // cannot be proven without the package.
+            let blocked = match sessions
+                .iter()
+                .find(|session| session.id == verdict.session_id)
+            {
+                Some(session) => package_has_open_blockers(&session.package),
+                None => true,
+            };
             ReviewVerdictView {
                 id: verdict.id.clone(),
                 session_id: verdict.session_id.clone(),
@@ -839,7 +886,8 @@ pub fn build_show(
                 reason: verdict.reason.clone(),
                 recorded_at_unix: verdict.recorded_at_unix,
                 authorizes_close: verdict.verdict == ReviewVerdict::Approve
-                    && assessment.state == FreshnessState::Current,
+                    && assessment.state == FreshnessState::Current
+                    && !blocked,
                 freshness: assessment.state,
                 stale_reasons: assessment.reasons,
             }
@@ -1048,15 +1096,17 @@ mod tests {
                 index: 1,
                 hash: crate::criterion_identity("First criterion holds"),
                 text: "First criterion holds".to_string(),
-                checked: false,
-                fulfilled_by_verified_support: false,
-                support_record_ids: Vec::new(),
-                gaps: vec![PackageGap {
-                    code: "no-evidence".to_string(),
-                    explanation: "nothing recorded".to_string(),
-                }],
+                checked: true,
+                fulfilled_by_verified_support: true,
+                support_record_ids: vec!["ev-1".to_string()],
+                gaps: Vec::new(),
             }],
-            evidence: Vec::new(),
+            evidence: vec![PackageEvidence {
+                record_id: "ev-1".to_string(),
+                criterion_hash: crate::criterion_identity("First criterion holds"),
+                derived_state: "verified".to_string(),
+                freshness: "current".to_string(),
+            }],
             receipts: Vec::new(),
             open_questions: Vec::new(),
             conflicts: Vec::new(),
@@ -1068,7 +1118,7 @@ mod tests {
                 worktree_dirty: Some(false),
                 changed_files: Vec::new(),
                 changed_files_truncated: false,
-                criteria_checked: 0,
+                criteria_checked: 1,
                 criteria_total: 1,
             },
         }
@@ -1239,5 +1289,90 @@ mod tests {
             stale.verdicts[0].stale_reasons,
             vec!["task_revision_changed"]
         );
+    }
+
+    #[test]
+    fn fresh_approval_over_blocked_package_authorizes_nothing() {
+        // Goldfish probe shape: one open question, three open
+        // conflicts, no verified evidence and an unchecked,
+        // unfulfilled criterion still approved fresh.
+        let anchored = anchor();
+        let mut input = package_input(anchored.clone());
+        input.criteria[0].checked = false;
+        input.criteria[0].fulfilled_by_verified_support = false;
+        input.criteria[0].support_record_ids = Vec::new();
+        input.criteria[0].gaps = vec![PackageGap {
+            code: "missing".to_string(),
+            explanation: "nothing recorded".to_string(),
+        }];
+        input.evidence = Vec::new();
+        input.open_questions = vec![PackageQuestion {
+            index: 1,
+            created_date: "2026-01-01".to_string(),
+        }];
+        let conflict = |id: &str, kind: &str, cause_code: &str| PackageConflict {
+            id: id.to_string(),
+            kind: kind.to_string(),
+            cause_code: cause_code.to_string(),
+            cause: "cause".to_string(),
+            next_action: "next".to_string(),
+            criterion_hash: None,
+            revision: None,
+        };
+        input.conflicts = vec![
+            conflict("int-1", "evidence-pending", "evidence-pending"),
+            conflict("int-2", "evidence-pending", "evidence-pending"),
+            conflict("int-3", "question-open", "question-open"),
+        ];
+        let package = build_package(input);
+        let sessions = vec![ReviewSessionRecord {
+            id: "rev-1".to_string(),
+            task_id: anchored.task_id.clone(),
+            anchor: anchored.clone(),
+            opened_by: "alice".to_string(),
+            opened_at_unix: 100,
+            package,
+        }];
+        let verdicts = vec![verdict_record(
+            "verdict-1",
+            "rev-1",
+            anchored.clone(),
+            ReviewVerdict::Approve,
+        )];
+        let shown = build_show(anchored, &sessions, &verdicts);
+        assert_eq!(shown.verdicts[0].freshness, FreshnessState::Current);
+        assert!(!shown.verdicts[0].authorizes_close);
+    }
+
+    #[test]
+    fn historical_evidence_stale_conflict_alone_does_not_block() {
+        let anchored = anchor();
+        let mut input = package_input(anchored.clone());
+        input.conflicts = vec![PackageConflict {
+            id: "int-1".to_string(),
+            kind: crate::INTERVENTION_EVIDENCE_STALE.to_string(),
+            cause_code: "criterion-stale".to_string(),
+            cause: "historical evidence".to_string(),
+            next_action: "history stays attached to its own hash".to_string(),
+            criterion_hash: Some(crate::criterion_identity("Superseded text")),
+            revision: None,
+        }];
+        let sessions = vec![ReviewSessionRecord {
+            id: "rev-1".to_string(),
+            task_id: anchored.task_id.clone(),
+            anchor: anchored.clone(),
+            opened_by: "alice".to_string(),
+            opened_at_unix: 100,
+            package: build_package(input),
+        }];
+        let verdicts = vec![verdict_record(
+            "verdict-1",
+            "rev-1",
+            anchored.clone(),
+            ReviewVerdict::Approve,
+        )];
+        let shown = build_show(anchored, &sessions, &verdicts);
+        assert_eq!(shown.verdicts[0].freshness, FreshnessState::Current);
+        assert!(shown.verdicts[0].authorizes_close);
     }
 }
