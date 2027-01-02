@@ -27,8 +27,9 @@
 //! `migrate` (versioned schema), `leases`
 //! (locked lease reads, fencing check and CAS takeover),
 //! `operations` (operation rows, queue queries and operational
-//! receipts), `audit` (outbox rows) and `projection` (confirmed
-//! heads and projection rebuild/clear/queries). This module keeps
+//! receipts), `audit` (outbox rows), `projection` (confirmed
+//! heads and projection rebuild/clear/queries) and `events`
+//! (the durable hosted journal pages of schema version 3). This module keeps
 //! the public facade: the store type plus the `OperationStore`
 //! implementation, which coordinates each transaction (begin,
 //! ordered helper calls on that transaction, commit) so a journal
@@ -40,6 +41,7 @@
 mod audit;
 mod connection;
 pub mod cut;
+mod events;
 mod leases;
 pub mod migrate;
 mod operations;
@@ -55,6 +57,10 @@ use audit::{
 use connection::{backend, parse_options, require_verified_tls};
 
 pub use cut::CommonCut;
+pub use events::{
+    HostedJournalEventInput, HostedJournalEventKind, HostedJournalPage,
+    MAX_HOSTED_JOURNAL_PAGE_SIZE,
+};
 use leases::{acquire_writer_on, check_writer, lease_on};
 pub use migrate::{Readiness, CURRENT_SCHEMA_VERSION, MIGRATION_ADVISORY_LOCK_KEY};
 use operations::{

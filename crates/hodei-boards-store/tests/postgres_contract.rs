@@ -23,6 +23,8 @@ async fn fresh_pool(url: &str) -> sqlx::PgPool {
     // The suites assume an empty store; drop any leftovers from a
     // previous aborted run against the same database.
     for table in [
+        "hosted_journal_events",
+        "hosted_journal_counters",
         "schema_migrations",
         "audit_outbox",
         "projection_entries",

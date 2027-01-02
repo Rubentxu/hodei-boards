@@ -15,7 +15,10 @@
 //! the two `ADD COLUMN IF NOT EXISTS` repairs), so a database created
 //! before versioning adopts version 1 without touching its rows and
 //! then upgrades normally. Version 2 only adds indexes over columns
-//! that already exist; it never rewrites journal rows.
+//! that already exist; it never rewrites journal rows. Version 3
+//! adds the hosted journal event tables read by
+//! [`super::PgOperationStore::hosted_journal_page`]; it creates new
+//! empty tables and never rewrites existing rows.
 
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection, PgPool, Row};
@@ -28,7 +31,7 @@ use crate::journal::OpStoreError;
 pub const MIGRATION_ADVISORY_LOCK_KEY: i64 = 0x4844_4232_3836;
 
 /// Highest schema version this build understands and requires.
-pub const CURRENT_SCHEMA_VERSION: i32 = 2;
+pub const CURRENT_SCHEMA_VERSION: i32 = 3;
 
 const SCHEMA_MIGRATIONS_DDL: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
@@ -157,6 +160,27 @@ pub const MIGRATIONS: &[Migration] = &[
         statements: &[
             "CREATE INDEX IF NOT EXISTS idx_operations_source_ref_state ON operations (source_key, ref_name, state)",
             "CREATE INDEX IF NOT EXISTS idx_audit_outbox_pending ON audit_outbox (delivered, seq)",
+        ],
+    },
+    Migration {
+        version: 3,
+        name: "hosted-journal-events",
+        statements: &[
+            "CREATE TABLE IF NOT EXISTS hosted_journal_counters (
+                source_key TEXT NOT NULL,
+                ref_name TEXT NOT NULL,
+                last_sequence BIGINT NOT NULL DEFAULT 0,
+                PRIMARY KEY (source_key, ref_name)
+            )",
+            "CREATE TABLE IF NOT EXISTS hosted_journal_events (
+                source_key TEXT NOT NULL,
+                ref_name TEXT NOT NULL,
+                sequence BIGINT NOT NULL,
+                item_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                content TEXT,
+                PRIMARY KEY (source_key, ref_name, sequence)
+            )",
         ],
     },
 ];
@@ -833,6 +857,10 @@ mod tests {
             2,
             "225bbcc5f4a69c539899547883bcdf85c69c8365ec1169a8a754743cb63dd82a",
         ),
+        (
+            3,
+            "7c9e7775e87c98c062bab96082cc3d4331f061c054b5d3715df146d9915f4713",
+        ),
     ];
 
     #[test]
@@ -901,7 +929,7 @@ mod tests {
         assert!(matches!(
             build_plan(recorded_prefix(MIGRATIONS.len()), 1),
             Err(OpStoreError::SchemaNotReady {
-                found_version: 2,
+                found_version: CURRENT_SCHEMA_VERSION,
                 expected_version: 1
             })
         ));

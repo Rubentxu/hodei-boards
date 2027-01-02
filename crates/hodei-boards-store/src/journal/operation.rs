@@ -216,6 +216,18 @@ pub enum OpStoreError {
         /// Confirmed ref value recorded in the journal.
         found_ref_value: Option<String>,
     },
+    /// The presented hosted journal cursor is malformed, tampered,
+    /// or bound to another source or ref. The failure is uniform:
+    /// it carries no source, ref or sequence, and nothing was read.
+    InvalidJournalCursor,
+    /// The presented hosted journal cursor precedes the retained
+    /// window, so events it had not consumed are no longer held:
+    /// the caller must resynchronize from a full snapshot. The
+    /// refused read discarded nothing.
+    JournalCursorExpired {
+        /// First sequence still retained for the requested scope.
+        earliest_available: u64,
+    },
     /// The SQL backend failed.
     Backend(String),
 }
@@ -299,6 +311,13 @@ impl fmt::Display for OpStoreError {
             } => write!(
                 f,
                 "journal revision for {source_key} ref {ref_name} is discordant with the bound common cut: expected commit {expected_commit:?} ref {expected_ref_value:?}, found commit {found_commit:?} ref {found_ref_value:?}; refusing to write"
+            ),
+            Self::InvalidJournalCursor => write!(f, "invalid hosted journal cursor"),
+            Self::JournalCursorExpired {
+                earliest_available,
+            } => write!(
+                f,
+                "hosted journal cursor precedes the retained window (earliest available sequence {earliest_available}); resynchronize required"
             ),
             Self::Backend(message) => write!(f, "operation store backend failed: {message}"),
         }

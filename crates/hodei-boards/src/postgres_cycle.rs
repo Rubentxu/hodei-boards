@@ -788,7 +788,9 @@ mod hosted_tests {
         };
         let plain = render_readiness_plain("observe", "observation", &behind);
         assert!(plain.contains("state=SchemaBehind ready=false"));
-        assert!(plain.contains("foundVersion=1 expectedVersion=2"));
+        assert!(plain.contains(&format!(
+            "foundVersion=1 expectedVersion={CURRENT_SCHEMA_VERSION}"
+        )));
         assert!(plain.contains("recovery: run `hodei-boards postgres migrate`"));
         let json = readiness_json_value(
             "hodei-boards.postgres-observe@1",

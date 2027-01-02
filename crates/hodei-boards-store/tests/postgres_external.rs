@@ -10,7 +10,7 @@
 //!
 //! Phases, in order (one sequential test because phases share the
 //! database): clean install + role separation + runtime write;
-//! incomplete migration blocks the runtime; v1 -> v2 upgrade keeps
+//! incomplete migration blocks the runtime; v1 -> current upgrade keeps
 //! data and reconciles a prepared operation; pre-versioning legacy
 //! adoption; exclusive migrator under the advisory lock; write gate
 //! after a mid-flight downgrade and connection loss; concurrent
@@ -35,7 +35,9 @@ const SRC: &str = "hrn:hodei:boards:global:acme:BacklogSource/hdb286-external";
 // instances receive real secrets from the operator (roles.sql).
 const MIGRATOR_PW: &str = "hdb286-migrator-test-pw";
 const RUNTIME_PW: &str = "hdb286-runtime-test-pw";
-const TABLES: [&str; 8] = [
+const TABLES: [&str; 10] = [
+    "hosted_journal_events",
+    "hosted_journal_counters",
     "schema_migrations",
     "audit_outbox",
     "projection_entries",
@@ -306,7 +308,11 @@ async fn phase_clean_install(admin: &sqlx::PgPool, admin_raw: &str) {
     assert_eq!(migrator.schema_version(), CURRENT_SCHEMA_VERSION);
     assert!(!migrator.is_runtime());
     let rows = recorded_rows(admin).await;
-    assert_eq!(rows.len(), 2, "versions 1 and 2 recorded: {rows:?}");
+    assert_eq!(
+        rows.len(),
+        MIGRATIONS.len(),
+        "every planned version recorded: {rows:?}"
+    );
     for (version, checksum) in &rows {
         let planned = MIGRATIONS
             .iter()
@@ -329,7 +335,7 @@ async fn phase_clean_install(admin: &sqlx::PgPool, admin_raw: &str) {
         migrate::migrate(&migrator_pool).await.expect("remigrate"),
         CURRENT_SCHEMA_VERSION
     );
-    assert_eq!(recorded_rows(admin).await.len(), 2);
+    assert_eq!(recorded_rows(admin).await.len(), MIGRATIONS.len());
 
     grant_runtime_dml(admin).await;
 
@@ -415,7 +421,7 @@ async fn phase_incomplete_blocks_runtime(admin: &sqlx::PgPool, admin_raw: &str) 
             error,
             OpStoreError::SchemaNotReady {
                 found_version: 1,
-                expected_version: 2
+                expected_version: CURRENT_SCHEMA_VERSION
             }
         ),
         "unexpected error: {error:?}"
@@ -455,12 +461,12 @@ async fn phase_incomplete_blocks_runtime(admin: &sqlx::PgPool, admin_raw: &str) 
         error,
         OpStoreError::SchemaNotReady {
             found_version: 0,
-            expected_version: 2
+            expected_version: CURRENT_SCHEMA_VERSION
         }
     ));
 }
 
-/// Phase C: v1 -> v2 upgrade preserves rows and reconciles.
+/// Phase C: v1 -> current upgrade preserves rows and reconciles.
 async fn phase_upgrade_preserves_and_reconciles(admin: &sqlx::PgPool, admin_raw: &str) {
     reset(admin).await;
     provision_roles(admin).await;
@@ -475,10 +481,10 @@ async fn phase_upgrade_preserves_and_reconciles(admin: &sqlx::PgPool, admin_raw:
     assert_eq!(
         migrate::migrate(&migrator_pool)
             .await
-            .expect("upgrade to v2"),
+            .expect("upgrade to current"),
         CURRENT_SCHEMA_VERSION
     );
-    assert_eq!(recorded_rows(admin).await.len(), 2);
+    assert_eq!(recorded_rows(admin).await.len(), MIGRATIONS.len());
     assert_eq!(
         scalar_i64(
             admin,
@@ -563,7 +569,11 @@ async fn phase_legacy_adoption(admin: &sqlx::PgPool, admin_raw: &str) {
         CURRENT_SCHEMA_VERSION
     );
     let rows = recorded_rows(admin).await;
-    assert_eq!(rows.len(), 2, "adoption records v1 then v2: {rows:?}");
+    assert_eq!(
+        rows.len(),
+        MIGRATIONS.len(),
+        "adoption records every planned version: {rows:?}"
+    );
     assert_eq!(
         scalar_i64(
             admin,
@@ -650,7 +660,7 @@ async fn phase_exclusive_migrator(admin: &sqlx::PgPool, admin_raw: &str) {
         tokio::join!(migrate::migrate(&pool_a), migrate::migrate(&pool_b),);
     assert_eq!(version_a.expect("racer A"), CURRENT_SCHEMA_VERSION);
     assert_eq!(version_b.expect("racer B"), CURRENT_SCHEMA_VERSION);
-    assert_eq!(recorded_rows(admin).await.len(), 2);
+    assert_eq!(recorded_rows(admin).await.len(), MIGRATIONS.len());
 }
 
 /// Phase F: a schema downgraded after open blocks runtime writes,
@@ -663,8 +673,12 @@ async fn phase_write_gate_and_connection_loss(admin: &sqlx::PgPool, admin_raw: &
         .expect("acquire writer");
 
     // Simulate a half-finished deployment state after healthy open:
-    // the v2 row disappears, so the next write must refuse.
-    exec(admin, "DELETE FROM schema_migrations WHERE version = 2").await;
+    // the latest migration row disappears, so the next write must refuse.
+    exec(
+        admin,
+        &format!("DELETE FROM schema_migrations WHERE version = {CURRENT_SCHEMA_VERSION}"),
+    )
+    .await;
     let gated = runtime
         .prepare_and_enqueue_audit(prepare("op-gated", b"payload"), None)
         .await
@@ -672,9 +686,9 @@ async fn phase_write_gate_and_connection_loss(admin: &sqlx::PgPool, admin_raw: &
     assert!(matches!(
         gated,
         OpStoreError::SchemaNotReady {
-            found_version: 1,
-            expected_version: 2
-        }
+            found_version,
+            expected_version: CURRENT_SCHEMA_VERSION,
+        } if found_version == CURRENT_SCHEMA_VERSION - 1
     ));
     assert_eq!(
         scalar_i64(
@@ -687,12 +701,12 @@ async fn phase_write_gate_and_connection_loss(admin: &sqlx::PgPool, admin_raw: &
     );
     // Restore the recorded history with the planned checksum.
     sqlx::query("INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)")
-        .bind(MIGRATIONS[1].version)
-        .bind(MIGRATIONS[1].name)
-        .bind(MIGRATIONS[1].checksum())
+        .bind(MIGRATIONS[MIGRATIONS.len() - 1].version)
+        .bind(MIGRATIONS[MIGRATIONS.len() - 1].name)
+        .bind(MIGRATIONS[MIGRATIONS.len() - 1].checksum())
         .execute(admin)
         .await
-        .expect("restore v2 row");
+        .expect("restore latest migration row");
 
     // Connection loss: a closed pool fails the write immediately,
     // with no silent success and no partial row.
