@@ -1,0 +1,383 @@
+From 31ec5e8e28998cc140ff0a9daf6b641172cc6d3a Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Sat, 2 Jan 2027 12:12:33 +0100
+Subject: [PATCH] fix(web): cablea actor y flush al arrancar y revierte
+ descartes (HDB-373)
+
+---
+ src/test/local-replica.test.ts | 162 +++++++++++++++++++++++++++++++++
+ src/web/lib/api.ts             |  39 +++++++-
+ src/web/lib/local-replica.ts   |  56 +++++++++++-
+ 3 files changed, 251 insertions(+), 6 deletions(-)
+
+diff --git a/src/test/local-replica.test.ts b/src/test/local-replica.test.ts
+index 7eb7155..91991a8 100644
+--- a/src/test/local-replica.test.ts
++++ b/src/test/local-replica.test.ts
+@@ -230,6 +230,32 @@ describe("ApiClient offline replica wiring (HDB-373 AC#1/AC#2)", () => {
+ 		expect((await replica.getTask("TASK-1"))?.title).toBe("Local");
+ 	});
+ 
++	it("drops replica tasks when a board page arrives from a newer snapshot (0173)", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		await replica.putTask(task({ id: "TASK-1", title: "Stale", revision: "r1" }));
++		await replica.setMeta({ cursor: null, revision: "rev-1" });
++		globalThis.fetch = (async (input: unknown) => {
++			if (String(input).startsWith("/api/board/cards")) {
++				return jsonResponse({
++					items: [],
++					totalVisible: 0,
++					nextCursor: null,
++					snapshotRevision: "rev-2",
++					reanchored: false,
++				});
++			}
++			return jsonResponse({ error: "unexpected" }, 404);
++		}) as typeof fetch;
++		const client = new ApiClient({ retries: 0, actor: "alice" }, undefined, replica);
++		await client.fetchBoardCards({ limit: 10 });
++		expect(await replica.listTasks()).toEqual([]);
++		expect((await replica.getMeta())?.revision).toBe("rev-2");
++		// Same revision afterwards: freshly captured tasks are kept.
++		await replica.putTask(task({ id: "TASK-2", title: "Fresh", revision: "r2" }));
++		await client.fetchBoardCards({ limit: 10 });
++		expect((await replica.listTasks()).map((entry) => entry.id)).toEqual(["TASK-2"]);
++	});
++
+ 	it("never queues question operations offline", async () => {
+ 		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
+ 		const client = new ApiClient({ retries: 0, actor: "alice" }, undefined, replica);
+@@ -240,3 +266,139 @@ describe("ApiClient offline replica wiring (HDB-373 AC#1/AC#2)", () => {
+ 		expect(await client.replicaPendingCount()).toBe(0);
+ 	});
+ });
++
++describe("discard reverts the optimistic copy (HDB-373/0173)", () => {
++	it("restores the base snapshot for an applied update", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		const base = task({ id: "TASK-1", title: "Base", revision: "r1" });
++		await replica.putTask(base);
++		await replica.prepare({
++			id: "entry-1",
++			kind: "updateTask",
++			taskId: "TASK-1",
++			payload: { title: "Local" },
++			base,
++			baseRevision: "r1",
++		});
++		await replica.applyLocal("entry-1", task({ id: "TASK-1", title: "Local", revision: "r1" }));
++		expect((await replica.getTask("TASK-1"))?.title).toBe("Local");
++		expect(await replica.discardPending({ confirm: true })).toEqual({ discarded: true, count: 1 });
++		expect((await replica.getTask("TASK-1"))?.title).toBe("Base");
++		expect(await replica.pendingCount()).toBe(0);
++	});
++
++	it("removes the optimistic local copy of an applied create", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		await replica.prepare({ id: "entry-c", kind: "createTask", payload: { title: "Queued" } });
++		await replica.applyLocal("entry-c", task({ id: "local-entry-c", title: "Queued" }));
++		expect((await replica.getTask("local-entry-c"))?.title).toBe("Queued");
++		expect(await replica.discardPending({ confirm: true })).toEqual({ discarded: true, count: 1 });
++		expect(await replica.getTask("local-entry-c")).toBeUndefined();
++	});
++
++	it("leaves task rows untouched for prepared-only entries", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		await replica.putTask(task({ id: "TASK-1", title: "Base", revision: "r1" }));
++		await replica.prepare({
++			id: "entry-1",
++			kind: "updateTask",
++			taskId: "TASK-1",
++			payload: { title: "Local" },
++			base: null,
++			baseRevision: null,
++		});
++		expect(await replica.discardPending({ confirm: true })).toEqual({ discarded: true, count: 1 });
++		expect((await replica.getTask("TASK-1"))?.title).toBe("Base");
++	});
++});
++
++describe("revision invalidation (HDB-373/0173)", () => {
++	it("rebuilds tasks (outbox survives) only when the stored revision moved", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		await replica.putTask(task({ id: "TASK-1", title: "Stale" }));
++		await replica.setMeta({ cursor: null, revision: "rev-1" });
++		await replica.prepare({ id: "entry-1", kind: "createTask", payload: { title: "Pending" } });
++		expect(await replica.rebuildIfRevisionChanged("rev-1")).toBe(false);
++		expect((await replica.listTasks()).map((entry) => entry.id)).toEqual(["TASK-1"]);
++		expect(await replica.rebuildIfRevisionChanged("rev-2")).toBe(true);
++		expect(await replica.listTasks()).toEqual([]);
++		expect(await replica.getMeta()).toBeUndefined();
++		expect(await replica.pendingCount()).toBe(1);
++		expect(await replica.rebuildIfRevisionChanged("rev-2")).toBe(false);
++		expect(await replica.rebuildIfRevisionChanged(undefined)).toBe(false);
++	});
++});
++
++describe("flush at boot (HDB-373/0173)", () => {
++	const realFetch = globalThis.fetch;
++
++	afterEach(() => {
++		globalThis.fetch = realFetch;
++	});
++
++	it("flushes a queued entry on construction without an online event", async () => {
++		const replica = new LocalReplica(new MemoryKvStore(), scopeAlice);
++		await replica.prepare({
++			id: "entry-1",
++			kind: "createTask",
++			payload: { title: "Boot", createIntentKey: "entry-1" },
++		});
++		await replica.applyLocal("entry-1", task({ id: "local-entry-1", title: "Boot" }));
++		const posts: string[] = [];
++		globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
++			posts.push(`${(init?.method ?? "GET").toUpperCase()} ${String(input)}`);
++			return new Response(JSON.stringify({ id: "SERVER-1", title: "Boot" }), {
++				status: 200,
++				headers: { "Content-Type": "application/json" },
++			});
++		}) as typeof fetch;
++		const client = new ApiClient({ retries: 0, actor: "alice" }, undefined, replica);
++		// The boot flush alone (no explicit call, no online event) sends once.
++		await new Promise((resolve) => setTimeout(resolve, 50));
++		expect(posts).toEqual(["POST /api/tasks"]);
++		expect(await replica.pendingCount()).toBe(0);
++		await client.flushReplicaOutbox();
++		expect(posts).toHaveLength(1);
++	});
++});
++
++describe("partition actor from the bound local actor (HDB-373/0173)", () => {
++	const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
++
++	afterEach(() => {
++		if (storageDescriptor) {
++			Object.defineProperty(globalThis, "localStorage", storageDescriptor);
++		} else {
++			delete (globalThis as { localStorage?: unknown }).localStorage;
++		}
++	});
++
++	function stubActor(value: string | null): void {
++		Object.defineProperty(globalThis, "localStorage", {
++			configurable: true,
++			writable: true,
++			value: {
++				getItem: (key: string) => (value !== null && key === "hodei-local-actor" ? value : null),
++				setItem: () => undefined,
++			},
++		});
++	}
++
++	it("binds the stored local actor when no explicit actor is configured", () => {
++		stubActor("carol");
++		const client = new ApiClient({ retries: 0 });
++		expect(client.getReplica()?.scope.actor).toBe("carol");
++	});
++
++	it("explicit config actor wins over the stored actor", () => {
++		stubActor("carol");
++		const client = new ApiClient({ retries: 0, actor: "dave" });
++		expect(client.getReplica()?.scope.actor).toBe("dave");
++	});
++
++	it("falls back to anonymous-local when nothing is stored", () => {
++		stubActor(null);
++		const client = new ApiClient({ retries: 0 });
++		expect(client.getReplica()?.scope.actor).toBe("anonymous-local");
++	});
++});
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 7393317..5737e29 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -28,6 +28,7 @@ import { formatValidPriorityValues, resolvePriorityValue } from "../../utils/pri
+ import { resolveConfiguredStatuses } from "../../utils/status-filter.ts";
+ import { resolveTaskById } from "../../utils/task-id.ts";
+ import { type BrowserSnapshot, browserSnapshot } from "./browser-snapshot.ts";
++import { readStoredLocalActor } from "./local-actor.ts";
+ import {
+ 	defaultReplicaStore,
+ 	LocalReplica,
+@@ -1688,7 +1689,10 @@ interface RequestConfig {
+ 	retries?: number;
+ 	timeout?: number;
+ 	Headers?: Record<string, string>;
+-	/** Replica partition actor (HDB-373); defaults to "anonymous-local". */
++	/**
++	 * Replica partition actor (HDB-373); defaults to the bound local
++	 * actor (lib/local-actor), or "anonymous-local" when none is stored.
++	 */
+ 	actor?: string;
+ }
+ 
+@@ -1734,17 +1738,30 @@ export class ApiClient {
+ 		if (!snapshot) {
+ 			// HDB-373: live clients keep a scoped local replica; a static
+ 			// export has no server to fall back from and stays replica-free.
++			// The partition actor is the app's own bound local actor
++			// (lib/local-actor, the same seam the Studio actor footer,
++			// My work and coordination read), bound at construction like
++			// every other consumer of that seam; an explicit config actor
++			// wins, and with none stored the partition says so plainly.
+ 			this.replica =
+ 				replica ??
+ 				new LocalReplica(defaultReplicaStore(), {
+ 					origin: globalThis.location?.origin ?? "unknown-origin",
+ 					source: this.routeBase || "local",
+-					actor: config.actor ?? "anonymous-local",
++					actor: config.actor ?? readStoredLocalActor() ?? "anonymous-local",
+ 				});
+ 			const events = globalThis as { addEventListener?: (name: string, listener: () => void) => void };
+ 			events.addEventListener?.("online", () => {
+ 				void this.flushReplicaOutbox();
+ 			});
++			// HDB-373/0173: a pending_remote queue reopened in a tab that
++			// is already online never sees an `online` event, so flush at
++			// boot too. LocalReplica.flush shares one in-flight promise,
++			// so boot and `online` can never double-send the same entry.
++			const onlineAtBoot = (globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine;
++			if (onlineAtBoot !== false) {
++				void this.flushReplicaOutbox().catch(() => undefined);
++			}
+ 		}
+ 		if (snapshot) {
+ 			const corpus = publishedTaskCorpus(snapshot);
+@@ -2024,6 +2041,17 @@ export class ApiClient {
+ 	 * BoardCardsUnavailableError for the declared corpus fallback.
+ 	 * In a static export the page is sliced locally from the
+ 	 * published snapshot and marked `localPagination`.
++	 *
++	 * Offline (HDB-373/0173, declared NOT_RUN): with the API down this
++	 * read fails honestly instead of painting replica rows as a fresh
++	 * board. The replica stores tasks seen through the list/detail
++	 * reads, not board card pages, and this page's cursor,
++	 * `totalVisible` and snapshot revision are a server-owned walk
++	 * contract the paged board gates on — serving a locally invented
++	 * page would corrupt that walk and misreport column totals.
++	 * The shell still boots offline via the service worker; making
++	 * the paged board itself offline-capable needs board pages in
++	 * the replica plus a stale marking in the column UI.
+ 	 */
+ 	async fetchBoardCards(request: {
+ 		statusId?: string;
+@@ -2077,9 +2105,12 @@ export class ApiClient {
+ 			snapshotRevision: page.snapshotRevision,
+ 			reanchored: page.reanchored ?? false,
+ 		};
+-		// HDB-373: remember the board cursor + snapshot revision so a
+-		// reload can tell whether the replica still matches the server.
++		// HDB-373/0173: wire the meta. If the stored revision differs
++		// from the snapshot just served, the replica tasks belong to
++		// another snapshot: drop them (the outbox survives) so they are
++		// never served offline as fresh, then remember the new revision.
+ 		try {
++			await this.replica?.rebuildIfRevisionChanged(boardPage.snapshotRevision);
+ 			await this.replica?.setMeta({ cursor: boardPage.nextCursor, revision: boardPage.snapshotRevision });
+ 		} catch {
+ 			// Meta caching never breaks the live page.
+diff --git a/src/web/lib/local-replica.ts b/src/web/lib/local-replica.ts
+index 27f0fb2..4c46c8e 100644
+--- a/src/web/lib/local-replica.ts
++++ b/src/web/lib/local-replica.ts
+@@ -3,6 +3,10 @@
+ // The replica holds the last authorized task subset the client saw,
+ // scoped by origin, source (route base / project) and actor, so a
+ // reload with the API down can keep reading and editing that subset.
++// The actor axis is wired in production through the app's own local
++// actor seam (lib/local-actor `readStoredLocalActor`, bound when an
++// ApiClient is constructed; see api.ts) — when no actor is stored the
++// partition is explicitly `anonymous-local`, never a hidden default.
+ // Writes made while the outcome is unknown land in a durable outbox:
+ // prepared -> applied_local (optimistic replica copy) -> pending_remote
+ // until the server confirms, then the entry is removed exactly once.
+@@ -323,12 +327,18 @@ export class LocalReplica {
+ 		await this.store.set(this.metaKey(), { ...meta, savedAt: this.nowIso() });
+ 	}
+ 
++	/** Deletes every replica task row in this scope; the outbox is kept. */
++	async clearTasks(): Promise<void> {
++		for (const key of await this.store.keys(this.taskPrefix())) await this.store.delete(key);
++	}
++
+ 	/**
+ 	 * Whether the replica must be rebuilt from the server: the server
+ 	 * revision moved (or no meta exists yet) while the caller knows the
+ 	 * current revision. Clearing site data wipes meta and replica alike,
+ 	 * which also lands here — the next full read rebuilds both, while
+-	 * already-confirmed outbox flushes are safe server-side.
++	 * already-confirmed outbox flushes are safe server-side. Wired by
++	 * the board read path through {@link rebuildIfRevisionChanged}.
+ 	 */
+ 	async needsRebuild(serverRevision?: string | null): Promise<boolean> {
+ 		if (serverRevision === undefined || serverRevision === null) return false;
+@@ -336,6 +346,24 @@ export class LocalReplica {
+ 		return !meta || meta.revision !== serverRevision;
+ 	}
+ 
++	/**
++	 * Minimal invalidation wired on live board reads (HDB-373/0173):
++	 * when the stored meta revision exists and differs from the server
++	 * snapshot revision just served, the replica tasks were captured
++	 * against another snapshot, so they are dropped (never served
++	 * offline as fresh) together with the meta. Pending outbox entries
++	 * survive the rebuild: their replay is revision-guarded server-side.
++	 * Returns whether a rebuild happened.
++	 */
++	async rebuildIfRevisionChanged(serverRevision?: string | null): Promise<boolean> {
++		if (!serverRevision) return false;
++		const meta = await this.getMeta();
++		if (!meta?.revision || meta.revision === serverRevision) return false;
++		await this.clearTasks();
++		await this.store.delete(this.metaKey());
++		return true;
++	}
++
+ 	// -- outbox -------------------------------------------------------------
+ 
+ 	async prepare(entry: Omit<OutboxEntry, "state" | "attempts" | "createdAt" | "scopeKey">): Promise<OutboxEntry> {
+@@ -380,16 +408,40 @@ export class LocalReplica {
+ 		return (await this.listOutbox()).length;
+ 	}
+ 
++	/**
++	 * Reverts the optimistic replica copy of one already-applied entry:
++	 * a create loses its `local-<id>` copy, an update goes back to the
++	 * base snapshot it was prepared against (or out of the replica when
++	 * there was no base copy). Prepared entries never applied a copy,
++	 * so discarding them touches no task row.
++	 */
++	private async revertOptimistic(entry: OutboxEntry): Promise<void> {
++		if (entry.state === "prepared") return;
++		if (entry.kind === "createTask") {
++			await this.deleteTask(`local-${entry.id}`);
++			return;
++		}
++		if (!entry.taskId) return;
++		if (entry.base) await this.putTask(entry.base);
++		else await this.deleteTask(entry.taskId);
++	}
++
+ 	/**
+ 	 * Discards pending writes only with explicit confirmation (AC#5):
+ 	 * without it the queue is left untouched and the refusal is reported.
++	 * With confirmation each optimistic copy is reverted first (latest
++	 * entry first, so the earliest base snapshot wins for one task),
++	 * instead of leaving a ghost edit applied in the replica.
+ 	 */
+ 	async discardPending(options: { confirm?: boolean } = {}): Promise<{ discarded: boolean; count: number }> {
+ 		const entries = await this.listOutbox();
+ 		if (entries.length > 0 && !options.confirm) {
+ 			return { discarded: false, count: entries.length };
+ 		}
+-		for (const entry of entries) await this.store.delete(this.outboxKey(entry.id));
++		for (const entry of [...entries].reverse()) {
++			await this.revertOptimistic(entry);
++			await this.store.delete(this.outboxKey(entry.id));
++		}
+ 		if (entries.length > 0) await this.notifyPending();
+ 		return { discarded: true, count: entries.length };
+ 	}
+-- 
+2.56.1
+
