@@ -401,3 +401,115 @@ async fn wake_api_fetch_sse_and_ws_filter_by_actor() {
     let _ = socket.close(None).await;
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// One in-process daemon life over a real socket (the
+/// recovery-journey harness): spawn the server, wait for the
+/// socket, and stop it through the protocol `shutdown` op.
+async fn daemon_life(socket: PathBuf, state: PathBuf) -> tokio::task::JoinHandle<()> {
+    let config = hodei_boards::daemon::DaemonConfig {
+        socket_path: socket.clone(),
+        state_db_path: state,
+        debounce: Duration::from_millis(50),
+        recovery_interval: Duration::from_millis(50),
+        recovery_concurrency: 2,
+        watch_dirs: Vec::new(),
+        offline_projects: std::collections::HashSet::new(),
+        project_delays: std::collections::HashMap::new(),
+    };
+    let server = tokio::spawn(async move {
+        let result = hodei_boards::daemon::run_server_with_providers(
+            config,
+            std::collections::HashMap::new(),
+        )
+        .await;
+        assert!(result.is_ok(), "daemon server stopped cleanly: {result:?}");
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !socket.exists() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(socket.exists(), "daemon socket never appeared");
+    server
+}
+
+fn daemon_wake(socket: &Path, project: &Path, actor: &str, after: u64) -> Value {
+    hodei_boards::daemon::request_sync(
+        socket,
+        &serde_json::json!({
+            "op": "wake", "project": project.display().to_string(),
+            "actor": actor, "after": after,
+        }),
+    )
+    .expect("wake op answered")
+}
+
+/// AC3 (daemon): the wake operation delivers the filtered feed
+/// over the private socket, and after a full daemon stop/start
+/// cycle a consumer resuming by cursor recovers exactly the
+/// transition it missed — no duplicates, no renumbering. The
+/// server runs in-process (recovery-journey pattern); restart
+/// fidelity comes from the protocol shutdown and a fresh server
+/// over the same socket and state paths.
+#[tokio::test(flavor = "multi_thread")]
+async fn daemon_wake_op_delivers_and_recovers_after_restart() {
+    let root = fixture_root();
+    seed(&root);
+    // Short /tmp paths: Unix socket paths must stay under
+    // SUN_LEN even when TMPDIR itself is a long sandbox path.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|delta| delta.as_secs())
+        .unwrap_or_default();
+    let daemon_base =
+        PathBuf::from(format!("/tmp/hdb369-wake-{}-{stamp}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&daemon_base);
+    let socket = daemon_base.join("s.sock");
+    let state = daemon_base.join("daemon.db");
+
+    let server = daemon_life(socket.clone(), state.clone()).await;
+    let response = daemon_wake(&socket, &root, "alice", 0);
+    assert_eq!(response["ok"], true, "{response}");
+    assert_eq!(response["coverageComplete"], true, "{response}");
+    let events = response["events"].as_array().expect("wake events");
+    assert_eq!(events.len(), 1, "{response}");
+    assert_eq!(events[0]["taskId"], "TASK-2");
+    assert_eq!(response["cursor"], 2, "{response}");
+    let bob = daemon_wake(&socket, &root, "bob", 0);
+    let bob_events = bob["events"].as_array().expect("bob wake events");
+    assert_eq!(bob_events.len(), 1, "{bob}");
+    assert_eq!(bob_events[0]["taskId"], "TASK-3");
+
+    hodei_boards::daemon::request_sync(&socket, &serde_json::json!({ "op": "shutdown" }))
+        .expect("shutdown op");
+    tokio::time::timeout(Duration::from_secs(5), server)
+        .await
+        .expect("server stops after shutdown")
+        .expect("server task");
+
+    std::fs::write(
+        root.join("backlog/tasks/task-1 - Alpha.md"),
+        task_file("TASK-1", "Alpha", "Done", "alice", &[]),
+    )
+    .expect("mark dependency done while daemon is down");
+    let server = daemon_life(socket.clone(), state).await;
+    let recovered = daemon_wake(&socket, &root, "alice", 2);
+    let events = recovered["events"].as_array().expect("recovered events");
+    assert_eq!(events.len(), 1, "{recovered}");
+    assert_eq!(events[0]["kind"], "dependency-resolved", "{recovered}");
+    assert_eq!(events[0]["sequence"], 3, "{recovered}");
+    let caught_up = daemon_wake(&socket, &root, "alice", 3);
+    assert_eq!(
+        caught_up["events"].as_array().expect("events").len(),
+        0,
+        "{caught_up}"
+    );
+    hodei_boards::daemon::request_sync(&socket, &serde_json::json!({ "op": "shutdown" }))
+        .expect("shutdown op");
+    tokio::time::timeout(Duration::from_secs(5), server)
+        .await
+        .expect("server stops after shutdown")
+        .expect("server task");
+    let _ = std::fs::remove_dir_all(&daemon_base);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
