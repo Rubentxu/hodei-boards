@@ -102,6 +102,7 @@ impl SyncService {
         let page = self
             .adapter
             .fetch_events(&source, ref_name, cursor_before)
+            .await
             .map_err(FederationError::Provider)?;
         match decide_fetch(cursor.as_ref(), &page)? {
             FetchDecision::UpToDate {
@@ -255,6 +256,7 @@ impl SyncService {
         let page = self
             .adapter
             .fetch_events(&source, ref_name, 0)
+            .await
             .map_err(FederationError::Provider)?;
         page.validate()?;
         let tombstones_applied = page
@@ -355,6 +357,7 @@ impl SyncService {
             let page = self
                 .adapter
                 .fetch_events(&source, ref_name, cursor_before)
+                .await
                 .map_err(FederationError::Provider)?;
             let (already_up_to_date, applied, tombstones, duplicates, needs_rebuild) =
                 match decide_fetch(cursor.as_ref(), &page)? {

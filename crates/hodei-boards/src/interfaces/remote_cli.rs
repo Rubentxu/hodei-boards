@@ -512,6 +512,24 @@ fn validate_segment(value: &str, what: &str) -> Result<(), RemoteError> {
     Ok(())
 }
 
+/// A sync ref travels in a query value, so it must not carry
+/// whitespace, controls or query separators that would rewrite
+/// the request line. Slashes (for example `refs/heads/main`) are
+/// part of the ref grammar and pass through unchanged.
+fn validate_sync_ref(value: &str) -> Result<(), RemoteError> {
+    if value.is_empty()
+        || value.len() > 256
+        || value
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '?' | '&' | '#' | '%'))
+    {
+        return Err(RemoteError::InvalidInput(format!(
+            "sync ref {value:?} is not a safe query value"
+        )));
+    }
+    Ok(())
+}
+
 /// Parsed server base URL. Only `scheme://host[:port]` with no
 /// userinfo, path, query or fragment is accepted; plain HTTP is
 /// loopback-only because bearer tokens must not cross cleartext.
@@ -1219,6 +1237,50 @@ impl RemoteClient {
         self.ensure_success(&response, "task view")?;
         serde_json::from_slice(&response.body)
             .map_err(|e| RemoteError::ServerError(format!("task view returned invalid JSON: {e}")))
+    }
+
+    /// Downloads one native-sync page after `after_sequence` from
+    /// the sync HTTP profile of the selected source and returns the
+    /// raw JSON page. Unlike the task operations this runs no
+    /// `probe` first: the sync routes authorize their own scope
+    /// per request, and a probe would couple the profile to the
+    /// hosted project route the sync router does not serve.
+    pub async fn fetch_sync_page(
+        &self,
+        ref_name: &str,
+        after_sequence: u64,
+        limit: usize,
+    ) -> Result<Value, RemoteError> {
+        validate_sync_ref(ref_name)?;
+        let path = format!(
+            "/sources/{}/{}/sync-page?ref={ref_name}&after={after_sequence}&limit={limit}",
+            self.profile.account, self.profile.source
+        );
+        let response = self.request("GET", &path, None).await?;
+        self.ensure_success(&response, "sync page fetch")?;
+        serde_json::from_slice(&response.body).map_err(|e| {
+            RemoteError::ServerError(format!("sync page returned invalid JSON: {e}"))
+        })
+    }
+
+    /// Publishes one idempotent sync batch to the selected source
+    /// and returns the raw JSON receipt. The payload shape is the
+    /// sync profile's (`refName`, `idempotencyKey`, `writerId`,
+    /// `confirmedCommit`, `events`); retrying the identical
+    /// payload after a lost response is the recovery path and
+    /// returns the original receipt.
+    pub async fn publish_sync_batch(&self, payload: &Value) -> Result<Value, RemoteError> {
+        let path = format!(
+            "/sources/{}/{}/sync-push",
+            self.profile.account, self.profile.source
+        );
+        let response = self
+            .request("POST", &path, Some(payload.to_string().as_bytes()))
+            .await?;
+        self.ensure_success(&response, "sync batch publish")?;
+        serde_json::from_slice(&response.body).map_err(|e| {
+            RemoteError::ServerError(format!("sync publish returned invalid JSON: {e}"))
+        })
     }
 
     /// Lists the visible tasks of the selected source through the

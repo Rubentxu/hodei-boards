@@ -90,3 +90,7 @@ tokio = { version = "1", features = ["test-util"] }
 futures-util = "0.3"
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
+# The native-sync journey (HDB-364) opens a PostgreSQL pool for
+# the disposable server it serves in-process; same pinned sqlx
+# configuration as the store crate, dev-only.
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki"] }

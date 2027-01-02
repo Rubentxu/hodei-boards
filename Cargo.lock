@@ -1058,6 +1058,7 @@ dependencies = [
  "rustls-pemfile",
  "serde",
  "serde_json",
+ "sqlx",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",

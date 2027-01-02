@@ -345,13 +345,36 @@ impl PgOperationStore {
     ) -> Result<HostedJournalPage, OpStoreError> {
         let source_key = canonical_source_key(source_key)?;
         check_ref_value(ref_name, "refName")?;
-        if limit == 0 || limit > MAX_HOSTED_JOURNAL_PAGE_SIZE {
-            return Err(OpStoreError::InvalidInput("journalPageSize"));
-        }
         let after: u64 = match cursor {
             None => 0,
             Some(token) => parse_cursor(&self.journal_cursor_secret, &source_key, ref_name, token)?,
         };
+        self.hosted_journal_page_after(&source_key, ref_name, after, limit)
+            .await
+    }
+
+    /// Reads one ordered page strictly after a numeric sequence
+    /// number, for the authenticated sync HTTP profile whose
+    /// client cursor is the persisted sequence itself. This is
+    /// the same snapshot query as [`Self::hosted_journal_page`]
+    /// without the opaque-cursor forgery barrier: presenting a
+    /// sequence reveals nothing beyond the page, and who may read
+    /// the scope remains the caller's authorization decision.
+    /// Fails with [`OpStoreError::JournalCursorExpired`] when
+    /// `after_sequence` precedes the retained window.
+    pub async fn hosted_journal_page_after(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+        after_sequence: u64,
+        limit: usize,
+    ) -> Result<HostedJournalPage, OpStoreError> {
+        let source_key = canonical_source_key(source_key)?;
+        check_ref_value(ref_name, "refName")?;
+        if limit == 0 || limit > MAX_HOSTED_JOURNAL_PAGE_SIZE {
+            return Err(OpStoreError::InvalidInput("journalPageSize"));
+        }
+        let after = after_sequence;
         let rows = sqlx::query(
             "WITH bounds AS (\
                  SELECT COALESCE(\

@@ -240,8 +240,9 @@ impl FakeRemote {
     }
 }
 
+#[async_trait]
 impl FetchSourceAdapter for FakeRemote {
-    fn fetch_events(
+    async fn fetch_events(
         &self,
         _source: &BacklogSource,
         _ref_name: &str,
