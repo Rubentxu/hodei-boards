@@ -13,7 +13,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+use futures_util::StreamExt;
+use hodei_boards::interfaces::local_api::{router, LocalApiState, DEFAULT_HOSTNAME};
+use hodei_boards_backlog::project::ProjectContext;
 use serde_json::Value;
+use tokio_tungstenite::connect_async;
 
 const FIXTURE: &str = include_str!("../../../compat/fixtures/minimal-project/backlog/config.yml");
 
@@ -269,5 +276,128 @@ fn watch_cli_follow_streams_transitions() {
 
     let _ = child.kill();
     let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn api_state_for(root: &Path) -> LocalApiState {
+    let project = ProjectContext::open(root).expect("project");
+    LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST))
+}
+
+async fn start_server(state: LocalApiState) -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    let app = router(state);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    address
+}
+
+fn http_get(address: SocketAddr, path: &str) -> (u16, String) {
+    let mut stream = std::net::TcpStream::connect(address).expect("connect");
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).expect("write");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    let (head, body) = response.split_once("\r\n\r\n").unwrap_or((response.as_str(), ""));
+    let status = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|token| token.parse::<u16>().ok())
+        .unwrap_or(0);
+    (status, body.to_string())
+}
+
+fn read_until(stream: &mut std::net::TcpStream, needle: &str) -> String {
+    stream
+        .set_read_timeout(Some(Duration::from_millis(250)))
+        .expect("read timeout");
+    let start = std::time::Instant::now();
+    let mut buffer = String::new();
+    let mut chunk = [0u8; 1024];
+    while start.elapsed() < Duration::from_secs(10) {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(count) => {
+                buffer.push_str(&String::from_utf8_lossy(&chunk[..count]));
+                if buffer.contains(needle) {
+                    return buffer;
+                }
+            }
+            Err(_) => continue,
+        }
+    }
+    panic!("timed out waiting for {needle:?} in SSE stream; got: {buffer}");
+}
+
+/// AC3: the local API serves the same filtered feed by one fetch,
+/// SSE and WebSocket; a missing actor is refused and a consumed
+/// cursor returns no events.
+#[tokio::test(flavor = "multi_thread")]
+async fn wake_api_fetch_sse_and_ws_filter_by_actor() {
+    let root = fixture_root();
+    seed(&root);
+    let address = start_server(api_state_for(&root)).await;
+
+    let (status, body) = http_get(address, "/api/wake?actor=alice&cursor=0");
+    assert_eq!(status, 200, "{body}");
+    let document: Value = serde_json::from_str(&body).expect("wake document");
+    assert_eq!(document["coverageComplete"], true, "{body}");
+    assert_eq!(document["cursor"], 2, "{body}");
+    let events = document["events"].as_array().expect("events array");
+    assert_eq!(events.len(), 1, "{body}");
+    assert_eq!(events[0]["taskId"], "TASK-2");
+    assert_eq!(events[0]["kind"], "question-pending");
+
+    let (status, body) = http_get(address, "/api/wake?actor=bob&cursor=0");
+    assert_eq!(status, 200, "{body}");
+    let document: Value = serde_json::from_str(&body).expect("bob document");
+    let events = document["events"].as_array().expect("bob events");
+    assert_eq!(events.len(), 1, "{body}");
+    assert_eq!(events[0]["taskId"], "TASK-3");
+
+    let (status, _) = http_get(address, "/api/wake?cursor=0");
+    assert_eq!(status, 400, "missing actor must be refused");
+
+    let (status, body) = http_get(address, "/api/wake?actor=alice&cursor=2");
+    assert_eq!(status, 200, "{body}");
+    let document: Value = serde_json::from_str(&body).expect("caught-up document");
+    assert_eq!(document["events"].as_array().expect("events").len(), 0, "{body}");
+
+    let mut stream = std::net::TcpStream::connect(address).expect("sse connect");
+    stream
+        .write_all(
+            b"GET /api/wake/events?actor=alice&cursor=0 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nAccept: text/event-stream\r\n\r\n",
+        )
+        .expect("sse write");
+    let received = read_until(&mut stream, "question-pending");
+    assert!(received.contains("TASK-2"), "{received}");
+    assert!(
+        !received.contains("TASK-3"),
+        "SSE leaked a foreign task: {received}"
+    );
+    drop(stream);
+
+    let url = format!(
+        "ws://127.0.0.1:{}/api/wake/ws?actor=alice&cursor=0",
+        address.port()
+    );
+    let (mut socket, _) = connect_async(url).await.expect("ws connect");
+    let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
+        .await
+        .expect("ws frame in time")
+        .expect("ws frame")
+        .expect("ws ok");
+    let text = message.to_string();
+    let frame: Value = serde_json::from_str(&text).expect("ws frame is JSON");
+    assert_eq!(frame["kind"], "question-pending", "{text}");
+    assert_eq!(frame["taskId"], "TASK-2", "{text}");
+    let _ = socket.close(None).await;
     let _ = std::fs::remove_dir_all(&root);
 }
