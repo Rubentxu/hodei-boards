@@ -16,7 +16,8 @@ use std::sync::Arc;
 
 use hodei_boards_core::RemoteEventKind;
 use hodei_boards_store::{
-    payload_hash, HostedJournalEventInput, HostedJournalEventKind, OpStoreError, PgOperationStore,
+    payload_hash, ConfirmOperation, HostedJournalEventInput, HostedJournalEventKind, OpStoreError,
+    OperationState, OperationStore, PgOperationStore, PrepareOperation, SourceProfile,
 };
 
 const SRC: &str = "hrn:hodei:boards:global:acme:BacklogSource/hdb388-journal";
@@ -503,4 +504,161 @@ async fn hosted_journal_pages_are_ordered_durable_and_scope_bound() {
         .await
         .expect_err("zero page size");
     assert!(matches!(zero_page, OpStoreError::InvalidInput(_)));
+
+    // Phase 7 (HDB-413): confirmation and hosted journal publication
+    // commit together or not at all. A second store over the same
+    // pool stands in for another authorized reader/process: what it
+    // can page right after the receipt is the "reads without pull"
+    // half of the contract.
+    const ATOMIC_SRC: &str = "hrn:hodei:boards:global:acme:BacklogSource/hdb413-atomic";
+    let other = PgOperationStore::from_pool(pool.clone())
+        .await
+        .expect("second pg store");
+    let lease = store
+        .acquire_writer(ATOMIC_SRC, REF, "writer-a", None, 9_999_999_999)
+        .await
+        .expect("acquire writer");
+    let key = "op-atomic-1";
+    store
+        .prepare_and_enqueue_audit(
+            PrepareOperation {
+                idempotency_key: key.to_string(),
+                source_key: ATOMIC_SRC.to_string(),
+                ref_name: REF.to_string(),
+                payload: b"body-1".to_vec(),
+                profile: SourceProfile::ServiceManaged,
+                expected_old_ref_value: None,
+                writer_id: "writer-a".to_string(),
+                generation: lease.generation,
+            },
+            None,
+        )
+        .await
+        .expect("prepare atomic operation");
+    let confirmation = |commit: &str, expected_old: Option<&str>| ConfirmOperation {
+        idempotency_key: key.to_string(),
+        writer_id: "writer-a".to_string(),
+        generation: lease.generation,
+        confirmed_commit: commit.to_string(),
+        confirmed_ref_value: REF.to_string(),
+        expected_old_ref_value: expected_old.map(str::to_string),
+    };
+    let batch = vec![upsert("HDB-A1", "alpha"), upsert("HDB-A2", "beta")];
+
+    // A confirmation that fails inside the transaction publishes no
+    // event and leaves no visible success behind.
+    let stale = store
+        .confirm_with_hosted_journal_events(
+            confirmation("atomic-commit-1", Some("refs/heads/stale")),
+            None,
+            &batch,
+        )
+        .await
+        .expect_err("stale confirmation must fail");
+    assert!(matches!(stale, OpStoreError::StaleRef { .. }));
+    let after_stale = store
+        .get(key)
+        .await
+        .expect("read after stale")
+        .expect("operation survives stale refusal");
+    assert_eq!(after_stale.state, OperationState::Prepared);
+    let empty_page = other
+        .hosted_journal_page(ATOMIC_SRC, REF, None, 10)
+        .await
+        .expect("page after stale");
+    assert!(empty_page.events.is_empty(), "failed tx publishes nothing");
+
+    // An invalid event refuses before anything is written: the
+    // operation stays prepared and the journal stays empty.
+    let invalid = store
+        .confirm_with_hosted_journal_events(
+            confirmation("atomic-commit-1", None),
+            None,
+            &[upsert("bad id", "x")],
+        )
+        .await
+        .expect_err("invalid event must fail");
+    assert!(matches!(invalid, OpStoreError::InvalidInput(_)));
+    let after_invalid = store
+        .get(key)
+        .await
+        .expect("read after invalid")
+        .expect("operation survives invalid event");
+    assert_eq!(after_invalid.state, OperationState::Prepared);
+
+    // Happy path: on receipt, another reader pages the new state
+    // immediately, with no pull step in between.
+    let (record, sequences) = store
+        .confirm_with_hosted_journal_events(confirmation("atomic-commit-1", None), None, &batch)
+        .await
+        .expect("confirm and publish together");
+    assert_eq!(record.state, OperationState::Confirmed);
+    assert_eq!(sequences, vec![1, 2]);
+    let receipt = store.receipt(key).await.expect("receipt after commit");
+    assert_eq!(receipt.state, OperationState::Confirmed);
+    assert_eq!(receipt.confirmed_commit.as_deref(), Some("atomic-commit-1"));
+    let visible = other
+        .hosted_journal_page(ATOMIC_SRC, REF, None, 10)
+        .await
+        .expect("other reader pages the commit");
+    assert_eq!(
+        visible
+            .events
+            .iter()
+            .map(|event| event.sequence())
+            .collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+    assert_eq!(
+        visible.events[0].kind().content(),
+        Some("alpha"),
+        "the other reader sees the published body without pulling"
+    );
+
+    // A retry after a crash past the commit returns the original
+    // receipt and publishes nothing twice.
+    let (replayed, replay_sequences) = store
+        .confirm_with_hosted_journal_events(confirmation("atomic-commit-1", None), None, &batch)
+        .await
+        .expect("retry returns the original receipt");
+    assert_eq!(replayed.idempotency_key, record.idempotency_key);
+    assert_eq!(replayed.state, OperationState::Confirmed);
+    assert_eq!(
+        replayed.confirmed_commit, record.confirmed_commit,
+        "the retry observes the original confirmation, not a new one"
+    );
+    assert!(
+        replay_sequences.is_empty(),
+        "a replay must not publish a duplicate event"
+    );
+    let after_replay = other
+        .hosted_journal_page(ATOMIC_SRC, REF, None, 10)
+        .await
+        .expect("page after replay");
+    assert_eq!(after_replay.events.len(), 2, "exactly one publication");
+
+    // The same key with a different body fails and publishes nothing.
+    let conflict = store
+        .confirm_with_hosted_journal_events(
+            confirmation("atomic-commit-2", None),
+            None,
+            &[upsert("HDB-A3", "gamma")],
+        )
+        .await
+        .expect_err("same key, different body must fail");
+    assert!(matches!(conflict, OpStoreError::InvalidTransition { .. }));
+    let after_conflict = other
+        .hosted_journal_page(ATOMIC_SRC, REF, None, 10)
+        .await
+        .expect("page after conflict");
+    assert_eq!(after_conflict.events.len(), 2);
+    let final_record = store
+        .get(key)
+        .await
+        .expect("read after conflict")
+        .expect("operation survives conflict");
+    assert_eq!(
+        final_record.confirmed_commit.as_deref(),
+        Some("atomic-commit-1")
+    );
 }

@@ -48,7 +48,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards_core::{FederationModelError, RemoteEvent};
-use sqlx::Row;
+use sqlx::{PgConnection, Row};
 
 use super::connection::backend;
 use super::PgOperationStore;
@@ -201,6 +201,95 @@ fn validate_input(input: &HostedJournalEventInput) -> Result<(), OpStoreError> {
     Ok(())
 }
 
+/// Validates one publication batch before any transaction opens:
+/// non-empty, within the page bound, and every event inside the
+/// core remote-event bounds. Shared by the standalone publication
+/// and the confirm-and-publish seam so both refuse the same
+/// batches before writing a row.
+pub(super) fn validate_batch(events: &[HostedJournalEventInput]) -> Result<(), OpStoreError> {
+    if events.is_empty() || events.len() > MAX_HOSTED_JOURNAL_PAGE_SIZE {
+        return Err(OpStoreError::InvalidInput("journalEventBatch"));
+    }
+    for event in events {
+        validate_input(event)?;
+    }
+    Ok(())
+}
+
+/// Appends one already-validated batch inside the caller's
+/// transaction and returns the assigned per-scope sequences in
+/// input order. The caller owns begin and commit: the counter
+/// lock taken here is held until the caller's transaction ends,
+/// so a caller that confirms an operation in the same
+/// transaction publishes the mutation and its journal events
+/// together or not at all. `source_key` must already be the
+/// canonical key; validation is the caller's job (see
+/// [`validate_batch`]).
+pub(super) async fn append_journal_events_on(
+    conn: &mut PgConnection,
+    source_key: &str,
+    ref_name: &str,
+    events: &[HostedJournalEventInput],
+) -> Result<Vec<u64>, OpStoreError> {
+    sqlx::query(
+        "INSERT INTO hosted_journal_counters (source_key, ref_name, last_sequence) \
+         VALUES ($1, $2, 0) ON CONFLICT (source_key, ref_name) DO NOTHING",
+    )
+    .bind(source_key)
+    .bind(ref_name)
+    .execute(&mut *conn)
+    .await
+    .map_err(backend)?;
+    let last_sequence: i64 = sqlx::query_scalar(
+        "SELECT last_sequence FROM hosted_journal_counters \
+         WHERE source_key = $1 AND ref_name = $2 FOR UPDATE",
+    )
+    .bind(source_key)
+    .bind(ref_name)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(backend)?;
+    let batch_len =
+        i64::try_from(events.len()).map_err(|_| OpStoreError::InvalidInput("journalEventBatch"))?;
+    let new_last = last_sequence
+        .checked_add(batch_len)
+        .ok_or_else(|| backend("hosted journal sequence overflow"))?;
+    sqlx::query(
+        "UPDATE hosted_journal_counters SET last_sequence = $3 \
+         WHERE source_key = $1 AND ref_name = $2",
+    )
+    .bind(source_key)
+    .bind(ref_name)
+    .bind(new_last)
+    .execute(&mut *conn)
+    .await
+    .map_err(backend)?;
+    let mut assigned = Vec::with_capacity(events.len());
+    for (offset, event) in events.iter().enumerate() {
+        let sequence = last_sequence + 1 + offset as i64;
+        let (kind, content) = match &event.kind {
+            HostedJournalEventKind::Upsert { content } => ("upsert", Some(content.as_str())),
+            HostedJournalEventKind::Tombstone => ("tombstone", None),
+        };
+        sqlx::query(
+            "INSERT INTO hosted_journal_events \
+             (source_key, ref_name, sequence, item_id, kind, content) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(source_key)
+        .bind(ref_name)
+        .bind(sequence)
+        .bind(&event.item_id)
+        .bind(kind)
+        .bind(content)
+        .execute(&mut *conn)
+        .await
+        .map_err(backend)?;
+        assigned.push(sequence.max(0) as u64);
+    }
+    Ok(assigned)
+}
+
 impl PgOperationStore {
     /// Publishes one batch of hosted journal events for a source
     /// and ref in a single transaction and returns the assigned
@@ -222,69 +311,9 @@ impl PgOperationStore {
         self.ensure_writable().await?;
         let source_key = canonical_source_key(source_key)?;
         check_ref_value(ref_name, "refName")?;
-        if events.is_empty() || events.len() > MAX_HOSTED_JOURNAL_PAGE_SIZE {
-            return Err(OpStoreError::InvalidInput("journalEventBatch"));
-        }
-        for event in events {
-            validate_input(event)?;
-        }
+        validate_batch(events)?;
         let mut tx = self.pool.begin().await.map_err(backend)?;
-        sqlx::query(
-            "INSERT INTO hosted_journal_counters (source_key, ref_name, last_sequence) \
-             VALUES ($1, $2, 0) ON CONFLICT (source_key, ref_name) DO NOTHING",
-        )
-        .bind(&source_key)
-        .bind(ref_name)
-        .execute(&mut *tx)
-        .await
-        .map_err(backend)?;
-        let last_sequence: i64 = sqlx::query_scalar(
-            "SELECT last_sequence FROM hosted_journal_counters \
-             WHERE source_key = $1 AND ref_name = $2 FOR UPDATE",
-        )
-        .bind(&source_key)
-        .bind(ref_name)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(backend)?;
-        let batch_len = i64::try_from(events.len())
-            .map_err(|_| OpStoreError::InvalidInput("journalEventBatch"))?;
-        let new_last = last_sequence
-            .checked_add(batch_len)
-            .ok_or_else(|| backend("hosted journal sequence overflow"))?;
-        sqlx::query(
-            "UPDATE hosted_journal_counters SET last_sequence = $3 \
-             WHERE source_key = $1 AND ref_name = $2",
-        )
-        .bind(&source_key)
-        .bind(ref_name)
-        .bind(new_last)
-        .execute(&mut *tx)
-        .await
-        .map_err(backend)?;
-        let mut assigned = Vec::with_capacity(events.len());
-        for (offset, event) in events.iter().enumerate() {
-            let sequence = last_sequence + 1 + offset as i64;
-            let (kind, content) = match &event.kind {
-                HostedJournalEventKind::Upsert { content } => ("upsert", Some(content.as_str())),
-                HostedJournalEventKind::Tombstone => ("tombstone", None),
-            };
-            sqlx::query(
-                "INSERT INTO hosted_journal_events \
-                 (source_key, ref_name, sequence, item_id, kind, content) \
-                 VALUES ($1, $2, $3, $4, $5, $6)",
-            )
-            .bind(&source_key)
-            .bind(ref_name)
-            .bind(sequence)
-            .bind(&event.item_id)
-            .bind(kind)
-            .bind(content)
-            .execute(&mut *tx)
-            .await
-            .map_err(backend)?;
-            assigned.push(sequence.max(0) as u64);
-        }
+        let assigned = append_journal_events_on(&mut tx, &source_key, ref_name, events).await?;
         tx.commit().await.map_err(backend)?;
         Ok(assigned)
     }

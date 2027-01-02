@@ -34,7 +34,12 @@
 //! implementation, which coordinates each transaction (begin,
 //! ordered helper calls on that transaction, commit) so a journal
 //! write, its audit row and any head/projection change commit or
-//! roll back together. Submodule helpers never open their own
+//! roll back together. The inherent
+//! [`PgOperationStore::confirm_with_hosted_journal_events`]
+//! extends the same coordination to the schema-version-3
+//! journal: the confirmation, its audit row and the hosted
+//! journal events publish in one transaction, and an idempotent
+//! replay publishes nothing twice. Submodule helpers never open their own
 //! transaction except the shared prepared-to-terminal transition,
 //! whose body is one transaction like the methods that call it.
 
@@ -48,13 +53,14 @@ mod operations;
 mod projection;
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use audit::{
     enqueue_audit_on, get_audit_on, pending_on as pending_audit_on,
     pending_page_on as pending_audit_page_on,
 };
 use connection::{backend, parse_options, require_verified_tls};
+use events::{append_journal_events_on, validate_batch};
 
 pub use cut::CommonCut;
 pub use events::{
@@ -335,6 +341,180 @@ impl PgOperationStore {
         }
         Ok(())
     }
+
+    /// Confirms one prepared operation and publishes its hosted
+    /// journal events in a single transaction, returning the
+    /// stored record and the assigned per-scope journal
+    /// sequences in input order.
+    ///
+    /// The confirmation (state change, confirmed head and the
+    /// optional audit row, exactly as
+    /// [`OperationStore::confirm_and_enqueue_audit`] writes them)
+    /// and the journal append commit together or roll back
+    /// together: a failure anywhere leaves no confirmed state
+    /// and no published event, so nothing is visible to page
+    /// readers and no success is reported. The events are
+    /// scoped by the stored operation's own source and ref, so
+    /// they cannot land in another operation's scope. When this
+    /// returns, the commit has landed, and another connection
+    /// pages the new events immediately, with no pull in
+    /// between.
+    ///
+    /// The idempotency contract is the confirmation's: retrying
+    /// the same key with the same body after a crash past the
+    /// commit returns the original record and publishes nothing
+    /// twice (the returned sequences are then empty); the same
+    /// key with a different confirmed commit, ref value, writer
+    /// or generation fails exactly as a plain confirmation
+    /// would, and publishes nothing. The batch is validated
+    /// before the transaction opens, under the same bounds as
+    /// [`Self::append_hosted_journal_events`].
+    pub async fn confirm_with_hosted_journal_events(
+        &self,
+        confirmation: ConfirmOperation,
+        audit: Option<AuditOutboxEvent>,
+        events: &[HostedJournalEventInput],
+    ) -> Result<(OperationRecord, Vec<u64>), OpStoreError> {
+        self.ensure_writable().await?;
+        confirmation.validate()?;
+        if let Some(event) = &audit {
+            event.validate()?;
+        }
+        validate_batch(events)?;
+        let mut tx = self.pool.begin().await.map_err(backend)?;
+        let (record, freshly_confirmed) =
+            confirm_on(&mut tx, &confirmation, audit.as_ref()).await?;
+        let sequences = if freshly_confirmed {
+            append_journal_events_on(&mut tx, &record.source_key, &record.ref_name, events).await?
+        } else {
+            Vec::new()
+        };
+        tx.commit().await.map_err(backend)?;
+        if !freshly_confirmed {
+            return Ok((record, sequences));
+        }
+        let mut conn = self.pool.acquire().await.map_err(backend)?;
+        let stored = get_op_on(&mut conn, &confirmation.idempotency_key)
+            .await?
+            .ok_or_else(|| not_found(&confirmation.idempotency_key))?;
+        Ok((stored, sequences))
+    }
+}
+
+/// Confirms one operation inside the caller's transaction and
+/// reports whether this call performed the confirmation.
+///
+/// The caller owns validation, begin and commit. A fresh
+/// confirmation writes the state change, the confirmed head and
+/// the optional audit row on `conn` and returns the pre-update
+/// snapshot with `true`; callers that need the stored row
+/// re-read it after committing. A replay (already confirmed
+/// with the same commit, ref value, writer and generation)
+/// enqueues the optional audit event exactly like a first
+/// confirmation and returns the stored record with `false`;
+/// any difference refuses with the transition error and writes
+/// nothing. Shared by the plain confirmation and by
+/// [`PgOperationStore::confirm_with_hosted_journal_events`] so
+/// both publish under identical fencing and replay rules.
+async fn confirm_on(
+    conn: &mut PgConnection,
+    confirmation: &ConfirmOperation,
+    audit: Option<&AuditOutboxEvent>,
+) -> Result<(OperationRecord, bool), OpStoreError> {
+    let record = get_op_on(conn, &confirmation.idempotency_key)
+        .await?
+        .ok_or_else(|| not_found(&confirmation.idempotency_key))?;
+    if record.state == OperationState::Confirmed {
+        let same = record.confirmed_commit.as_deref()
+            == Some(confirmation.confirmed_commit.as_str())
+            && record.confirmed_ref_value.as_deref()
+                == Some(confirmation.confirmed_ref_value.as_str())
+            && record.writer_id == confirmation.writer_id
+            && record.generation == confirmation.generation;
+        if !same {
+            return Err(transition(&confirmation.idempotency_key, record.state));
+        }
+        if let Some(event) = audit {
+            enqueue_audit_on(conn, event).await?;
+        }
+        return Ok((record, false));
+    }
+    if record.state != OperationState::Prepared {
+        return Err(transition(&confirmation.idempotency_key, record.state));
+    }
+    check_writer(
+        conn,
+        &record.source_key,
+        &record.ref_name,
+        &confirmation.writer_id,
+        confirmation.generation,
+    )
+    .await?;
+    // Re-read the operation now that the lease row lock is held:
+    // the record read before blocking on `FOR UPDATE` may have been
+    // confirmed or otherwise moved by the previous lease holder
+    // while this confirmation waited, and writing from that stale
+    // snapshot would overwrite the outcome already recorded.
+    let record = get_op_on(conn, &confirmation.idempotency_key)
+        .await?
+        .ok_or_else(|| not_found(&confirmation.idempotency_key))?;
+    if record.state == OperationState::Confirmed {
+        let same = record.confirmed_commit.as_deref()
+            == Some(confirmation.confirmed_commit.as_str())
+            && record.confirmed_ref_value.as_deref()
+                == Some(confirmation.confirmed_ref_value.as_str())
+            && record.writer_id == confirmation.writer_id
+            && record.generation == confirmation.generation;
+        if !same {
+            return Err(transition(&confirmation.idempotency_key, record.state));
+        }
+        if let Some(event) = audit {
+            enqueue_audit_on(conn, event).await?;
+        }
+        return Ok((record, false));
+    }
+    if record.state != OperationState::Prepared {
+        return Err(transition(&confirmation.idempotency_key, record.state));
+    }
+    if record.writer_id != confirmation.writer_id || record.generation != confirmation.generation {
+        return Err(OpStoreError::StaleGeneration {
+            current: lease_on(conn, &record.source_key, &record.ref_name, true)
+                .await?
+                .map_or(0, |l| l.generation),
+            presented: confirmation.generation,
+        });
+    }
+    if confirmation.expected_old_ref_value != record.expected_old_ref_value {
+        return Err(OpStoreError::StaleRef {
+            current: head_on(conn, &record.source_key, &record.ref_name).await?,
+        });
+    }
+    let head = head_on(conn, &record.source_key, &record.ref_name).await?;
+    if head != record.expected_old_ref_value {
+        return Err(OpStoreError::StaleRef { current: head });
+    }
+    let publication = publication_after_confirm(record.profile);
+    update_op_state(
+        conn,
+        &record,
+        OperationState::Confirmed,
+        Some(&confirmation.confirmed_commit),
+        Some(&confirmation.confirmed_ref_value),
+        None,
+        publication,
+    )
+    .await?;
+    upsert_head(
+        conn,
+        &record,
+        &confirmation.confirmed_commit,
+        &confirmation.confirmed_ref_value,
+    )
+    .await?;
+    if let Some(event) = audit {
+        enqueue_audit_on(conn, event).await?;
+    }
+    Ok((record, true))
 }
 
 #[async_trait]
@@ -435,104 +615,12 @@ impl OperationStore for PgOperationStore {
             event.validate()?;
         }
         let mut tx = self.pool.begin().await.map_err(backend)?;
-        let record = get_op_on(&mut tx, &confirmation.idempotency_key)
-            .await?
-            .ok_or_else(|| not_found(&confirmation.idempotency_key))?;
-        if record.state == OperationState::Confirmed {
-            let same = record.confirmed_commit.as_deref()
-                == Some(confirmation.confirmed_commit.as_str())
-                && record.confirmed_ref_value.as_deref()
-                    == Some(confirmation.confirmed_ref_value.as_str())
-                && record.writer_id == confirmation.writer_id
-                && record.generation == confirmation.generation;
-            if !same {
-                return Err(transition(&confirmation.idempotency_key, record.state));
-            }
-            if let Some(event) = &audit {
-                enqueue_audit_on(&mut tx, event).await?;
-            }
-            tx.commit().await.map_err(backend)?;
-            return Ok(record);
-        }
-        if record.state != OperationState::Prepared {
-            return Err(transition(&confirmation.idempotency_key, record.state));
-        }
-        check_writer(
-            &mut tx,
-            &record.source_key,
-            &record.ref_name,
-            &confirmation.writer_id,
-            confirmation.generation,
-        )
-        .await?;
-        // Re-read the operation now that the lease row lock is held:
-        // the record read before blocking on `FOR UPDATE` may have been
-        // confirmed or otherwise moved by the previous lease holder
-        // while this confirmation waited, and writing from that stale
-        // snapshot would overwrite the outcome already recorded.
-        let record = get_op_on(&mut tx, &confirmation.idempotency_key)
-            .await?
-            .ok_or_else(|| not_found(&confirmation.idempotency_key))?;
-        if record.state == OperationState::Confirmed {
-            let same = record.confirmed_commit.as_deref()
-                == Some(confirmation.confirmed_commit.as_str())
-                && record.confirmed_ref_value.as_deref()
-                    == Some(confirmation.confirmed_ref_value.as_str())
-                && record.writer_id == confirmation.writer_id
-                && record.generation == confirmation.generation;
-            if !same {
-                return Err(transition(&confirmation.idempotency_key, record.state));
-            }
-            if let Some(event) = &audit {
-                enqueue_audit_on(&mut tx, event).await?;
-            }
-            tx.commit().await.map_err(backend)?;
-            return Ok(record);
-        }
-        if record.state != OperationState::Prepared {
-            return Err(transition(&confirmation.idempotency_key, record.state));
-        }
-        if record.writer_id != confirmation.writer_id
-            || record.generation != confirmation.generation
-        {
-            return Err(OpStoreError::StaleGeneration {
-                current: lease_on(&mut tx, &record.source_key, &record.ref_name, true)
-                    .await?
-                    .map_or(0, |l| l.generation),
-                presented: confirmation.generation,
-            });
-        }
-        if confirmation.expected_old_ref_value != record.expected_old_ref_value {
-            return Err(OpStoreError::StaleRef {
-                current: head_on(&mut tx, &record.source_key, &record.ref_name).await?,
-            });
-        }
-        let head = head_on(&mut tx, &record.source_key, &record.ref_name).await?;
-        if head != record.expected_old_ref_value {
-            return Err(OpStoreError::StaleRef { current: head });
-        }
-        let publication = publication_after_confirm(record.profile);
-        update_op_state(
-            &mut tx,
-            &record,
-            OperationState::Confirmed,
-            Some(&confirmation.confirmed_commit),
-            Some(&confirmation.confirmed_ref_value),
-            None,
-            publication,
-        )
-        .await?;
-        upsert_head(
-            &mut tx,
-            &record,
-            &confirmation.confirmed_commit,
-            &confirmation.confirmed_ref_value,
-        )
-        .await?;
-        if let Some(event) = &audit {
-            enqueue_audit_on(&mut tx, event).await?;
-        }
+        let (record, freshly_confirmed) =
+            confirm_on(&mut tx, &confirmation, audit.as_ref()).await?;
         tx.commit().await.map_err(backend)?;
+        if !freshly_confirmed {
+            return Ok(record);
+        }
         let mut conn = self.pool.acquire().await.map_err(backend)?;
         get_op_on(&mut conn, &confirmation.idempotency_key)
             .await?
