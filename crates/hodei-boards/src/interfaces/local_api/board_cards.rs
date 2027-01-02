@@ -118,6 +118,26 @@
 //! for files whose stamp moved (or the one cold build per
 //! process, in hosted mode too — see the index module contract).
 //!
+//! Every board card also carries a `workDistribution` block
+//! (HDB-402) keeping the work dimensions separate for Studio:
+//! `responsible` is the task assignee list, `executor` is the
+//! claim holder principal (subject, kind, account, session) or
+//! null, `status` mirrors the card status, `reservation` carries
+//! the claim state with generation, lease, quarantine and
+//! unresolved counts, `lastSignalAtUnix` is the compatible-file
+//! provider's last persisted reservation signal (its record file
+//! stamp, null when no record was consulted), and
+//! `remoteFreshness` mirrors the eligibility freshness: `stale`
+//! when the revision observed at claim time no longer matches the
+//! current task revision, `expired` on an expired claim, `fresh`
+//! when they match (or no revision was observed on a live claim),
+//! otherwise `unknown`. The current revision is read only for a
+//! page row whose claim observed one, so the paginate-before-
+//! enriching split above still holds. The block is null on
+//! history rows, which carry no live claim. Rendering and
+//! keyboard navigation of these dimensions in Studio are not
+//! part of this contract.
+//!
 //! Out of scope, by design and declared in HDB-361: the separate
 //! all-events audit view. The lifecycle model carries a `journal`
 //! stamp origin, but no writer in this tree produces it (verified:
@@ -247,6 +267,10 @@ pub(super) struct CardSummary {
     /// Live claim dimension on board cards; `None` (JSON null) on
     /// history rows, which carry no live claim.
     pub(super) claim: Option<TaskClaimSummary>,
+    /// Remote lag of the claim holder against the current task
+    /// revision (HDB-402): `fresh`, `stale`, `expired` or
+    /// `unknown`, mirroring the eligibility freshness.
+    pub(super) remote_freshness: String,
     /// Lifecycle event instant as stored; `null` when unknown.
     pub(super) event_time: Option<String>,
 }
@@ -319,6 +343,41 @@ fn query_identity(
     }
 }
 
+/// Remote lag of one page row (HDB-402), mirroring the
+/// eligibility freshness exactly: an expired claim reads
+/// `expired`; a consulted record whose observed revision moved
+/// against the current task revision reads `stale` (equal reads
+/// `fresh`); a live claim that observed no revision reads
+/// `fresh`; anything else — free, released without both
+/// revisions, unknown, or no live claim on history rows — reads
+/// `unknown`. The task file is read only when the claim observed
+/// a revision.
+fn remote_freshness(task: &Task, claim: &Option<TaskClaimSummary>) -> String {
+    let Some(summary) = claim else {
+        return "unknown".to_string();
+    };
+    if summary.claim_state == "expired" {
+        return "expired".to_string();
+    }
+    if let (Some(observed), Some(current)) = (
+        summary.observed_revision.as_deref(),
+        summary
+            .observed_revision
+            .as_ref()
+            .and_then(|_| hodei_boards_backlog::claims::task_revision(task)),
+    ) {
+        return if observed == current {
+            "fresh".to_string()
+        } else {
+            "stale".to_string()
+        };
+    }
+    match summary.claim_state.as_str() {
+        "held-by-you" | "held-by-other" | "quarantined" => "fresh".to_string(),
+        _ => "unknown".to_string(),
+    }
+}
+
 fn card_summary(
     task: &Task,
     project: &str,
@@ -342,6 +401,7 @@ fn card_summary(
             .map(str::to_string),
         checklist_done,
         checklist_total,
+        remote_freshness: remote_freshness(task, &claim),
         claim,
         event_time,
     }
@@ -606,6 +666,41 @@ fn claim_json(claim: &Option<TaskClaimSummary>) -> Value {
     }
 }
 
+/// The separated work-distribution dimensions of one board card
+/// (HDB-402): responsible, executor, status, reservation, last
+/// signal and remote freshness as distinct fields. Null on
+/// history rows, which carry no live claim; the executor is null
+/// whenever the record names no holder (free or unknown).
+fn work_distribution_json(card: &CardSummary) -> Value {
+    match &card.claim {
+        Some(summary) => {
+            let executor = summary.holder_subject.as_ref().map(|subject| {
+                json!({
+                    "subject": subject,
+                    "kind": summary.holder_kind,
+                    "account": summary.holder_account,
+                    "sessionId": summary.session_id,
+                })
+            });
+            json!({
+                "responsible": card.assignee,
+                "executor": executor,
+                "status": card.status,
+                "reservation": {
+                    "state": summary.claim_state,
+                    "generation": summary.generation,
+                    "leaseExpiresAtUnix": summary.lease_expires_at_unix,
+                    "quarantined": summary.quarantined,
+                    "unresolvedOperations": summary.unresolved_operations,
+                },
+                "lastSignalAtUnix": summary.last_signal_at_unix,
+                "remoteFreshness": card.remote_freshness,
+            })
+        }
+        None => Value::Null,
+    }
+}
+
 fn card_summary_json(card: &CardSummary) -> Value {
     json!({
         "taskRef": {
@@ -623,6 +718,7 @@ fn card_summary_json(card: &CardSummary) -> Value {
             "total": card.checklist_total,
         },
         "claimSummary": claim_json(&card.claim),
+        "workDistribution": work_distribution_json(card),
         "eventTime": card.event_time,
     })
 }

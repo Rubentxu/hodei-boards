@@ -267,6 +267,35 @@ impl FileClaimStore {
         }
     }
 
+    /// Last reservation signal persisted for `scope` as Unix
+    /// seconds: the modification time of the record file the
+    /// current record was read from (shared location first, legacy
+    /// fallback, mirroring [`Self::current`]). Claim acquisition,
+    /// renewal and release rewrite the record, so the stamp names
+    /// the last of those signals the file provider persisted; it
+    /// is never derived from the lease expiry. `None` when no
+    /// record file exists or its stamp cannot be read as Unix
+    /// seconds.
+    #[must_use]
+    pub fn record_last_signal_unix(&self, scope: &str) -> Option<i64> {
+        let path = self.record_path(scope);
+        let path = if path.is_file() {
+            path
+        } else if self.has_shared_dir() {
+            self.legacy_record_path(scope)
+        } else {
+            return None;
+        };
+        let modified = std::fs::metadata(&path).ok()?.modified().ok()?;
+        i64::try_from(
+            modified
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_secs(),
+        )
+        .ok()
+    }
+
     fn write_record_to(&self, record: &ClaimRecord, dir: &Path) -> Result<(), ClaimStoreError> {
         fs::create_dir_all(dir).map_err(|error| io(dir, error))?;
         let path = dir.join(format!("{}.json", Self::record_name(&record.scope)));
@@ -769,6 +798,28 @@ mod tests {
             PROVIDER_COMPATIBLE_FILE,
         )
         .expect("local session")
+    }
+
+    #[test]
+    fn record_last_signal_tracks_the_persisted_record_write() {
+        // HDB-402: the last-signal stamp is the record file stamp
+        // of the last persisted reservation write, and stays None
+        // for a scope with no record.
+        let root = scratch("last-signal");
+        let store = FileClaimStore::new(root.join("backlog"));
+        assert_eq!(store.record_last_signal_unix("TASK-1"), None);
+        let before = now_unix();
+        let req = claim_request("alice", before);
+        store.claim(req).expect("claim");
+        let signal = store
+            .record_last_signal_unix("TASK-1")
+            .expect("persisted signal");
+        let after = now_unix();
+        assert!(
+            (before..=after).contains(&signal),
+            "signal {signal} outside [{before}, {after}]"
+        );
+        fs::remove_dir_all(&root).ok();
     }
 
     #[test]

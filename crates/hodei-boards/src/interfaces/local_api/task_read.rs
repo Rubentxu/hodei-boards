@@ -52,6 +52,27 @@ pub(super) struct TaskClaimSummary {
     pub(super) holder_subject: Option<String>,
     pub(super) generation: Option<u64>,
     pub(super) lease_expires_at_unix: Option<i64>,
+    /// Executor principal dimension of the claim record (HDB-402):
+    /// the holder kind and verified account beside the subject.
+    pub(super) holder_kind: Option<String>,
+    pub(super) holder_account: Option<String>,
+    /// Work session the holder acquired the claim through, when
+    /// the reserving surface bound one; never a name.
+    pub(super) session_id: Option<String>,
+    /// Quarantine and unresolved-operation counts exactly as the
+    /// record carries them; `None` only on the `unknown` summary,
+    /// where no record could be consulted.
+    pub(super) quarantined: Option<bool>,
+    pub(super) unresolved_operations: Option<u64>,
+    /// Canonical-source revision observed when the claim was
+    /// granted. Presentation input for the remote-lag dimension;
+    /// comparing it against the current revision belongs to the
+    /// board-card projection, never to this read.
+    pub(super) observed_revision: Option<String>,
+    /// Last reservation signal the compatible-file provider
+    /// persisted (claim record file stamp); `None` on the
+    /// `unknown` summary and when no record exists.
+    pub(super) last_signal_at_unix: Option<i64>,
 }
 
 impl TaskClaimSummary {
@@ -61,6 +82,13 @@ impl TaskClaimSummary {
             holder_subject: None,
             generation: None,
             lease_expires_at_unix: None,
+            holder_kind: None,
+            holder_account: None,
+            session_id: None,
+            quarantined: None,
+            unresolved_operations: None,
+            observed_revision: None,
+            last_signal_at_unix: None,
         }
     }
 }
@@ -397,6 +425,26 @@ pub(super) fn list_claim_summaries_counted(
         counts.claim_reads += 1;
         let summary = match store.current(&task.id) {
             Ok(record) => {
+                // Executor, quarantine and signal dimensions ride
+                // the same single record read (HDB-402); no extra
+                // file or revision read is spent here.
+                let (holder_kind, holder_account, session_id, quarantined, unresolved, observed) =
+                    match &record {
+                        Some(record) => (
+                            record.holder_kind.clone(),
+                            record.holder_account.clone(),
+                            record.session_id.clone(),
+                            Some(record.quarantined),
+                            Some(record.unresolved_operations),
+                            record.observed_revision.clone(),
+                        ),
+                        None => (None, None, None, Some(false), Some(0), None),
+                    };
+                let last_signal_at_unix = if record.is_some() {
+                    store.record_last_signal_unix(&task.id)
+                } else {
+                    None
+                };
                 let (claim_state, holder_subject, generation, lease_expires_at_unix) =
                     claim_summary_fields(&ClaimLookup::Known(record), None, true, now);
                 TaskClaimSummary {
@@ -404,6 +452,13 @@ pub(super) fn list_claim_summaries_counted(
                     holder_subject,
                     generation,
                     lease_expires_at_unix,
+                    holder_kind,
+                    holder_account,
+                    session_id,
+                    quarantined,
+                    unresolved_operations: unresolved,
+                    observed_revision: observed,
+                    last_signal_at_unix,
                 }
             }
             Err(_) => TaskClaimSummary::unknown(),
@@ -681,6 +736,20 @@ mod tests {
         assert_eq!(live.holder_subject.as_deref(), Some("Ada"));
         assert_eq!(live.generation, Some(3));
         assert_eq!(live.lease_expires_at_unix, Some(now + 3600));
+        // HDB-402 dimensions ride the same one read per identity:
+        // holder kind from the record, quarantine counts as stored,
+        // and the record-file stamp as the last persisted signal.
+        assert_eq!(live.holder_kind.as_deref(), Some("local"));
+        assert_eq!(live.holder_account, None);
+        assert_eq!(live.session_id, None);
+        assert_eq!(live.quarantined, Some(false));
+        assert_eq!(live.unresolved_operations, Some(0));
+        assert_eq!(live.observed_revision, None);
+        assert!(
+            live.last_signal_at_unix
+                .is_some_and(|stamp| stamp <= now && stamp > now - 3600),
+            "live last signal {live:?}"
+        );
         let corrupt = summary("TASK-3");
         assert_eq!(corrupt.claim_state, "unknown");
         assert_eq!(corrupt.holder_subject, None);
@@ -695,6 +764,10 @@ mod tests {
         assert_eq!(absent.holder_subject, None);
         assert_eq!(absent.generation, None);
         assert_eq!(absent.lease_expires_at_unix, None);
+        assert_eq!(absent.holder_kind, None);
+        assert_eq!(absent.quarantined, Some(false));
+        assert_eq!(absent.unresolved_operations, Some(0));
+        assert_eq!(absent.last_signal_at_unix, None);
 
         drop(state);
         std::fs::remove_dir_all(&root).ok();
