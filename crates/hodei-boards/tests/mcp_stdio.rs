@@ -303,6 +303,8 @@ fn is_error(message: &Value) -> bool {
 
 #[path = "mcp_stdio/proposals.rs"]
 mod proposals;
+#[path = "mcp_stdio/review.rs"]
+mod review;
 #[path = "mcp_stdio/session.rs"]
 mod session;
 #[path = "mcp_stdio/stdio.rs"]
