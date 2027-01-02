@@ -36,7 +36,7 @@ use crate::journal::OpStoreError;
 pub const MIGRATION_ADVISORY_LOCK_KEY: i64 = 0x4844_4232_3836;
 
 /// Highest schema version this build understands and requires.
-pub const CURRENT_SCHEMA_VERSION: i32 = 4;
+pub const CURRENT_SCHEMA_VERSION: i32 = 5;
 
 const SCHEMA_MIGRATIONS_DDL: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
@@ -193,6 +193,28 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "writer-lease-release-stamp",
         statements: &[
             "ALTER TABLE writer_leases ADD COLUMN IF NOT EXISTS released_at_unix BIGINT NOT NULL DEFAULT 0",
+        ],
+    },
+    Migration {
+        version: 5,
+        name: "hosted-journal-checkpoints",
+        statements: &[
+            "CREATE TABLE IF NOT EXISTS hosted_journal_checkpoints (
+                source_key TEXT NOT NULL,
+                ref_name TEXT NOT NULL,
+                sequence BIGINT NOT NULL,
+                state_hash TEXT NOT NULL,
+                published BOOLEAN NOT NULL DEFAULT FALSE,
+                PRIMARY KEY (source_key, ref_name, sequence)
+            )",
+            "CREATE TABLE IF NOT EXISTS hosted_journal_checkpoint_items (
+                source_key TEXT NOT NULL,
+                ref_name TEXT NOT NULL,
+                checkpoint_sequence BIGINT NOT NULL,
+                item_id TEXT NOT NULL,
+                content TEXT NOT NULL,
+                PRIMARY KEY (source_key, ref_name, checkpoint_sequence, item_id)
+            )",
         ],
     },
 ];
@@ -876,6 +898,10 @@ mod tests {
         (
             4,
             "c7345f598371a9079aeb0d5d7b406f6c5ecf9e5bfca7a08716bcf44a8e988ac5",
+        ),
+        (
+            5,
+            "9480cfdab515a410673dc7ab4ffbe336d3a0f11668e5e9a4d106fc11d68fc796",
         ),
     ];
 

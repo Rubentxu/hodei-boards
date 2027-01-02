@@ -44,6 +44,7 @@
 //! whose body is one transaction like the methods that call it.
 
 mod audit;
+mod compaction;
 mod connection;
 pub mod cut;
 mod events;
@@ -62,6 +63,10 @@ use audit::{
 use connection::{backend, parse_options, require_verified_tls};
 use events::{append_journal_events_on, validate_batch};
 
+pub use compaction::{
+    HostedJournalCheckpoint, HostedJournalCheckpointInfo, HostedJournalCheckpointItem,
+    HostedJournalCompactionReport,
+};
 pub use cut::CommonCut;
 pub use events::{
     HostedJournalEventInput, HostedJournalEventKind, HostedJournalPage,
