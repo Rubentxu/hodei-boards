@@ -1,0 +1,2 @@
+var o=/^[a-zA-Z]:[\\/]/;function i(t){return t.startsWith("/")||t.startsWith("\\")||o.test(t)}function s(t){let n=t?.trim();if(!n||n===".")return"";if(i(n))throw Error("Document path must be relative to the docs directory.");let e=n.split(/[\\/]+/).map((r)=>r.trim()).filter((r)=>r.length>0&&r!==".");if(e.some((r)=>r===".."))throw Error("Document path cannot include traversal segments.");return e.join("/")}function a(t){if(!t)return"";return s(t.split(/[\\/]+/).slice(0,-1).join("/"))}
+export{a as yg};

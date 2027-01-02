@@ -1,0 +1,2 @@
+import{Ud as $}from"./chunk-pj97qdeb.js";import{me as Z}from"./chunk-1bcx34bp.js";import{lf as K}from"./chunk-a5dj264s.js";var F=K((q,A,H,N)=>{q.attr("class",H);let{width:J,height:T,x:f,y:z}=C(q,A);$(q,T,J,N);let X=L(f,z,J,T,A);q.attr("viewBox",X),Z.debug(`viewBox configured: ${X} with padding: ${A}`)},"setupViewPortForSVG"),C=K((q,A)=>{let H=q.node()?.getBBox()||{width:0,height:0,x:0,y:0};return{width:H.width+A*2,height:H.height+A*2,x:H.x,y:H.y}},"calculateDimensionsWithPadding"),L=K((q,A,H,N,J)=>{return`${q-J} ${A-J} ${H} ${N}`},"createViewBox");
+export{F as xa};

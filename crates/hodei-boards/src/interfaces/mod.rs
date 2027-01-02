@@ -19,6 +19,7 @@ pub mod remote_discovery;
 #[cfg(feature = "hosted-postgres")]
 pub mod sync_http;
 pub mod web_assets;
+mod web_chunks;
 
 use std::fmt;
 

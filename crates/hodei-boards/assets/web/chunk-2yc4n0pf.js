@@ -1,0 +1,2 @@
+import{$a as A,Da as g,Ea as K,Fa as O,Ga as w,Ha as W,Ja as X,Ra as $,_a as b}from"./chunk-0n3nsbmn.js";import{lf as z}from"./chunk-a5dj264s.js";var L=class extends A{static{z(this,"RadarTokenBuilder")}static{g(this,"RadarTokenBuilder")}constructor(){super(["radar-beta"])}},N={parser:{TokenBuilder:g(()=>new L,"TokenBuilder"),ValueConverter:g(()=>new b,"ValueConverter")}};function I(J=W){let q=w(O(J),X),H=w(K({shared:q}),$,N);return q.ServiceRegistry.register(H),{shared:q,Radar:H}}z(I,"createRadarServices");g(I,"createRadarServices");
+export{N as _,I as $};
