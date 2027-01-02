@@ -83,6 +83,7 @@ impl PrincipalAuthenticator for TestAuthenticator {
             "bob" => Ok(claims_for("acme", "User", "bob")),
             "carol" => Ok(claims_for("other", "User", "carol")),
             "ingest" => Ok(claims_for("acme", "ServiceAccount", "ingest")),
+            token if token.starts_with("user") => Ok(claims_for("acme", "User", token)),
             _ => Err(AuthenticationError::InvalidCredentials),
         }
     }

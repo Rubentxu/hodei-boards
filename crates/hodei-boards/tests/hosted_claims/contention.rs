@@ -615,3 +615,432 @@ async fn hosted_two_clients_next_claim_receive_distinct_tasks() {
         other => panic!("expected bob Claimed HDB-2, got {other:?}"),
     }
 }
+
+/// Builds an authorizer permitting `users` over the source and
+/// every listed work item (HDB-407 race fixtures).
+fn generated_next_authorizer(users: &[&str], task_ids: &[&str]) -> Arc<HostedAuthorizer> {
+    let mut policy = String::new();
+    for user in users {
+        policy.push_str(&format!(
+            r#"permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/{user}", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/{user}", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+"#
+        ));
+        for task_id in task_ids {
+            policy.push_str(&format!(
+                r#"permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/{user}", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/{task_id}");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/{user}", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/{task_id}");
+"#
+            ));
+        }
+    }
+    let bundle = PolicyBundleDraft::new("rev-next-407", None, &policy)
+        .publish()
+        .expect("valid generated next bundle");
+    Arc::new(HostedAuthorizer::new(bundle))
+}
+
+/// Criterion 1 (HDB-407): twenty simultaneous authoritative
+/// next-reserve requests against ten tasks produce exactly ten
+/// holders (one per task) and typed skip answers for the rest;
+/// a retry with the same operation base returns the same result
+/// and mints nothing new.
+#[tokio::test]
+async fn authoritative_next_twenty_racing_actors_ten_tasks_ten_holders() {
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let users: Vec<String> = (0..20).map(|index| format!("user{index:02}")).collect();
+    let user_refs: Vec<&str> = users.iter().map(String::as_str).collect();
+    let expected_ids: Vec<String> = (1..=10).map(|index| format!("HDB-{index}")).collect();
+    let expected_refs: Vec<&str> = expected_ids.iter().map(String::as_str).collect();
+    let authorizer = generated_next_authorizer(&user_refs, &expected_refs);
+    // Deliberately reversed: selection must rank inside the
+    // authority, never trust caller order.
+    let tasks: Vec<Task> = expected_ids
+        .iter()
+        .rev()
+        .map(|id| next_task(id, "high", &[]))
+        .collect();
+    let config = config();
+
+    let mut handles = Vec::new();
+    for (index, user) in users.iter().enumerate() {
+        let store = store.clone();
+        let authorizer = authorizer.clone();
+        let tasks = tasks.clone();
+        let config = config.clone();
+        let token = user.clone();
+        handles.push(tokio::spawn(async move {
+            let context = context_for(&token).await;
+            let service = HostedClaimService::new(store, authorizer);
+            service
+                .claim_next_authoritative(
+                    &context,
+                    &scope(),
+                    &tasks,
+                    &config,
+                    &format!("op-race-{index}"),
+                    3_600,
+                    60,
+                    1_000,
+                )
+                .await
+                .expect("authoritative next claim")
+        }));
+    }
+    let mut outcomes = Vec::new();
+    for handle in handles {
+        outcomes.push(handle.await.expect("race task"));
+    }
+
+    let expected_set: std::collections::BTreeSet<&str> =
+        expected_ids.iter().map(String::as_str).collect();
+    let mut claimed_tasks = std::collections::BTreeSet::new();
+    let mut winners: Vec<(String, String, String, u64)> = Vec::new();
+    let mut losers: Vec<String> = Vec::new();
+    for (index, outcome) in outcomes.iter().enumerate() {
+        match outcome {
+            NextClaimOperationOutcome::Claimed {
+                task_id,
+                operation_key,
+                record,
+                recovered_existing,
+                ..
+            } => {
+                assert!(!recovered_existing, "first race pass mints anew");
+                assert_eq!(record.generation, 1);
+                assert!(claimed_tasks.insert(task_id.clone()), "duplicate holder");
+                winners.push((
+                    users[index].clone(),
+                    format!("op-race-{index}"),
+                    task_id.clone(),
+                    record.generation,
+                ));
+                assert_eq!(
+                    operation_key.as_str(),
+                    format!("op-race-{index}:next:{task_id}").as_str()
+                );
+            }
+            NextClaimOperationOutcome::NoWork { skipped } => {
+                losers.push(users[index].clone());
+                assert!(!skipped.is_empty(), "typed answer required");
+                for skip in skipped {
+                    assert!(expected_set.contains(skip.task_id.as_str()));
+                    assert!(!skip.reason.trim().is_empty(), "typed skip reason");
+                }
+            }
+            other => panic!("expected Claimed or NoWork, got {other:?}"),
+        }
+    }
+    assert_eq!(winners.len(), 10, "ten holders: {winners:?}");
+    let expected_claimed: std::collections::BTreeSet<String> =
+        expected_ids.iter().cloned().collect();
+    assert_eq!(claimed_tasks, expected_claimed);
+    assert_eq!(losers.len(), 10, "ten typed refusals: {losers:?}");
+
+    // Retry: winners recover the identical reservation under
+    // the same operation base; a loser still receives NoWork
+    // and no generation moves.
+    let probe = HostedClaimService::new(store.clone(), authorizer.clone());
+    for (user, base, task_id, generation) in &winners {
+        let context = context_for(user).await;
+        let retry = probe
+            .claim_next_authoritative(&context, &scope(), &tasks, &config, base, 3_600, 60, 1_000)
+            .await
+            .expect("winner retry");
+        match retry {
+            NextClaimOperationOutcome::Claimed {
+                task_id: retried_task,
+                operation_key,
+                record,
+                recovered_existing,
+                ..
+            } => {
+                assert_eq!(&retried_task, task_id);
+                assert!(recovered_existing, "retry recovers, never re-mints");
+                assert_eq!(record.generation, *generation);
+                assert_eq!(operation_key, format!("{base}:next:{task_id}"));
+            }
+            other => panic!("expected recovered Claimed, got {other:?}"),
+        }
+    }
+    if let Some(loser) = losers.first() {
+        let loser_index = users.iter().position(|user| user == loser).expect("loser");
+        let context = context_for(loser).await;
+        let retry = probe
+            .claim_next_authoritative(
+                &context,
+                &scope(),
+                &tasks,
+                &config,
+                &format!("op-race-{loser_index}"),
+                3_600,
+                60,
+                1_000,
+            )
+            .await
+            .expect("loser retry");
+        assert!(
+            matches!(retry, NextClaimOperationOutcome::NoWork { .. }),
+            "loser retry stays NoWork: {retry:?}"
+        );
+    }
+    for task_id in &expected_ids {
+        let record = probe
+            .current_record(&scope(), task_id, 1_000)
+            .await
+            .expect("current record");
+        assert_eq!(
+            record.map(|record| record.generation),
+            Some(1),
+            "exactly one generation stands for {task_id}"
+        );
+    }
+}
+
+/// Criterion 2 (HDB-407): a dependency that became blocked after
+/// ranking prevents the reservation when the authority confirms
+/// against the fresh corpus; the compact skip names the blocking
+/// dependency and the valid action, with or without an
+/// alternative eligible task.
+#[tokio::test]
+async fn authoritative_next_refuses_when_dependency_recently_blocked() {
+    let authorizer = generated_next_authorizer(&["alice"], &["HDB-1", "HDB-2", "HDB-3"]);
+    let alice = context_for("alice").await;
+
+    let mut dependency_done = next_task("HDB-2", "high", &[]);
+    dependency_done.status = "Done".to_string();
+    let candidate = next_task("HDB-1", "high", &["HDB-2"]);
+    // Fresh corpus at confirmation time: the dependency that
+    // was Done at ranking time is back in progress.
+    let mut dependency_blocked = next_task("HDB-2", "high", &[]);
+    dependency_blocked.status = "In Progress".to_string();
+    let fresh_blocked = vec![candidate.clone(), dependency_blocked.clone()];
+    assert!(
+        ranked_next(
+            &HostedClaimService::new(
+                Arc::new(SqliteOperationStore::in_memory().expect("store")),
+                authorizer.clone()
+            ),
+            &alice,
+            &[candidate.clone(), dependency_done],
+        )
+        .await
+        .iter()
+        .any(|ranked| ranked.task_id == "HDB-1"),
+        "the dependency was resolved when first ranked"
+    );
+
+    // No alternative: no reservation, compact typed refusal.
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service = HostedClaimService::new(store, authorizer.clone());
+    let outcome = service
+        .claim_next_authoritative(
+            &alice,
+            &scope(),
+            &fresh_blocked,
+            &config(),
+            "op-blocked",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("authoritative next with blocked dependency");
+    match &outcome {
+        NextClaimOperationOutcome::NoWork { skipped } => {
+            assert!(
+                skipped.iter().any(|skip| {
+                    skip.task_id == "HDB-1"
+                        && skip.reason.contains("HDB-2")
+                        && skip.reason.contains("finish blocking dependencies first")
+                }),
+                "compact explanation required: {skipped:?}"
+            );
+        }
+        other => panic!("expected NoWork, got {other:?}"),
+    }
+    assert!(
+        service
+            .current_record(&scope(), "HDB-1", 1_000)
+            .await
+            .expect("current record")
+            .is_none(),
+        "newly blocked dependency must prevent the reservation"
+    );
+
+    // With an alternative, the authority chooses it and the
+    // skip explains why the blocked candidate was passed over.
+    let alternative = next_task("HDB-3", "low", &[]);
+    let fresh_with_alternative = vec![candidate, dependency_blocked, alternative];
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service = HostedClaimService::new(store, authorizer);
+    let outcome = service
+        .claim_next_authoritative(
+            &alice,
+            &scope(),
+            &fresh_with_alternative,
+            &config(),
+            "op-blocked-alt",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("authoritative next with alternative");
+    match &outcome {
+        NextClaimOperationOutcome::Claimed {
+            task_id, skipped, ..
+        } => {
+            assert_eq!(task_id, "HDB-3");
+            assert!(
+                skipped
+                    .iter()
+                    .any(|skip| { skip.task_id == "HDB-1" && skip.reason.contains("HDB-2") }),
+                "skip must explain the passed-over choice: {skipped:?}"
+            );
+        }
+        other => panic!("expected Claimed alternative, got {other:?}"),
+    }
+    assert!(
+        service
+            .current_record(&scope(), "HDB-1", 1_000)
+            .await
+            .expect("current record")
+            .is_none(),
+        "blocked candidate stays unreserved"
+    );
+}
+
+/// Regression (HDB-407 goldfish Media): the caller's own
+/// prepared operation must not be adopted once a dependency has
+/// become blocked after the prepare. Recovery by identity
+/// (`recover::adopt_existing_operation`) never re-checks
+/// dependencies, so the fresh confirmation pass is the only
+/// gate: whitening the quarantined claim dimension may never
+/// override a now-blocked dependency.
+#[tokio::test]
+async fn authoritative_next_keeps_own_prepared_unadopted_when_dependency_blocks_after_prepare() {
+    let authorizer = generated_next_authorizer(&["alice"], &["HDB-1", "HDB-2"]);
+    let alice = context_for("alice").await;
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service = HostedClaimService::new(store.clone(), authorizer);
+
+    // Prepare under the exact derived key while the dependency
+    // is resolved: the first pass mints lease generation 1 and
+    // a prepared (not yet confirmed) operation.
+    let mut dependency_done = next_task("HDB-2", "high", &[]);
+    dependency_done.status = "Done".to_string();
+    let candidate = next_task("HDB-1", "high", &["HDB-2"]);
+    let ready_corpus = vec![candidate.clone(), dependency_done];
+    let first = service
+        .claim_next_authoritative(
+            &alice,
+            &scope(),
+            &ready_corpus,
+            &config(),
+            "op-corner",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("first authoritative claim prepares");
+    let (operation_key, generation, lease_expires_at_unix) = match &first {
+        NextClaimOperationOutcome::Claimed {
+            task_id,
+            operation_key,
+            record,
+            recovered_existing,
+            ..
+        } => {
+            assert_eq!(task_id, "HDB-1");
+            assert!(!recovered_existing, "first pass mints anew");
+            (
+                operation_key.clone(),
+                record.generation,
+                record.lease_expires_at_unix,
+            )
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    };
+    assert_eq!(operation_key, "op-corner:next:HDB-1");
+
+    // The dependency flips back to blocking after the prepare.
+    // The fresh explanation must mount the corner: own prepared
+    // operation quarantines the report while the task is no
+    // longer ready.
+    let mut dependency_blocked = next_task("HDB-2", "high", &[]);
+    dependency_blocked.status = "In Progress".to_string();
+    let blocked_corpus = vec![candidate, dependency_blocked];
+    let report = service
+        .explain_eligibility(
+            &alice,
+            &scope(),
+            &blocked_corpus[0],
+            &blocked_corpus,
+            &config(),
+            1_000,
+            None,
+        )
+        .await
+        .expect("explain blocked candidate");
+    assert_eq!(report.claim_state, "quarantined", "{report:?}");
+    assert_eq!(
+        report.claim_holder_subject.as_deref(),
+        Some(alice_subject.as_str()),
+        "{report:?}"
+    );
+    assert!(!report.is_ready, "dependency blocks: {report:?}");
+    assert!(!report.eligible, "{report:?}");
+
+    // Re-explaining through the authoritative next path must
+    // refuse adoption: a typed blocked-dependency skip, no
+    // Claimed result.
+    let outcome = service
+        .claim_next_authoritative(
+            &alice,
+            &scope(),
+            &blocked_corpus,
+            &config(),
+            "op-corner",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("authoritative next after dependency blocked");
+    match &outcome {
+        NextClaimOperationOutcome::NoWork { skipped } => {
+            assert!(
+                skipped.iter().any(|skip| {
+                    skip.task_id == "HDB-1"
+                        && skip.reason.contains("blocked-by-dependencies")
+                        && skip.reason.contains("HDB-2")
+                }),
+                "typed blocked-dependency skip required: {skipped:?}"
+            );
+        }
+        other => panic!("expected NoWork without adoption, got {other:?}"),
+    }
+
+    // Nothing moved: the lease generation and expiry stand and
+    // the prepared operation was neither adopted nor confirmed.
+    let record = service
+        .current_record(&scope(), "HDB-1", 1_000)
+        .await
+        .expect("current record")
+        .expect("lease stands");
+    assert_eq!(record.generation, generation);
+    assert_eq!(record.lease_expires_at_unix, lease_expires_at_unix);
+    let operation = store
+        .get(&operation_key)
+        .await
+        .expect("read operation")
+        .expect("prepared operation stands");
+    assert_eq!(operation.state, OperationState::Prepared);
+}
