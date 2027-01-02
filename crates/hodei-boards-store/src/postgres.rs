@@ -61,7 +61,7 @@ pub use events::{
     HostedJournalEventInput, HostedJournalEventKind, HostedJournalPage,
     MAX_HOSTED_JOURNAL_PAGE_SIZE,
 };
-use leases::{acquire_writer_on, check_writer, lease_on};
+use leases::{acquire_writer_on, check_writer, lease_on, release_writer_on};
 pub use migrate::{Readiness, CURRENT_SCHEMA_VERSION, MIGRATION_ADVISORY_LOCK_KEY};
 use operations::{
     get_op_on, get_operational_on, not_found, pending_queue_on, publication_after_confirm,
@@ -682,6 +682,30 @@ impl OperationStore for PgOperationStore {
             writer_id,
             expected,
             lease_expires_at_unix,
+        )
+        .await
+    }
+
+    async fn release_writer(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+        writer_id: &str,
+        generation: i64,
+        released_at_unix: i64,
+    ) -> Result<WriterLease, OpStoreError> {
+        self.ensure_writable().await?;
+        let source_key = canonical_source_key(source_key)?;
+        check_ref_value(ref_name, "refName")?;
+        check_actor(writer_id, "writerId")?;
+        let tx = self.pool.begin().await.map_err(backend)?;
+        release_writer_on(
+            tx,
+            source_key,
+            ref_name,
+            writer_id,
+            generation,
+            released_at_unix,
         )
         .await
     }

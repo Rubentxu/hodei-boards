@@ -967,3 +967,223 @@ pub async fn run_concurrent_prepare_suite(
         .expect("fail conc probe");
     assert_eq!(failed.state, OperationState::Failed);
 }
+
+/// Durable lease release: the stamp survives in the lease row,
+/// re-acquiring a released generation is a succession (next
+/// generation, blocked by unresolved operations) for the same
+/// writer included, and a duplicate release of a superseded
+/// generation touches nothing.
+pub async fn run_lease_release_suite(store: Arc<dyn OperationStore>) {
+    let src = source("release-lease-hdb");
+
+    let lease = store
+        .acquire_writer(&src, REF, "writer-a", None, 100)
+        .await
+        .expect("acquire generation 1");
+    assert_eq!(lease.generation, 1);
+    assert!(!lease.is_released());
+
+    // Release without a lease row fails closed.
+    let err = store
+        .release_writer(&source("release-nowhere-hdb"), REF, "writer-a", 1, 50)
+        .await
+        .expect_err("release without lease must fail");
+    assert!(
+        matches!(err, OpStoreError::NoWriter { .. }),
+        "unexpected: {err:?}"
+    );
+
+    // The stamp persists with writer and generation retained.
+    let released = store
+        .release_writer(&src, REF, "writer-a", 1, 50)
+        .await
+        .expect("release generation 1");
+    assert_eq!(released.generation, 1);
+    assert_eq!(released.writer_id, "writer-a");
+    assert_eq!(released.released_at_unix, 50);
+    let stored = store
+        .current_writer(&src, REF)
+        .await
+        .expect("read lease")
+        .expect("lease exists");
+    assert_eq!(stored, released);
+
+    // The released generation no longer validates as writer, even
+    // before any successor exists: a prepare at generation 1 is
+    // fenced and leaves nothing behind.
+    let err = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-release-fenced",
+                &src,
+                b"payload-release-fenced",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            None,
+        )
+        .await
+        .expect_err("released generation must not validate as writer");
+    assert!(
+        matches!(err, OpStoreError::StaleGeneration { .. }),
+        "unexpected: {err:?}"
+    );
+
+    // Duplicate release of the still-current generation replays
+    // the stored tombstone unchanged (original stamp kept).
+    let replay = store
+        .release_writer(&src, REF, "writer-a", 1, 60)
+        .await
+        .expect("duplicate release replays");
+    assert_eq!(replay, released);
+
+    // A wrong generation is refused and changes nothing.
+    let err = store
+        .release_writer(&src, REF, "writer-a", 99, 70)
+        .await
+        .expect_err("release of wrong generation must fail");
+    assert!(
+        matches!(
+            err,
+            OpStoreError::StaleGeneration {
+                current: 1,
+                presented: 99
+            }
+        ),
+        "unexpected: {err:?}"
+    );
+
+    // Re-acquiring after release — same writer included — is a
+    // succession to generation 2 with the stamp cleared.
+    let successor = store
+        .acquire_writer(&src, REF, "writer-a", Some(released.clone()), 200)
+        .await
+        .expect("same writer succeeds after release");
+    assert_eq!(successor.generation, 2);
+    assert_eq!(successor.released_at_unix, 0);
+
+    // After succession the new generation validates as writer and
+    // the released one stays fenced.
+    let err = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-release-old-generation",
+                &src,
+                b"payload-release-old",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            None,
+        )
+        .await
+        .expect_err("superseded generation must not validate as writer");
+    assert!(
+        matches!(
+            err,
+            OpStoreError::StaleGeneration {
+                current: 2,
+                presented: 1
+            }
+        ),
+        "unexpected: {err:?}"
+    );
+    store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-release-successor",
+                &src,
+                b"payload-release-successor",
+                "writer-a",
+                2,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            None,
+        )
+        .await
+        .expect("successor generation validates as writer");
+    store
+        .fail(
+            "op-release-successor",
+            "writer-a",
+            2,
+            "release fencing probe cleanup",
+        )
+        .await
+        .expect("fail successor probe");
+
+    // Duplicating the old release now that generation 2 holds
+    // fails stale and leaves the successor lease untouched.
+    let err = store
+        .release_writer(&src, REF, "writer-a", 1, 80)
+        .await
+        .expect_err("superseded release must fail");
+    assert!(
+        matches!(
+            err,
+            OpStoreError::StaleGeneration {
+                current: 2,
+                presented: 1
+            }
+        ),
+        "unexpected: {err:?}"
+    );
+    let held = store
+        .current_writer(&src, REF)
+        .await
+        .expect("read lease")
+        .expect("lease exists");
+    assert_eq!(held, successor);
+
+    // An indeterminate operation blocks succession after release
+    // for a different writer and for the releasing writer alike,
+    // until explicit reconciliation.
+    store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-release-indeterminate",
+                &src,
+                b"payload-release",
+                "writer-a",
+                2,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            None,
+        )
+        .await
+        .expect("prepare at generation 2");
+    store
+        .mark_indeterminate("op-release-indeterminate", "writer-a", 2, "crash window")
+        .await
+        .expect("operation becomes indeterminate");
+    let released2 = store
+        .release_writer(&src, REF, "writer-a", 2, 90)
+        .await
+        .expect("release generation 2");
+    for writer in ["writer-b", "writer-a"] {
+        let err = store
+            .acquire_writer(&src, REF, writer, Some(released2.clone()), 300)
+            .await
+            .expect_err("succession blocked while indeterminate");
+        assert!(
+            matches!(err, OpStoreError::UnresolvedEffects { .. }),
+            "unexpected for {writer}: {err:?}"
+        );
+    }
+    store
+        .reconcile("op-release-indeterminate", ObservedOutcome::Absent)
+        .await
+        .expect("reconcile absent");
+    let third = store
+        .acquire_writer(&src, REF, "writer-b", Some(released2), 300)
+        .await
+        .expect("successor after reconciliation");
+    assert_eq!(third.generation, 3);
+    assert_eq!(third.writer_id, "writer-b");
+    assert_eq!(third.released_at_unix, 0);
+}

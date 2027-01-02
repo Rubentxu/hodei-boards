@@ -15,9 +15,13 @@
 //!   snapshot the claimant observed when it decided, inside one
 //!   store transaction, so a second process that read the same
 //!   empty or expired scope loses fail-closed instead of minting
-//!   a second live generation. Released tombstones still live in
-//!   the in-process registry; the journal lease generation is
-//!   retained until a successor acquires it. A legacy journal
+//!   a second live generation. Released tombstones are durable:
+//!   release stamps the journal lease (writer and generation
+//!   retained) in the same conditional store step, so every
+//!   process reconciles the tombstone from the journal and
+//!   reclaiming after a release — by the same holder included —
+//!   is a succession to the next generation, blocked while
+//!   operations remain unresolved. A legacy journal
 //!   lease with unknown expiry (0, written before the durable
 //!   column) never admits a different holder unless this
 //!   instance's registry record coincides with the journal lease
@@ -25,11 +29,11 @@
 //!   bypasses that guard. The registry is reconciled against the
 //!   journal lease on every read: a record superseded in the
 //!   journal never authorizes through a stale registry, and a
-//!   coinciding record takes its expiry from the journal.
-//!   Reclaiming after one's own release resumes the journal
-//!   generation (the journal has no release transition); fencing
-//!   across actors and successors is unaffected, and every older
-//!   generation stays fenced at the journal confirmation point.
+//!   coinciding record takes its expiry from the journal, and a
+//!   durable release stamps the coinciding record released.
+//!   Fencing across actors and successors is unaffected, and
+//!   every older generation stays fenced at the journal
+//!   confirmation point.
 //! - Quarantine is never stored from the registry alone: it is
 //!   recomputed from the journal `unresolved` list on every read, so
 //!   only journal reconciliation (`reconcile`) clears it.
@@ -85,7 +89,8 @@
 //! - `acquire` — the conditional CAS acquisition transition
 //!   (`claim`) over the observed lease snapshot.
 //! - `renew` / `release` — holder lease extension and the
-//!   registry tombstone put down by a valid release.
+//!   durable release stamp plus registry tombstone of a valid
+//!   release.
 //! - `recover` — recoverable-journey helpers: provisional
 //!   intentions, identity-checked adoption of an existing
 //!   operation, and journal confirmation.
@@ -1303,9 +1308,11 @@ impl HostedClaimService {
         .await
     }
 
-    /// Releases the caller's claim, leaving the registry tombstone.
-    /// The journal lease generation is retained until a successor
-    /// acquires it, which keeps every older token fenced.
+    /// Releases the caller's claim, leaving a durable tombstone:
+    /// the journal lease keeps writer and generation with the
+    /// release stamped, so the transition survives this process
+    /// and the next claim — by any holder, the releasing one
+    /// included — succeeds to a higher generation.
     pub async fn release(
         &self,
         context: &VerifiedContext,

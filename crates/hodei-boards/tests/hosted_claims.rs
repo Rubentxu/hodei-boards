@@ -405,6 +405,26 @@ impl OperationStore for FlakyStore {
             .await
     }
 
+    async fn release_writer(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+        writer_id: &str,
+        generation: i64,
+        released_at_unix: i64,
+    ) -> Result<WriterLease, OpStoreError> {
+        self.gate()?;
+        self.inner
+            .release_writer(
+                source_key,
+                ref_name,
+                writer_id,
+                generation,
+                released_at_unix,
+            )
+            .await
+    }
+
     async fn current_writer(
         &self,
         source_key: &str,

@@ -18,7 +18,12 @@
 //! that already exist; it never rewrites journal rows. Version 3
 //! adds the hosted journal event tables read by
 //! [`super::PgOperationStore::hosted_journal_page`]; it creates new
-//! empty tables and never rewrites existing rows.
+//! empty tables and never rewrites existing rows. Version 4 adds
+//! the durable writer-lease release stamp
+//! (`writer_leases.released_at_unix`, default 0 = never released)
+//! so a holder release survives the releasing process; existing
+//! rows read as not released and are never rewritten by the
+//! migration itself.
 
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection, PgPool, Row};
@@ -31,7 +36,7 @@ use crate::journal::OpStoreError;
 pub const MIGRATION_ADVISORY_LOCK_KEY: i64 = 0x4844_4232_3836;
 
 /// Highest schema version this build understands and requires.
-pub const CURRENT_SCHEMA_VERSION: i32 = 3;
+pub const CURRENT_SCHEMA_VERSION: i32 = 4;
 
 const SCHEMA_MIGRATIONS_DDL: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
@@ -181,6 +186,13 @@ pub const MIGRATIONS: &[Migration] = &[
                 content TEXT,
                 PRIMARY KEY (source_key, ref_name, sequence)
             )",
+        ],
+    },
+    Migration {
+        version: 4,
+        name: "writer-lease-release-stamp",
+        statements: &[
+            "ALTER TABLE writer_leases ADD COLUMN IF NOT EXISTS released_at_unix BIGINT NOT NULL DEFAULT 0",
         ],
     },
 ];
@@ -860,6 +872,10 @@ mod tests {
         (
             3,
             "7c9e7775e87c98c062bab96082cc3d4331f061c054b5d3715df146d9915f4713",
+        ),
+        (
+            4,
+            "c7345f598371a9079aeb0d5d7b406f6c5ecf9e5bfca7a08716bcf44a8e988ac5",
         ),
     ];
 

@@ -22,7 +22,14 @@ pub(super) fn record_from_lease(
     Ok(ClaimRecord {
         scope: task_id.to_string(),
         provider: PROVIDER_HOSTED_SQL.to_string(),
-        status: "active".to_string(),
+        // A durably released generation reconciles as the released
+        // tombstone in every process, retaining holder and
+        // generation so the next claim succeeds to a higher one.
+        status: if lease.is_released() {
+            "released".to_string()
+        } else {
+            "active".to_string()
+        },
         holder_subject: Some(lease.writer_id.clone()),
         holder_kind: Some(kind),
         holder_account: account,
@@ -120,6 +127,17 @@ pub(super) async fn current_record_and_lease(
                     .filter(|expiry| *expiry != 0)
                 {
                     record.lease_expires_at_unix = expiry;
+                }
+                // The durable release is authoritative over a
+                // coinciding registry record this instance still
+                // holds as active (released through another
+                // process): the tombstone wins so no stale active
+                // view can renew or confirm the released generation.
+                if journal_lease
+                    .as_ref()
+                    .is_some_and(|lease| lease.is_released())
+                {
+                    record.status = "released".to_string();
                 }
                 Some(record)
             }

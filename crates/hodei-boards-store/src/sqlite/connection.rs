@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS writer_leases (
     writer_id TEXT NOT NULL,
     generation INTEGER NOT NULL,
     lease_expires_at_unix INTEGER NOT NULL DEFAULT 0,
+    released_at_unix INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (source_key, ref_name)
 );
 CREATE TABLE IF NOT EXISTS confirmed_heads (
@@ -145,22 +146,30 @@ pub(super) fn is_lock_error(error: &OpStoreError) -> bool {
         || error.to_string().contains("database table is locked")
 }
 
-/// Adds the durable lease expiry column to databases created
-/// before it existed; pre-existing rows read as unknown expiry (0).
+/// Adds the durable lease expiry and release columns to databases
+/// created before they existed; pre-existing rows read as unknown
+/// expiry (0) and never released (0).
 fn migrate_writer_leases(conn: &Connection) -> Result<(), OpStoreError> {
     let mut stmt = conn
         .prepare("PRAGMA table_info(writer_leases)")
         .map_err(backend)?;
-    let columns = stmt
+    let columns: Vec<String> = stmt
         .query_map([], |row| row.get::<_, String>(1))
-        .map_err(backend)?;
-    let has_expiry = columns
+        .map_err(backend)?
         .filter_map(Result::ok)
-        .any(|name| name == "lease_expires_at_unix");
+        .collect();
     drop(stmt);
-    if !has_expiry {
+    if !columns.iter().any(|name| name == "lease_expires_at_unix") {
         conn.execute(
             "ALTER TABLE writer_leases ADD COLUMN lease_expires_at_unix \
+             INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(backend)?;
+    }
+    if !columns.iter().any(|name| name == "released_at_unix") {
+        conn.execute(
+            "ALTER TABLE writer_leases ADD COLUMN released_at_unix \
              INTEGER NOT NULL DEFAULT 0",
             [],
         )

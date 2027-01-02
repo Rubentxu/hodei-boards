@@ -1022,3 +1022,220 @@ async fn hdb171_lost_response_retry_then_succession_after_release() {
         Some(bob_subject.as_str())
     );
 }
+
+/// AC1: releasing on node A and restarting (a fresh service
+/// instance with an empty registry over the same journal) before
+/// claiming on node B keeps the released generation fenced: the
+/// same actor reclaiming receives the next generation, and the
+/// old token confirms nothing at either point.
+#[tokio::test]
+async fn release_survives_restart_and_same_holder_reclaim_mints_next_generation() {
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service_a = HostedClaimService::new(store.clone(), authorizer());
+    let alice = context_for("alice").await;
+
+    let first = service_a
+        .claim(&alice, &scope(), "HDB-1", 60, 1_000, None, None)
+        .await
+        .expect("alice claims");
+    assert_eq!(first.generation, 1);
+    let old_token = first.token().expect("old token");
+
+    // Node B (a fresh instance) releases through the journal
+    // while node A's registry still holds the claim active.
+    let service_b = HostedClaimService::new(store.clone(), authorizer());
+    let released = service_b
+        .release(&alice, &scope(), "HDB-1", &old_token)
+        .await
+        .expect("alice releases on node B");
+    assert_eq!(released.status, "released");
+    assert_eq!(released.generation, 1);
+
+    // Node A's stale active registry record reconciles against
+    // the durable journal release: never again active.
+    let stale_view = service_a
+        .current_record(&scope(), "HDB-1", 2_000)
+        .await
+        .expect("node A current record")
+        .expect("record stands on node A");
+    assert_eq!(stale_view.status, "released");
+    assert_eq!(stale_view.generation, 1);
+
+    // Duplicating the release before any successor is refused
+    // and leaves the tombstone untouched.
+    let duplicate = service_a
+        .release(&alice, &scope(), "HDB-1", &old_token)
+        .await
+        .expect_err("duplicate release before successor");
+    assert!(
+        matches!(duplicate, HostedClaimError::Claim(ClaimError::NotHeld)),
+        "{duplicate:?}"
+    );
+
+    // Restart: a third fresh instance whose registry has never
+    // seen the claim; the journal alone carries the tombstone.
+    let service_c = HostedClaimService::new(store.clone(), authorizer());
+    let current = service_c
+        .current_record(&scope(), "HDB-1", 2_000)
+        .await
+        .expect("current record after restart")
+        .expect("tombstone survives restart");
+    assert_eq!(current.status, "released");
+    assert_eq!(current.generation, 1);
+    assert!(current.holder_matches(&claim_principal(&alice).expect("alice principal")));
+
+    // The old generation confirms nothing against the tombstone.
+    let confirm = service_b
+        .assert_confirmation(&scope(), "HDB-1", &old_token, 2_000, None)
+        .await
+        .expect_err("old generation must not confirm");
+    assert!(
+        matches!(confirm, HostedClaimError::Claim(ClaimError::NotHeld)),
+        "{confirm:?}"
+    );
+
+    // The same actor reclaiming on node B succeeds to the next
+    // generation instead of resuming the released one.
+    let reclaimed = service_b
+        .claim(&alice, &scope(), "HDB-1", 60, 2_000, None, None)
+        .await
+        .expect("same actor reclaims after restart");
+    assert_eq!(reclaimed.generation, 2);
+    assert_eq!(reclaimed.status, "active");
+    let new_token = reclaimed.token().expect("new token");
+
+    // The old generation stays fenced after the reclaim, while
+    // the new one confirms normally and the durable lease shows
+    // generation 2 with the release stamp cleared.
+    let stale = service_b
+        .assert_confirmation(&scope(), "HDB-1", &old_token, 2_000, None)
+        .await
+        .expect_err("old generation fenced after reclaim");
+    assert!(
+        matches!(
+            stale,
+            HostedClaimError::Claim(ClaimError::StaleGeneration {
+                current: 2,
+                presented: 1
+            })
+        ),
+        "{stale:?}"
+    );
+    service_b
+        .assert_confirmation(&scope(), "HDB-1", &new_token, 2_000, None)
+        .await
+        .expect("new generation confirms");
+    let lease = store
+        .current_writer(&source_hrn().canonical(), &claim_ref("HDB-1"))
+        .await
+        .expect("read lease")
+        .expect("lease exists");
+    assert_eq!(lease.generation, 2);
+    assert_eq!(lease.released_at_unix, 0);
+}
+
+/// AC2: an indeterminate operation blocks succession after a
+/// release — for the releasing holder too — until explicit
+/// reconciliation; afterwards a successor claims the next
+/// generation and duplicating the old release does not disturb
+/// the new reservation.
+#[tokio::test]
+async fn indeterminate_after_release_blocks_succession_until_reconciled() {
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service_a = HostedClaimService::new(store.clone(), authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    let alice_principal = claim_principal(&alice).expect("alice principal");
+
+    let first = service_a
+        .claim(&alice, &scope(), "HDB-1", 60, 1_000, None, None)
+        .await
+        .expect("alice claims");
+    let old_token = first.token().expect("old token");
+    store
+        .prepare_and_enqueue_audit(
+            prepare("op-release-indeterminate", &alice_principal.subject, 1),
+            None,
+        )
+        .await
+        .expect("alice prepares");
+    store
+        .mark_indeterminate(
+            "op-release-indeterminate",
+            &alice_principal.subject,
+            1,
+            "crash window",
+        )
+        .await
+        .expect("operation becomes indeterminate");
+
+    // Releasing is valid and durable, but quarantine is retained:
+    // the tombstone keeps blocking succession.
+    let released = service_a
+        .release(&alice, &scope(), "HDB-1", &old_token)
+        .await
+        .expect("alice releases");
+    assert_eq!(released.status, "released");
+    assert!(released.quarantined);
+    assert_eq!(released.unresolved_operations, 1);
+
+    // After a restart, neither Bob nor the releasing holder may
+    // succeed while the operation is indeterminate.
+    let service_b = HostedClaimService::new(store.clone(), authorizer());
+    for (who, context) in [("bob", &bob), ("alice", &alice)] {
+        let error = service_b
+            .claim(context, &scope(), "HDB-1", 60, 2_000, None, None)
+            .await
+            .expect_err("succession blocked while indeterminate");
+        assert!(
+            matches!(
+                error,
+                HostedClaimError::Claim(ClaimError::Quarantined { .. })
+            ),
+            "{who}: {error:?}"
+        );
+    }
+
+    // Explicit reconciliation (effect absent) unblocks succession.
+    store
+        .reconcile("op-release-indeterminate", ObservedOutcome::Absent)
+        .await
+        .expect("reconcile absent");
+    let successor = service_b
+        .claim(&bob, &scope(), "HDB-1", 60, 2_000, None, None)
+        .await
+        .expect("bob succeeds after reconciliation");
+    assert_eq!(successor.generation, 2);
+    assert_eq!(successor.status, "active");
+    let successor_token = successor.token().expect("successor token");
+
+    // Duplicating the old release against the new reservation
+    // fails stale and leaves Bob's claim confirmation intact.
+    let duplicate = service_b
+        .release(&alice, &scope(), "HDB-1", &old_token)
+        .await
+        .expect_err("duplicate release after succession");
+    assert!(
+        matches!(
+            duplicate,
+            HostedClaimError::Claim(ClaimError::StaleGeneration {
+                current: 2,
+                presented: 1
+            })
+        ),
+        "{duplicate:?}"
+    );
+    let current = service_b
+        .current_record(&scope(), "HDB-1", 2_000)
+        .await
+        .expect("current record")
+        .expect("successor record stands");
+    assert_eq!(current.generation, 2);
+    assert_eq!(current.status, "active");
+    service_b
+        .assert_confirmation(&scope(), "HDB-1", &successor_token, 2_000, None)
+        .await
+        .expect("successor still confirms after duplicate release");
+}
