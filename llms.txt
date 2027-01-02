@@ -2,7 +2,7 @@
 
 > Generated from the capability catalog (schemaVersion 1). Regenerate with `hodei-boards capabilities llms > llms.txt` and `hodei-boards capabilities schema > crates/hodei-boards/assets/capabilities.json`; a test fails when either committed file drifts from the catalog.
 
-62 capabilities (26 read, 36 write). Every entry names its permission, effects, idempotency and published annotations (readOnlyHint, destructiveHint, idempotentHint); mutating MCP tools accept an `idempotency_key` for safe retries.
+63 capabilities (27 read, 36 write). Every entry names its permission, effects, idempotency and published annotations (readOnlyHint, destructiveHint, idempotentHint); mutating MCP tools accept an `idempotency_key` for safe retries.
 
 ## Capabilities
 
@@ -68,3 +68,4 @@
 - `task.semantic-explain` - Explain Task Semantically: Explain why a task cannot continue and what evidence is missing or stale per criterion, with typed relations, references, concrete next checks and explicit partiality under a bounded budget. Same DTO as the API and CLI; querying never mutates work. Permission: read; effects: read-only; idempotent: true; annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true; surfaces: CLI `task semantic-explain <id> [options]`, MCP `task_semantic_explain`.
 - `task.view` - View Task: View a Backlog.md task details Permission: read; effects: read-only; idempotent: true; annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true; surfaces: CLI `task view <id> [options]`, MCP `task_view`.
 - `task.why` - Explain Next Work: Explain why one task is or is not the next eligible work, with rank and tie-break keys. Permission: read; effects: read-only; idempotent: true; annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true; surfaces: CLI `task why <id> [options]`.
+- `watch.feed` - Wake Feed: Emit typed wake events (dependency resolved, question pending, review pending, reservation changed) as NDJSON with a resume cursor, filtered by actor identity before delivery. One-shot or following, with the daemon stopped or running; receiving a wake never reserves the task. Only the feed state under <backlog>/.work/wake-feed.json is persisted, so cursors resume across runs; tasks, drafts and claims are never written. Permission: read; effects: read-only; idempotent: true; annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true; surfaces: CLI `watch --actor <actor> --json [options]`.

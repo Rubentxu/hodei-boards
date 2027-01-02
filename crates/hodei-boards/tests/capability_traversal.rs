@@ -1699,14 +1699,14 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
             .collect()
     };
 
-    // AC1: 62 catalog entries across profiles + 4 uncatalogued gaps.
+    // AC1: 63 catalog entries across profiles + 4 uncatalogued gaps.
     let local_out = run_cli(&root, &["capabilities", "discover", "--json"]);
     assert!(local_out.status.success(), "{}", stderr(&local_out));
     let local_doc: Value = serde_json::from_str(&stdout(&local_out)).expect("local discover json");
     assert_eq!(local_doc["profile"], json!("local"));
     assert_eq!(local_doc["schemaVersion"], json!(CATALOG_SCHEMA_VERSION));
     let local_caps = local_doc["capabilities"].as_array().expect("local caps");
-    assert_eq!(local_caps.len(), 62, "expected 62 catalogued capabilities");
+    assert_eq!(local_caps.len(), 63, "expected 63 catalogued capabilities");
     assert_eq!(
         local_doc["uncataloguedGaps"].as_array().expect("gaps").len(),
         4
@@ -1725,7 +1725,7 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
     assert!(read_out.status.success(), "{}", stderr(&read_out));
     let read_doc: Value = serde_json::from_str(&stdout(&read_out)).expect("read discover json");
     let read_caps = read_doc["capabilities"].as_array().expect("read caps");
-    assert_eq!(read_caps.len(), 26, "expected 26 read-only capabilities");
+    assert_eq!(read_caps.len(), 27, "expected 27 read-only capabilities");
     assert!(read_caps.len() < local_caps.len());
 
     let hosted_out = binary()

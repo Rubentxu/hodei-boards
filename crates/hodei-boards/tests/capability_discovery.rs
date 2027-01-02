@@ -528,6 +528,14 @@ const GOLDEN: &[&str] = &[
     "milestone.list|read|read-only|true|true|cli,mcp|",
     "milestone.remove|write|destructive|true|false|cli,mcp|name",
     "milestone.rename|write|write|true|false|cli,mcp|from,to",
+    "personal_remote.add|write|write|true|true|cli|name,url",
+    "personal_remote.clone|write|write|false|true|cli|remote,space",
+    "personal_remote.fetch|write|write|false|true|cli|remote",
+    "personal_remote.list|read|read-only|true|true|cli|",
+    "personal_remote.pull|write|write|false|true|cli|remote",
+    "personal_remote.push|write|write|false|true|cli|remote",
+    "personal_remote.status|read|read-only|true|true|cli|remote",
+    "personal_remote.sync|write|write|false|true|cli|remote",
     "sync.run|write|write|true|false|cli|actor,token",
     "task.answer|write|write|true|false|cli,mcp|body,id,number",
     "task.archive|write|destructive|true|false|cli,mcp|id",
@@ -549,6 +557,7 @@ const GOLDEN: &[&str] = &[
     "task.semantic-explain|read|read-only|true|true|cli,mcp|id",
     "task.view|read|read-only|true|true|cli,mcp|id",
     "task.why|read|read-only|true|true|cli|id",
+    "watch.feed|read|read-only|true|true|cli|actor",
 ];
 
 /// Synthesizes one schema-valid value for a field, by its declared
