@@ -268,6 +268,36 @@ dirigirse a su propietario editable.
   el catálogo de otro producto. La evidencia reproducible vive en
   `compat/evidence/hdb-32/` con `compat/runner/hdb32_receipt.py`.
 
+## Remotos, descubrimiento versionado y autoridad única por fuente (HDB-387)
+
+El registro puro separa tres identidades que antes se confundían en
+el perfil: el alias remoto es solo el nombre local del servicio de
+sincronización, la réplica es la copia local autorizada vinculada a
+ese servicio, y la fuente conserva su HRN canónico. Promover una
+copia local a compartida exige confirmación explícita y conserva
+exactamente los HRN de proyecto y fuente; mientras una réplica está
+activa, activar otra distinta para la misma fuente es un conflicto,
+y todo cambio de autoridad se rechaza mientras existan operaciones
+con resultado indeterminado registradas. La autoridad anterior se
+conserva recuperable mediante una única transición de restauración.
+
+El servidor de equipo publica `GET /.well-known/hodei-boards` con un
+documento de descubrimiento versionado (esquema, protocolo remoto,
+rutas API, contrato de sincronización y transporte MCP). Sin
+credenciales el documento no enumera ningún espacio privado; tras
+presentar una credencial aceptada, solo nombra el espacio servido
+cuando su decisión `ReadProject` lo autoriza. El cliente remoto
+(`remote discover`, `remote login`, SDK) negocia ese documento antes
+de presentar el token y rechaza destinos incompatibles sin sustituir
+el perfil válido; un servidor anterior sin descubrimiento conserva
+el login explícito por sonda (compatibilidad N−1). Reapuntar un
+perfil existente a otro destino exige `--allow-origin-change`; el
+perfil y la credencial sustituidos quedan recuperables con
+`remote restore-previous`. Solo el perfil seleccionado actúa: dos
+remotos configurados nunca habilitan doble escritura sobre una
+fuente. El SDK (`fetchRemoteDiscovery`/`discover`) refleja el mismo
+contrato con los mismos códigos `REMOTE_*`.
+
 ## Corte local PAR-02 (2026-12-16)
 
 El binario `hodei-boards` incorpora la primera superficie local no

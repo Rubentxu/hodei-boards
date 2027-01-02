@@ -14,6 +14,7 @@ pub mod local_api;
 pub mod mcp;
 pub mod projects_ui;
 pub mod remote_cli;
+pub mod remote_discovery;
 pub mod web_assets;
 
 use std::fmt;

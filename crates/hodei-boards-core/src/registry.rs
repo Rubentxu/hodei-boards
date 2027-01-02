@@ -18,6 +18,10 @@
 //!   preview over observed checkouts.
 //! - `clone_plan` — the pure clone decision over an
 //!   observed target state and the derived clone URL.
+//! - `remote_authority` — the single active remote authority
+//!   per source: local-copy promotion preserving project/source
+//!   identity, double-writing conflicts, indeterminate-operation
+//!   guards and previous-authority restoration.
 //!
 //! This facade keeps [`RegistryError`], re-exports every
 //! public item at its original `registry::` path, and leaves
@@ -29,6 +33,7 @@ use std::fmt;
 
 mod binding;
 mod clone_plan;
+mod remote_authority;
 mod remote_match;
 
 pub use binding::{
@@ -38,6 +43,7 @@ pub use binding::{
     HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE, HRN_WORKSPACE_TYPE,
 };
 pub use clone_plan::{clone_url, plan_clone, CloneAction, TargetState};
+pub use remote_authority::{AuthorityState, RemoteAlias, Replica};
 pub use remote_match::{
     binding_matches_remotes, canonical_repository_identity, preview_discoveries,
     repository_identity_matches, same_repository_identity, DiscoveryPreview, ObservedCheckout,
@@ -70,6 +76,14 @@ pub enum RegistryError {
     WorkspaceMismatch,
     /// No membership with the requested identity is registered in the group.
     GroupMemberNotFound,
+    /// A local-copy promotion was requested without confirmation.
+    UnconfirmedPromotion,
+    /// Another remote authority is already active for the source.
+    AuthorityConflict,
+    /// The source has operations with an indeterminate outcome.
+    IndeterminateOperations,
+    /// No previous remote authority was kept for restoration.
+    NoPreviousAuthority,
 }
 
 impl fmt::Display for RegistryError {
@@ -90,6 +104,14 @@ impl fmt::Display for RegistryError {
             Self::DuplicateGroupMember => f.write_str("duplicate project group member"),
             Self::WorkspaceMismatch => f.write_str("project belongs to another workspace"),
             Self::GroupMemberNotFound => f.write_str("project not found in group"),
+            Self::UnconfirmedPromotion => f.write_str("promotion requires explicit confirmation"),
+            Self::AuthorityConflict => {
+                f.write_str("another remote authority is already active for this source")
+            }
+            Self::IndeterminateOperations => {
+                f.write_str("the source has operations with an indeterminate outcome")
+            }
+            Self::NoPreviousAuthority => f.write_str("no previous remote authority to restore"),
         }
     }
 }

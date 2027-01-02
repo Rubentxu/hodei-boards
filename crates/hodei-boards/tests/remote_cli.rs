@@ -18,8 +18,8 @@ use std::sync::{Arc, Mutex};
 
 use hodei_boards::audit::InMemoryAuditSink;
 use hodei_boards::interfaces::remote_cli::{
-    login, logout, resolve_client, select_profile, use_profile, CredentialRef, LoginRequest,
-    RemoteClient, RemoteProfile, MAX_RESPONSE_BYTES,
+    fetch_discovery, login, logout, resolve_client, select_profile, use_profile, CredentialRef,
+    LoginRequest, RemoteClient, RemoteProfile, MAX_RESPONSE_BYTES,
 };
 use hodei_boards::team_server::{compose, TeamConfig};
 use hodei_boards_backlog::locks::sha256_hex;
@@ -362,6 +362,7 @@ fn login_request(server: String, cert: &Path, token: &str) -> LoginRequest {
         ca_cert: Some(cert.to_string_lossy().into_owned()),
         credential: CredentialRef::Store,
         token: token.to_string(),
+        allow_origin_change: false,
     }
 }
 
@@ -1196,4 +1197,479 @@ async fn legacy_server_without_protocol_header_serves_full_flow() {
 
     handle.shutdown();
     let _ = server_task.await;
+}
+
+/// Spawns the composed team router over TLS on a free loopback
+/// port and returns its base URL plus the shutdown handle.
+async fn spawn_composed(
+    setup: &Setup,
+    router: axum::Router,
+) -> (String, std::net::SocketAddr, axum_server::Handle) {
+    let port = free_port();
+    let addr = std::net::SocketAddr::new(IpAddr::from([127, 0, 0, 1]), port);
+    let tls_config = axum_server::tls_rustls::RustlsConfig::from_config(
+        hodei_boards::tls_config::server_config_from_pem_files(
+            &setup.config.tls_cert,
+            &setup.config.tls_key,
+        )
+        .expect("server TLS config"),
+    );
+    let handle = axum_server::Handle::new();
+    let bound = axum_server::bind_rustls(addr, tls_config).handle(handle.clone());
+    tokio::spawn(async move { bound.serve(router.into_make_service()).await });
+    // The serve future binds inside the spawned task; wait
+    // (bounded, loopback only) until the listener accepts.
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(addr).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    (format!("https://127.0.0.1:{port}"), addr, handle)
+}
+
+fn response_body(response: &str) -> &str {
+    response.split("\r\n\r\n").nth(1).unwrap_or(response)
+}
+
+/// AC3 live: the discovery document answers anonymously with
+/// versions and surfaces only — no account, project or source is
+/// enumerated — and after presenting the team credential it
+/// names exactly the served space the caller is authorized for.
+/// An invalid credential establishes no identity and still
+/// enumerates nothing.
+#[tokio::test]
+async fn discovery_document_hides_spaces_until_authenticated() {
+    let setup = setup("discovery-spaces");
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition");
+    let (server_url, addr, handle) = spawn_composed(&setup, composition.public_router).await;
+    let cert_pem = std::fs::read_to_string(&setup.cert).expect("cert pem");
+
+    let anonymous = https_get(addr, &cert_pem, "/.well-known/hodei-boards", None).await;
+    assert!(
+        anonymous.starts_with("HTTP/1.1 200"),
+        "anonymous discovery: {anonymous}"
+    );
+    let body = response_body(&anonymous);
+    assert!(
+        body.contains("\"authenticated\":false"),
+        "anonymous body: {body}"
+    );
+    assert!(body.contains("\"spaces\":[]"), "anonymous body: {body}");
+    assert!(
+        body.contains("\"protocolVersion\":1"),
+        "anonymous body: {body}"
+    );
+    for private in ["acme", "proj-main", "src-main"] {
+        assert!(
+            !body.contains(private),
+            "anonymous discovery must not enumerate {private}: {body}"
+        );
+    }
+
+    let authenticated = https_get(
+        addr,
+        &cert_pem,
+        "/.well-known/hodei-boards",
+        Some(ALICE_TOKEN),
+    )
+    .await;
+    let body = response_body(&authenticated);
+    assert!(
+        body.contains("\"authenticated\":true"),
+        "authenticated body: {body}"
+    );
+    assert!(
+        body.contains("\"project\":\"proj-main\""),
+        "authenticated body: {body}"
+    );
+    assert!(
+        body.contains("\"source\":\"src-main\""),
+        "authenticated body: {body}"
+    );
+
+    let forged = https_get(
+        addr,
+        &cert_pem,
+        "/.well-known/hodei-boards",
+        Some("forged-token"),
+    )
+    .await;
+    let body = response_body(&forged);
+    assert!(
+        body.contains("\"authenticated\":false"),
+        "forged body: {body}"
+    );
+    assert!(body.contains("\"spaces\":[]"), "forged body: {body}");
+
+    // The Rust client reads the same contract end to end.
+    let anonymous_doc = fetch_discovery(
+        &server_url,
+        Some(setup.cert.to_str().expect("cert path")),
+        None,
+    )
+    .await
+    .expect("anonymous client discovery");
+    let document = anonymous_doc.document().expect("document offered");
+    assert!(!document.authenticated);
+    assert!(document.spaces.is_empty());
+    let authenticated_doc = fetch_discovery(
+        &server_url,
+        Some(setup.cert.to_str().expect("cert path")),
+        Some(ALICE_TOKEN),
+    )
+    .await
+    .expect("authenticated client discovery");
+    let document = authenticated_doc.document().expect("document offered");
+    assert!(document.authenticated);
+    assert!(document.serves("acme", "proj-main", "src-main"));
+
+    handle.shutdown();
+}
+
+/// Plan/N-1 live: a pre-discovery server answers 404 at the
+/// discovery path (and sends no protocol header). Login must
+/// keep the explicit probe contract: discover reports legacy,
+/// login and a task round-trip still succeed.
+#[tokio::test]
+async fn legacy_server_without_discovery_falls_back_to_explicit_login() {
+    let setup = setup("legacy-no-discovery");
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition");
+    let router = composition.public_router.layer(axum::middleware::from_fn(
+        |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            if request.uri().path() == "/.well-known/hodei-boards" {
+                return axum::http::StatusCode::NOT_FOUND.into_response();
+            }
+            let mut response = next.run(request).await;
+            response
+                .headers_mut()
+                .remove(hodei_boards::team_server::PROTOCOL_HEADER);
+            response
+        },
+    ));
+    use axum::response::IntoResponse as _;
+    let (server_url, addr, handle) = spawn_composed(&setup, router).await;
+    let cert_pem = std::fs::read_to_string(&setup.cert).expect("cert pem");
+
+    let missing = https_get(addr, &cert_pem, "/.well-known/hodei-boards", None).await;
+    assert!(
+        missing.starts_with("HTTP/1.1 404"),
+        "legacy discovery must 404: {missing}"
+    );
+
+    let outcome = fetch_discovery(
+        &server_url,
+        Some(setup.cert.to_str().expect("cert path")),
+        None,
+    )
+    .await
+    .expect("legacy discovery fetch");
+    assert!(
+        outcome.is_legacy(),
+        "pre-discovery server must read as legacy"
+    );
+
+    let store = MemoryStore::default();
+    let profiles_path = setup.root.join("remote-profiles.json");
+    let profile = login(
+        &store,
+        &profiles_path,
+        login_request(server_url, &setup.cert, ALICE_TOKEN),
+    )
+    .await
+    .expect("legacy explicit login");
+    assert_eq!(profile.name, "team-a");
+    let file =
+        hodei_boards::interfaces::remote_cli::load_profiles(&profiles_path).expect("load profiles");
+    let client = resolve_client(&store, &file, None).expect("legacy client");
+    let created = client
+        .create_task("Legacy discovery task", None)
+        .await
+        .expect("legacy create");
+    let viewed = client
+        .view_task(created["id"].as_str().expect("created id"))
+        .await
+        .expect("legacy view");
+    assert_eq!(viewed["revision"], created["revision"]);
+
+    handle.shutdown();
+}
+
+/// P431 onboarding journey at binary level (HDB-387): anonymous
+/// discovery enumerates nothing, login registers the profile,
+/// authenticated discovery names only the authorized space, an
+/// unapproved repointing is refused without touching the valid
+/// profile, an approved repointing to a second server keeps the
+/// first profile recoverable, and `restore-previous` brings it
+/// back (and forth again). Two composed TLS servers serve the
+/// same destination triple on different ports/certificates.
+/// Multi-thread runtime: the journey drives the client binary
+/// with blocking process waits, and a current-thread runtime
+/// would starve the composed servers' handshake tasks.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn binary_discovery_login_and_restore_previous_journey() {
+    let setup = setup("journey");
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition");
+    let (server_url, _addr, handle) = spawn_composed(&setup, composition.public_router).await;
+    let setup_b = setup_with_project("journey-b", "proj-main", POLICY);
+    let composition_b = compose(&setup_b.config, setup_b.audit.clone())
+        .await
+        .expect("second composition");
+    let (server_b_url, _addr_b, handle_b) =
+        spawn_composed(&setup_b, composition_b.public_router).await;
+
+    let bin = env!("CARGO_BIN_EXE_hodei-boards");
+    let profiles = setup.root.join("remote-profiles.json");
+    let marker = marker_project("journey-marker");
+    let run = |args: &[&str]| {
+        let (ok, stdout, stderr) = run_client(bin, &profiles, ALICE_TOKEN, &marker, args);
+        let combined = format!("{stdout}{stderr}");
+        assert!(
+            !combined.contains(ALICE_TOKEN),
+            "client output must never carry the raw token: {combined}"
+        );
+        (ok, stdout, stderr)
+    };
+    let cert = setup.cert.to_string_lossy();
+    let cert_b = setup_b.cert.to_string_lossy();
+
+    // 1. Anonymous discovery: versions and surfaces, no spaces.
+    let (ok, stdout, stderr) = run(&[
+        "remote",
+        "discover",
+        "--server",
+        &server_url,
+        "--ca-cert",
+        &cert,
+    ]);
+    assert!(ok, "anonymous discover: {stdout} {stderr}");
+    assert!(
+        stdout.contains("authenticated=false"),
+        "anonymous: {stdout}"
+    );
+    assert!(stdout.contains("spaces none"), "anonymous spaces: {stdout}");
+    assert!(
+        !stdout.contains("proj-main"),
+        "anonymous must not enumerate: {stdout}"
+    );
+    let (ok, stdout, stderr) = run(&[
+        "remote",
+        "discover",
+        "--server",
+        &server_url,
+        "--ca-cert",
+        &cert,
+        "--json",
+    ]);
+    assert!(
+        ok && stdout.contains("\"spaces\":[]"),
+        "anonymous json: {stdout} {stderr}"
+    );
+
+    // 2. Login (env-backed) and authenticated discovery.
+    let (ok, stdout, stderr) = run(&[
+        "remote",
+        "login",
+        "--profile",
+        "team-a",
+        "--server",
+        &server_url,
+        "--account",
+        "acme",
+        "--source",
+        "src-main",
+        "--project",
+        "proj-main",
+        "--ca-cert",
+        &cert,
+        "--token-env",
+        "HDB287_E2E_TOKEN",
+    ]);
+    assert!(ok, "login: {stdout} {stderr}");
+    let (ok, stdout, stderr) = run(&["remote", "discover", "--profile", "team-a"]);
+    assert!(ok, "authenticated discover: {stdout} {stderr}");
+    assert!(
+        stdout.contains("authenticated=true"),
+        "authenticated: {stdout}"
+    );
+    assert!(
+        stdout.contains("space account=acme project=proj-main source=src-main"),
+        "authorized space only: {stdout}"
+    );
+
+    // 3. Unapproved repointing to a different project on the same
+    // server is refused before any substitution of the valid
+    // profile.
+    let (ok, _stdout, stderr) = run(&[
+        "remote",
+        "login",
+        "--profile",
+        "team-a",
+        "--server",
+        &server_url,
+        "--account",
+        "acme",
+        "--source",
+        "src-main",
+        "--project",
+        "proj-other",
+        "--ca-cert",
+        &cert,
+        "--token-env",
+        "HDB287_E2E_TOKEN",
+    ]);
+    assert!(!ok, "unapproved repointing must fail");
+    assert!(
+        stderr.contains("REMOTE_INVALID_PROFILE") && stderr.contains("--allow-origin-change"),
+        "typed origin guard: {stderr}"
+    );
+    let (ok, stdout, stderr) = run(&["remote", "current"]);
+    assert!(
+        ok && stdout.contains("project=proj-main"),
+        "valid profile kept: {stdout} {stderr}"
+    );
+
+    // 4. Approved repointing to the second server succeeds and
+    // keeps the first profile as recoverable previous.
+    let (ok, stdout, stderr) = run(&[
+        "remote",
+        "login",
+        "--profile",
+        "team-a",
+        "--server",
+        &server_b_url,
+        "--account",
+        "acme",
+        "--source",
+        "src-main",
+        "--project",
+        "proj-main",
+        "--ca-cert",
+        &cert_b,
+        "--token-env",
+        "HDB287_E2E_TOKEN",
+        "--allow-origin-change",
+    ]);
+    assert!(ok, "approved repointing: {stdout} {stderr}");
+    assert!(
+        stdout.contains(&format!("server={server_b_url}")),
+        "new server: {stdout}"
+    );
+    let (ok, stdout, stderr) = run(&["remote", "profiles"]);
+    assert!(ok, "profiles: {stdout} {stderr}");
+    assert!(
+        stdout.contains(&format!("previous profile=team-a server={server_url}")),
+        "previous kept: {stdout}"
+    );
+
+    // 5. Restore-previous recovers the first server/profile and
+    // the client works against it again; restoring once more
+    // swaps back.
+    let (ok, stdout, stderr) = run(&["remote", "restore-previous"]);
+    assert!(ok, "restore previous: {stdout} {stderr}");
+    assert!(
+        stdout.contains(&format!("server={server_url}")),
+        "restored: {stdout}"
+    );
+    let (ok, stdout, stderr) = run(&["remote", "current"]);
+    assert!(
+        ok && stdout.contains("project=proj-main"),
+        "restored current: {stdout} {stderr}"
+    );
+    let (ok, _stdout, stderr) = run(&["remote", "task", "list"]);
+    assert!(ok, "remote works after restore: {stderr}");
+    let (ok, stdout, stderr) = run(&["remote", "restore-previous"]);
+    assert!(ok, "restore again: {stdout} {stderr}");
+    assert!(
+        stdout.contains(&format!("server={server_b_url}")),
+        "swapped back: {stdout}"
+    );
+
+    assert_marker_unchanged(&marker);
+    handle.shutdown();
+    handle_b.shutdown();
+}
+
+/// Destination-mismatch live (HDB-387): asking for the served
+/// account/project under a different source passes the project
+/// probe (which never names a source) and authenticates against
+/// discovery, but the authenticated document names only the
+/// served space, so login fails typed
+/// `REMOTE_DESTINATION_MISMATCH` and persists nothing: the valid
+/// profile and its stored credential stay exactly as the first
+/// login left them. The mismatched attempt presents Bob's
+/// distinct credential (a second authorized user), so its
+/// absence from the store is observable; the origin change is
+/// explicitly approved so the pre-probe guard cannot mask the
+/// discovery branch.
+#[tokio::test]
+async fn login_with_unserved_source_fails_destination_mismatch() {
+    const BOB_TOKEN: &str = "bob-team-token-synthetic";
+    let setup = setup("mismatch-source");
+    // Second authorized user of the served account: identity line
+    // plus the permits the project probe and discovery require.
+    let mut identities =
+        std::fs::read_to_string(&setup.config.identities).expect("read identities");
+    identities.push_str(&format!(
+        "hrn:hodei:iam:global:acme:User/bob\tacme\tuser\t{}\n",
+        sha256_hex(BOB_TOKEN.as_bytes())
+    ));
+    std::fs::write(&setup.config.identities, identities).expect("write identities");
+    let mut policy = std::fs::read_to_string(&setup.config.policy).expect("read policy");
+    policy.push_str("permit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/bob\", action == Boards::Action::\"ReadProject\", resource == Boards::Project::\"hrn:hodei:boards:global:acme:Project/proj-main\");\n");
+    policy.push_str("permit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/bob\", action == Boards::Action::\"ReadSource\", resource == Boards::BacklogSource::\"hrn:hodei:boards:global:acme:BacklogSource/src-main\");\n");
+    std::fs::write(&setup.config.policy, policy).expect("write policy");
+
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition");
+    let (server_url, _addr, handle) = spawn_composed(&setup, composition.public_router).await;
+
+    let store = MemoryStore::default();
+    let profiles_path = setup.root.join("remote-profiles.json");
+    let profile = login(
+        &store,
+        &profiles_path,
+        login_request(server_url.clone(), &setup.cert, ALICE_TOKEN),
+    )
+    .await
+    .expect("valid login");
+    assert_eq!(profile.source, "src-main");
+    let file_before = std::fs::read_to_string(&profiles_path).expect("profiles before");
+    assert_eq!(
+        store.get_entry("remote/team-a").as_deref(),
+        Some(ALICE_TOKEN)
+    );
+
+    let mut mismatched = login_request(server_url, &setup.cert, BOB_TOKEN);
+    mismatched.source = "src-other".to_string();
+    mismatched.allow_origin_change = true;
+    let error = login(&store, &profiles_path, mismatched)
+        .await
+        .expect_err("unserved source must fail destination discovery");
+    assert_eq!(error.code(), "REMOTE_DESTINATION_MISMATCH", "{error}");
+    assert!(
+        !error.to_string().contains(BOB_TOKEN),
+        "typed error must not carry the token"
+    );
+
+    // Nothing persisted: profile file bytes, main credential slot
+    // and the (still empty) backup slot are untouched.
+    assert_eq!(
+        std::fs::read_to_string(&profiles_path).expect("profiles after"),
+        file_before
+    );
+    assert_eq!(
+        store.get_entry("remote/team-a").as_deref(),
+        Some(ALICE_TOKEN)
+    );
+    assert_eq!(store.get_entry("remote/team-a#previous"), None);
+
+    handle.shutdown();
 }

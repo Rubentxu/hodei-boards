@@ -44,6 +44,19 @@ export const REMOTE_PROTOCOL_VERSION = 1;
 /** Header carrying the protocol version in both directions. */
 export const REMOTE_PROTOCOL_HEADER = "x-hodei-boards-protocol";
 
+/** Path of the versioned discovery document (HDB-387). It answers
+ * without credentials and enumerates no private space; with a
+ * credential it names only the spaces the caller is authorized
+ * for. A 404/401/403/405 answer means a legacy server whose
+ * explicit login probe remains the contract. */
+export const REMOTE_DISCOVERY_PATH = "/.well-known/hodei-boards";
+
+/** Discovery schema version this client reads. */
+export const REMOTE_DISCOVERY_SCHEMA_VERSION = 1;
+
+/** `kind` value of a hodei-boards discovery document. */
+export const REMOTE_DISCOVERY_KIND = "hodei-boards-discovery";
+
 /** Hard cap on one server response, mirroring the Rust client. */
 export const MAX_REMOTE_RESPONSE_BYTES = 64 * 1024 * 1024;
 
@@ -65,6 +78,7 @@ export const REMOTE_ERROR_CODES: ReadonlyArray<string> = [
   "REMOTE_CONFLICT",
   "REMOTE_SERVER_ERROR",
   "REMOTE_PROTOCOL_INCOMPATIBLE",
+  "REMOTE_DESTINATION_MISMATCH",
 ];
 
 /** Where a profile token comes from at runtime. Neither form is
@@ -86,10 +100,15 @@ export interface RemoteProfile {
   credential: RemoteCredentialRef;
 }
 
-/** On-disk profiles document (selection plus profiles). */
+/** On-disk profiles document (selection plus profiles). The
+ * optional `previous` is the profile superseded by the last
+ * replacement under its name (HDB-387), kept recoverable by the
+ * Rust CLI's `remote restore-previous`; it is never selected
+ * implicitly. Files written before it existed omit the field. */
 export interface RemoteProfilesFile {
   current: string | null;
   profiles: RemoteProfile[];
+  previous?: RemoteProfile | null;
 }
 
 /** Parsed and validated server base (scheme://authority). */
@@ -349,7 +368,14 @@ export function loadRemoteProfiles(path: string): RemoteProfilesFile {
       `selected profile ${current} is not configured`,
     );
   }
-  return { current, profiles };
+  let previous: RemoteProfile | undefined;
+  if (record.previous !== undefined && record.previous !== null) {
+    previous = record.previous as RemoteProfile;
+    validateProfile(previous);
+  }
+  return previous === undefined
+    ? { current, profiles }
+    : { current, profiles, previous };
 }
 
 /** Picks the named or currently selected profile; absence is typed. */
@@ -379,6 +405,246 @@ export function selectRemoteProfile(
     );
   }
   return selected;
+}
+
+/** One space named by an authenticated discovery document: the
+ * served account/project/source triple the caller may act on. */
+export interface RemoteDiscoveredSpace {
+  account: string;
+  project: string;
+  source: string;
+}
+
+/** Parsed versioned discovery document (mirrors the Rust
+ * `DiscoveryDocument`). `raw` keeps the document exactly as
+ * received so callers can read the advertised api/sync/mcp
+ * sections without this client modelling every field. */
+export interface RemoteDiscoveryDocument {
+  kind: string;
+  schemaVersion: number;
+  protocolVersion: number;
+  authenticated: boolean;
+  spaces: RemoteDiscoveredSpace[];
+  raw: Record<string, unknown>;
+}
+
+/** What a discovery fetch found: a document, or a legacy server
+ * that offers none (explicit login probe remains the contract). */
+export type RemoteServerDiscovery =
+  | { kind: "document"; document: RemoteDiscoveryDocument }
+  | { kind: "legacy" };
+
+function discoveryMalformed(why: string): BoardsError {
+  return remoteFail(
+    "REMOTE_SERVER_ERROR",
+    `malformed discovery document: ${why}`,
+  );
+}
+
+function discoverySegment(
+  entry: Record<string, unknown>,
+  key: string,
+): string {
+  const text = entry[key];
+  if (
+    typeof text !== "string" ||
+    text.length === 0 ||
+    text === "." ||
+    text === ".." ||
+    text.length > 128 ||
+    !SEGMENT_PATTERN.test(text)
+  ) {
+    throw discoveryMalformed("space entry misses a safe segment");
+  }
+  return text;
+}
+
+/**
+ * Parses one discovery document body with the Rust fail-closed
+ * rules: malformed documents, unsupported schema/protocol
+ * versions and — critically — an unauthenticated document that
+ * enumerates spaces are typed errors; the client never trusts a
+ * space list presented without an accepted identity.
+ */
+export function parseRemoteDiscovery(body: string): RemoteDiscoveryDocument {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body) as unknown;
+  } catch {
+    throw discoveryMalformed("not JSON");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw discoveryMalformed("document is not an object");
+  }
+  const record = parsed as Record<string, unknown>;
+  if (record.kind !== REMOTE_DISCOVERY_KIND) {
+    throw discoveryMalformed("unexpected kind");
+  }
+  const schemaVersion = record.schemaVersion;
+  if (typeof schemaVersion !== "number") {
+    throw discoveryMalformed("missing schemaVersion");
+  }
+  if (schemaVersion !== REMOTE_DISCOVERY_SCHEMA_VERSION) {
+    throw remoteFail(
+      "REMOTE_PROTOCOL_INCOMPATIBLE",
+      `server discovery schema ${schemaVersion}; this client speaks ${REMOTE_DISCOVERY_SCHEMA_VERSION}`,
+    );
+  }
+  const protocolVersion = record.protocolVersion;
+  if (typeof protocolVersion !== "number" || !Number.isInteger(protocolVersion)) {
+    throw discoveryMalformed("missing protocolVersion");
+  }
+  if (protocolVersion !== REMOTE_PROTOCOL_VERSION) {
+    throw remoteFail(
+      "REMOTE_PROTOCOL_INCOMPATIBLE",
+      `server speaks remote protocol ${protocolVersion}; this client speaks ${REMOTE_PROTOCOL_VERSION}`,
+    );
+  }
+  const authenticated = record.authenticated === true;
+  const spaces: RemoteDiscoveredSpace[] = [];
+  if (record.spaces !== undefined) {
+    if (!Array.isArray(record.spaces)) {
+      throw discoveryMalformed("spaces is not an array");
+    }
+    for (const entry of record.spaces as unknown[]) {
+      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+        throw discoveryMalformed("space entry is not an object");
+      }
+      const space = entry as Record<string, unknown>;
+      spaces.push({
+        account: discoverySegment(space, "account"),
+        project: discoverySegment(space, "project"),
+        source: discoverySegment(space, "source"),
+      });
+    }
+  }
+  if (!authenticated && spaces.length > 0) {
+    throw remoteFail(
+      "REMOTE_SERVER_ERROR",
+      "unauthenticated discovery must not enumerate spaces",
+    );
+  }
+  return {
+    kind: REMOTE_DISCOVERY_KIND,
+    schemaVersion,
+    protocolVersion,
+    authenticated,
+    spaces,
+    raw: record,
+  };
+}
+
+/** Options for a standalone discovery fetch (HDB-387). Without
+ * `token`, no Authorization header is sent at all; with one, the
+ * credential is presented exactly once, to the discovery path. */
+export interface RemoteDiscoveryFetchOptions {
+  server: string;
+  token?: string;
+  ca?: string | Uint8Array;
+  caCert?: string;
+  transport?: RemoteTransport;
+  timeoutMs?: number;
+  signal?: BoardsAbortSignal;
+}
+
+function readDiscoveryCa(options: RemoteDiscoveryFetchOptions): string | Uint8Array | undefined {
+  if (options.ca !== undefined) {
+    return options.ca;
+  }
+  if (options.caCert === undefined) {
+    return undefined;
+  }
+  try {
+    return readFileSync(options.caCert, "utf8");
+  } catch (error) {
+    throw remoteFail(
+      "REMOTE_TLS",
+      `cannot read CA bundle ${options.caCert}: ${redactSensitiveText(String(error))}`,
+    );
+  }
+}
+
+/**
+ * Fetches the discovery document of a team server, with or
+ * without a credential (mirrors the Rust `fetch_discovery`). A
+ * 404/401/403/405 answer reports `{ kind: "legacy" }` so callers
+ * keep the explicit login probe against pre-discovery servers;
+ * transport and TLS failures propagate typed.
+ */
+export async function fetchRemoteDiscovery(
+  options: RemoteDiscoveryFetchOptions,
+): Promise<RemoteServerDiscovery> {
+  throwIfAborted(options.signal);
+  if (options.token !== undefined) {
+    validateToken(options.token);
+  }
+  const server = parseRemoteServer(options.server);
+  const transport = options.transport ?? new NodeRemoteTransport();
+  const headers: Record<string, string> = {
+    [REMOTE_PROTOCOL_HEADER]: String(REMOTE_PROTOCOL_VERSION),
+  };
+  if (options.token !== undefined) {
+    headers.authorization = `Bearer ${options.token}`;
+  }
+  let response: RemoteHttpResponse;
+  try {
+    response = await transport.request({
+      method: "GET",
+      url: `${server.base}${REMOTE_DISCOVERY_PATH}`,
+      headers,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs ?? DEFAULT_REMOTE_TIMEOUT_MS,
+      ca: readDiscoveryCa(options),
+    });
+  } catch (error) {
+    if (error instanceof BoardsError) {
+      throw error;
+    }
+    if (options.signal?.aborted === true) {
+      throw cancelledError("operation cancelled by the caller");
+    }
+    const name = (error as { name?: string }).name;
+    if (name === "AbortError") {
+      throw cancelledError("operation cancelled by the caller");
+    }
+    throw classifyTransportError(
+      error as Error,
+      server.base,
+      options.token ?? "",
+    );
+  }
+  const reported = response.headers[REMOTE_PROTOCOL_HEADER];
+  if (reported !== undefined) {
+    const version = Number(reported.trim());
+    if (!Number.isInteger(version) || version !== REMOTE_PROTOCOL_VERSION) {
+      throw remoteFail(
+        "REMOTE_PROTOCOL_INCOMPATIBLE",
+        `server speaks remote protocol ${redactToken(reported.trim(), options.token ?? "")}; ` +
+          `this client speaks ${REMOTE_PROTOCOL_VERSION}`,
+      );
+    }
+  }
+  if (
+    response.status === 404 ||
+    response.status === 401 ||
+    response.status === 403 ||
+    response.status === 405
+  ) {
+    return { kind: "legacy" };
+  }
+  if (response.status < 200 || response.status >= 300) {
+    const excerpt = redactToken(response.body, options.token ?? "")
+      .split(/\s+/)
+      .filter((part) => part.length > 0)
+      .join(" ")
+      .slice(0, 160);
+    throw remoteFail(
+      "REMOTE_SERVER_ERROR",
+      `discovery failed with status ${response.status}${excerpt.length > 0 ? `: ${excerpt}` : ""}`,
+      { httpStatus: response.status },
+    );
+  }
+  return { kind: "document", document: parseRemoteDiscovery(response.body) };
 }
 
 /** Environment variable holding a runtime-only token override for
@@ -1000,6 +1266,34 @@ export class RemoteBoardsClient {
     }
     this.checkProtocol(response, cfg.token);
     return response;
+  }
+
+  /** Fetches the server discovery document with this client's
+   * credential (HDB-387). A legacy server without discovery
+   * reports `{ kind: "legacy" }`; an authenticated document
+   * names only the spaces this identity is authorized for. For
+   * the anonymous pre-login fetch (no credential sent at all),
+   * use the standalone `fetchRemoteDiscovery` without a token. */
+  async discover(
+    options: RemoteCallOptions = {},
+  ): Promise<RemoteServerDiscovery> {
+    const cfg = this.resolveConfig();
+    const response = await this.requestRaw(
+      "GET",
+      REMOTE_DISCOVERY_PATH,
+      undefined,
+      options,
+    );
+    if (
+      response.status === 404 ||
+      response.status === 401 ||
+      response.status === 403 ||
+      response.status === 405
+    ) {
+      return { kind: "legacy" };
+    }
+    this.ensureSuccess("discovery", response, cfg.token);
+    return { kind: "document", document: parseRemoteDiscovery(response.body) };
   }
 
   /** Probes the selected project: authentication, authorization,

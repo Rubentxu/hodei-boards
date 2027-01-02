@@ -19,8 +19,10 @@ import {
 } from "./dist/client.js";
 import {
   RemoteBoardsClient,
+  fetchRemoteDiscovery,
   isNonIdempotentEdit,
   loadRemoteProfiles,
+  parseRemoteDiscovery,
   parseRemoteServer,
   remoteTaskRevision,
   resolveRemoteToken,
@@ -412,4 +414,127 @@ test("token with whitespace is refused as REMOTE_INVALID_INPUT", async () => {
   const error = await captureAsyncError(client.probe());
   assert.equal(error.code, "REMOTE_INVALID_INPUT");
   assert.equal(fake.requests.length, 0);
+});
+
+const ANON_DISCOVERY = {
+  kind: "hodei-boards-discovery",
+  schemaVersion: 1,
+  protocolVersion: 1,
+  authenticated: false,
+  spaces: [],
+  api: { protocol: 1, routes: [] },
+  sync: { contract: "team-server-http", operations: [] },
+  mcp: { transport: "streamable-http", path: "/mcp/{account}/{project}" },
+};
+
+test("parseRemoteDiscovery rejects unauthenticated enumeration and future versions", () => {
+  const enumerated = captureSyncError(() =>
+    parseRemoteDiscovery(
+      JSON.stringify({
+        ...ANON_DISCOVERY,
+        spaces: [{ account: "acme", project: "proj-main", source: "src-main" }],
+      }),
+    ),
+  );
+  assert.equal(enumerated.code, "REMOTE_SERVER_ERROR");
+  assert.match(enumerated.message, /must not enumerate/);
+
+  const futureProtocol = captureSyncError(() =>
+    parseRemoteDiscovery(JSON.stringify({ ...ANON_DISCOVERY, protocolVersion: 99 })),
+  );
+  assert.equal(futureProtocol.code, "REMOTE_PROTOCOL_INCOMPATIBLE");
+
+  const futureSchema = captureSyncError(() =>
+    parseRemoteDiscovery(JSON.stringify({ ...ANON_DISCOVERY, schemaVersion: 99 })),
+  );
+  assert.equal(futureSchema.code, "REMOTE_PROTOCOL_INCOMPATIBLE");
+
+  const document = parseRemoteDiscovery(JSON.stringify(ANON_DISCOVERY));
+  assert.equal(document.authenticated, false);
+  assert.deepEqual(document.spaces, []);
+});
+
+test("anonymous discovery fetch sends no credential; authenticated sends it once", async () => {
+  const fake = createFakeTransport((req) => {
+    if (req.headers.authorization !== undefined) {
+      return respond(200, {
+        ...ANON_DISCOVERY,
+        authenticated: true,
+        spaces: [{ account: "acme", project: "proj-main", source: "src-main" }],
+      });
+    }
+    return respond(200, ANON_DISCOVERY);
+  });
+  const anonymous = await fetchRemoteDiscovery({
+    server: "https://127.0.0.1:6420",
+    transport: fake.transport,
+  });
+  assert.equal(anonymous.kind, "document");
+  assert.equal(anonymous.document.authenticated, false);
+  assert.deepEqual(anonymous.document.spaces, []);
+  assert.equal(fake.requests[0].headers.authorization, undefined);
+  assert.ok(fake.requests[0].url.includes("/.well-known/hodei-boards"));
+
+  const authenticated = await fetchRemoteDiscovery({
+    server: "https://127.0.0.1:6420",
+    token: TOKEN,
+    transport: fake.transport,
+  });
+  assert.equal(authenticated.kind, "document");
+  assert.equal(authenticated.document.authenticated, true);
+  assert.deepEqual(authenticated.document.spaces, [
+    { account: "acme", project: "proj-main", source: "src-main" },
+  ]);
+  assert.equal(fake.requests[1].headers.authorization, `Bearer ${TOKEN}`);
+});
+
+test("discovery fetch reports legacy servers; client discover authenticates", async () => {
+  const legacyFake = createFakeTransport(() => respond(404, "not found"));
+  const legacy = await fetchRemoteDiscovery({
+    server: "https://127.0.0.1:6420",
+    transport: legacyFake.transport,
+  });
+  assert.deepEqual(legacy, { kind: "legacy" });
+
+  const legacyClient = makeClient(legacyFake);
+  assert.deepEqual(await legacyClient.discover(), { kind: "legacy" });
+
+  const fake = createFakeTransport((req) => {
+    assert.equal(req.headers.authorization, `Bearer ${TOKEN}`);
+    return respond(200, {
+      ...ANON_DISCOVERY,
+      authenticated: true,
+      spaces: [{ account: "acme", project: "proj-main", source: "src-main" }],
+    });
+  });
+  const outcome = await makeClient(fake).discover();
+  assert.equal(outcome.kind, "document");
+  assert.equal(outcome.document.spaces[0].project, "proj-main");
+});
+
+test("loadRemoteProfiles carries the superseded previous profile when present", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hdb387-profiles-"));
+  try {
+    const profile = {
+      name: "team-a",
+      server: "https://127.0.0.1:6421",
+      account: "acme",
+      source: "src-main",
+      project_id: "proj-main",
+      token_digest: "b".repeat(64),
+      credential: { kind: "store" },
+    };
+    const previous = { ...profile, server: "https://127.0.0.1:6420", token_digest: "a".repeat(64) };
+    const path = join(dir, "profiles.json");
+    writeFileSync(
+      path,
+      JSON.stringify({ current: "team-a", profiles: [profile], previous }),
+    );
+    const file = loadRemoteProfiles(path);
+    assert.equal(file.previous.server, "https://127.0.0.1:6420");
+    // Previous is recoverable data, never an implicit selection.
+    assert.equal(selectRemoteProfile(file).server, "https://127.0.0.1:6421");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
