@@ -41,6 +41,7 @@ pub use identity::{
     resolve_task, resolve_task_for_view, task_ids_equal,
 };
 pub use parse::{normalize_due_date, parse_task};
+pub use serialize::{task_cache_location, validate_task_cache_file, TaskCacheLocation};
 
 pub(crate) use parse::normalize_due_date_value;
 
