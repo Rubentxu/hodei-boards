@@ -18,17 +18,34 @@
 //! Reads are keyset pages over one snapshot statement: rows
 //! strictly after the cursor sequence, in sequence order, bounded
 //! by `LIMIT`. The cursor is an opaque token bound to its source
-//! and ref by signature (the hosted-events pattern of
-//! `v1.{seq}.{signature}`, with the scope standing in for the
-//! principal/account/revision binding of that layer):
-//! authorization to read a scope remains the caller's decision,
-//! while a cursor minted for another scope — or tampered with —
-//! fails uniformly with
+//! and ref by a keyed signature (the hosted-events pattern of
+//! `v1.{seq}.{signature}` from the boards crate, with the scope
+//! standing in for the principal/account/revision binding of that
+//! layer): the signature is `sha256(secret|source|ref|seq)`,
+//! where the secret is this store's journal cursor secret —
+//! generated per process with the same derivation as the hosted
+//! pattern unless composition injects one via
+//! [`PgOperationStore::with_journal_cursor_secret`]. Recomputing
+//! the plain `sha256(source|ref|seq)` without the secret never
+//! validates, and a cursor minted under another secret is refused
+//! here, so the signature is a forgery barrier, not accidental
+//! integrity. It is still not the read authorization itself: who
+//! may read a scope remains the boards layer's decision
+//! (`can_read_source` there), while a cursor minted for another
+//! scope — or tampered with — fails uniformly with
 //! [`OpStoreError::InvalidJournalCursor`] and reads nothing. A
 //! cursor behind the retained window fails with
 //! [`OpStoreError::JournalCursorExpired`]: the caller must
 //! resynchronize from a full snapshot, and the refused read is a
-//! pure `SELECT` that discards nothing.
+//! pure `SELECT` that discards nothing. An empty page at the head
+//! still issues a cursor naming the head sequence (the hosted
+//! pattern's always-issue-a-cursor rule), so a poller that keeps
+//! only `next_cursor` resumes without repeating events;
+//! `next_cursor` is `None` only when nothing was ever published
+//! for the scope, and pollers stop on an empty page.
+
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards_core::{FederationModelError, RemoteEvent};
 use sqlx::Row;
@@ -69,22 +86,67 @@ pub struct HostedJournalPage {
     /// Events strictly after the presented cursor, in sequence
     /// order (upserts and tombstones alike).
     pub events: Vec<RemoteEvent>,
-    /// Opaque resume token for the last returned event, bound to
-    /// this source and ref; `None` on an empty page (caught up).
+    /// Opaque resume token bound to this source and ref: for the
+    /// last returned event, or — on an empty page at the head —
+    /// for the head sequence itself, so keeping only this token
+    /// resumes without repeating events. `None` only when nothing
+    /// was ever published for the scope. Pollers stop on an empty
+    /// page, not on a missing cursor.
     pub next_cursor: Option<String>,
     /// First sequence still retained for this scope (1 before any
     /// retention, `last + 1` when every event was purged).
     pub earliest_available: u64,
 }
 
-fn cursor_signature(source_key: &str, ref_name: &str, sequence: u64) -> String {
-    payload_hash(format!("{source_key}|{ref_name}|{sequence}").as_bytes())
+/// Generates a per-process journal cursor secret with the same
+/// derivation as the hosted cursor secret of the boards crate
+/// (`crates/hodei-boards/src/hosted/events.rs`): the store crate
+/// cannot depend on the boards crate, so the derivation is
+/// duplicated here rather than shared. Cursors minted under a
+/// generated secret are not portable across restarts; a reconnect
+/// after restart resynchronizes without a cursor, fail-closed.
+fn generate_journal_cursor_secret() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
+    payload_hash(format!("{nanos}:{}:{sequence}", std::process::id()).as_bytes())
 }
 
-fn issue_cursor(source_key: &str, ref_name: &str, sequence: u64) -> String {
+/// The process-wide default journal cursor secret: every store
+/// opened without an explicit secret in this process shares it,
+/// mirroring the per-process hosted cursor secret.
+pub(super) fn default_journal_cursor_secret() -> String {
+    static SECRET: OnceLock<String> = OnceLock::new();
+    SECRET.get_or_init(generate_journal_cursor_secret).clone()
+}
+
+/// Constant-time equality for equal-length signatures, duplicating
+/// the local pattern of the boards crate's team server instead of
+/// adding a dependency: with a keyed signature, a timing oracle
+/// over prefixes cannot guide a forgery.
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for index in 0..left.len() {
+        diff |= left[index] ^ right[index];
+    }
+    diff == 0
+}
+
+fn cursor_signature(secret: &str, source_key: &str, ref_name: &str, sequence: u64) -> String {
+    payload_hash(format!("{secret}|{source_key}|{ref_name}|{sequence}").as_bytes())
+}
+
+fn issue_cursor(secret: &str, source_key: &str, ref_name: &str, sequence: u64) -> String {
     format!(
         "v1.{sequence}.{}",
-        cursor_signature(source_key, ref_name, sequence)
+        cursor_signature(secret, source_key, ref_name, sequence)
     )
 }
 
@@ -92,7 +154,12 @@ fn issue_cursor(source_key: &str, ref_name: &str, sequence: u64) -> String {
 /// malformed shape, tampered sequence, foreign source or ref —
 /// returns the same fieldless error, so a refused cursor reveals
 /// nothing about the scope it was presented against.
-fn parse_cursor(source_key: &str, ref_name: &str, token: &str) -> Result<u64, OpStoreError> {
+fn parse_cursor(
+    secret: &str,
+    source_key: &str,
+    ref_name: &str,
+    token: &str,
+) -> Result<u64, OpStoreError> {
     let invalid = || OpStoreError::InvalidJournalCursor;
     let mut parts = token.split('.');
     let (version, seq_raw, signature) = (parts.next(), parts.next(), parts.next());
@@ -106,7 +173,8 @@ fn parse_cursor(source_key: &str, ref_name: &str, token: &str) -> Result<u64, Op
     if sequence == 0 || sequence > i64::MAX as u64 {
         return Err(invalid());
     }
-    if signature != cursor_signature(source_key, ref_name, sequence) {
+    let expected = cursor_signature(secret, source_key, ref_name, sequence);
+    if !constant_time_eq(signature.as_bytes(), expected.as_bytes()) {
         return Err(invalid());
     }
     Ok(sequence)
@@ -253,7 +321,7 @@ impl PgOperationStore {
         }
         let after: u64 = match cursor {
             None => 0,
-            Some(token) => parse_cursor(&source_key, ref_name, token)?,
+            Some(token) => parse_cursor(&self.journal_cursor_secret, &source_key, ref_name, token)?,
         };
         let rows = sqlx::query(
             "WITH bounds AS (\
@@ -263,14 +331,21 @@ impl PgOperationStore {
                      COALESCE((SELECT last_sequence FROM hosted_journal_counters \
                                WHERE source_key = $1 AND ref_name = $2), 0) + 1\
                  ) AS earliest_available\
-             ), page AS (\
+             ), head AS (\
+                 SELECT GREATEST(\
+                     COALESCE((SELECT MAX(sequence) FROM hosted_journal_events \
+                      WHERE source_key = $1 AND ref_name = $2), 0),\
+                     COALESCE((SELECT last_sequence FROM hosted_journal_counters \
+                      WHERE source_key = $1 AND ref_name = $2), 0)\
+                 ) AS head_available\
+             ), page AS (
                  SELECT sequence, item_id, kind, content \
                  FROM hosted_journal_events \
                  WHERE source_key = $1 AND ref_name = $2 AND sequence > $3 \
                  ORDER BY sequence LIMIT $4\
              ) \
-             SELECT b.earliest_available, p.sequence, p.item_id, p.kind, p.content \
-             FROM bounds b LEFT JOIN page p ON TRUE ORDER BY p.sequence",
+             SELECT b.earliest_available, h.head_available, p.sequence, p.item_id, p.kind, p.content \
+             FROM bounds b CROSS JOIN head h LEFT JOIN page p ON TRUE ORDER BY p.sequence",
         )
         .bind(&source_key)
         .bind(ref_name)
@@ -284,6 +359,11 @@ impl PgOperationStore {
             .map(|row| row.get("earliest_available"))
             .unwrap_or(1);
         let earliest_available = earliest_available.max(1) as u64;
+        let head_available: i64 = rows
+            .first()
+            .map(|row| row.get("head_available"))
+            .unwrap_or(0);
+        let head_available = head_available.max(0) as u64;
         if after > 0 && after + 1 < earliest_available {
             return Err(OpStoreError::JournalCursorExpired { earliest_available });
         }
@@ -305,9 +385,24 @@ impl PgOperationStore {
             .map_err(|_| backend("bad hosted journal event row"))?;
             events.push(event);
         }
-        let next_cursor = events
-            .last()
-            .map(|event| issue_cursor(&source_key, ref_name, event.sequence()));
+        // An empty page at (or beyond) the head re-issues the head
+        // cursor instead of discarding the caller's position: the
+        // resume sequence never moves backwards, and a poller that
+        // keeps only `next_cursor` repeats nothing. `None` remains
+        // only for a scope where nothing was ever published.
+        let next_cursor = match events.last() {
+            Some(event) => Some(issue_cursor(
+                &self.journal_cursor_secret,
+                &source_key,
+                ref_name,
+                event.sequence(),
+            )),
+            None => {
+                let head = head_available.max(after);
+                (head > 0)
+                    .then(|| issue_cursor(&self.journal_cursor_secret, &source_key, ref_name, head))
+            }
+        };
         Ok(HostedJournalPage {
             events,
             next_cursor,
@@ -323,36 +418,77 @@ mod tests {
     const SRC: &str = "hrn:hodei:boards:global:acme:BacklogSource/journal-cursor";
     const OTHER_SRC: &str = "hrn:hodei:boards:global:globex:BacklogSource/journal-cursor";
     const REF: &str = "refs/heads/main";
+    const SECRET: &str = "unit-test-cursor-secret-a";
+    const OTHER_SECRET: &str = "unit-test-cursor-secret-b";
 
     #[test]
     fn cursor_roundtrips_its_own_scope() {
-        let token = issue_cursor(SRC, REF, 41);
-        assert_eq!(parse_cursor(SRC, REF, &token), Ok(41));
+        let token = issue_cursor(SECRET, SRC, REF, 41);
+        assert_eq!(parse_cursor(SECRET, SRC, REF, &token), Ok(41));
         assert!(token.starts_with("v1.41."));
     }
 
     #[test]
+    fn forgery_without_the_secret_fails() {
+        // The pre-keying forgery: recompute the plain unkeyed
+        // `sha256(source|ref|seq)` from the public format and
+        // scope names alone. Without the secret it must not
+        // validate — nor must the empty-secret recompute, which
+        // `with_journal_cursor_secret` also refuses to bind.
+        let unkeyed = payload_hash(format!("{SRC}|{REF}|41").as_bytes());
+        let forged_unkeyed = format!("v1.41.{unkeyed}");
+        assert_eq!(
+            parse_cursor(SECRET, SRC, REF, &forged_unkeyed),
+            Err(OpStoreError::InvalidJournalCursor)
+        );
+        let empty_secret = payload_hash(format!("|{SRC}|{REF}|41").as_bytes());
+        let forged_empty = format!("v1.41.{empty_secret}");
+        assert_eq!(
+            parse_cursor(SECRET, SRC, REF, &forged_empty),
+            Err(OpStoreError::InvalidJournalCursor)
+        );
+    }
+
+    #[test]
+    fn cursor_minted_under_another_secret_fails() {
+        let token = issue_cursor(OTHER_SECRET, SRC, REF, 41);
+        assert_eq!(
+            parse_cursor(SECRET, SRC, REF, &token),
+            Err(OpStoreError::InvalidJournalCursor)
+        );
+        assert_eq!(parse_cursor(OTHER_SECRET, SRC, REF, &token), Ok(41));
+    }
+
+    #[test]
+    fn signature_equality_is_exact() {
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"abcd"));
+        assert!(!constant_time_eq(b"abcd", b"abc"));
+    }
+
+    #[test]
     fn foreign_or_tampered_cursor_fails_uniformly() {
-        let token = issue_cursor(SRC, REF, 41);
+        let token = issue_cursor(SECRET, SRC, REF, 41);
         // Minted for another account's source, or another ref.
         assert_eq!(
-            parse_cursor(OTHER_SRC, REF, &token),
+            parse_cursor(SECRET, OTHER_SRC, REF, &token),
             Err(OpStoreError::InvalidJournalCursor)
         );
         assert_eq!(
-            parse_cursor(SRC, "refs/heads/other", &token),
+            parse_cursor(SECRET, SRC, "refs/heads/other", &token),
             Err(OpStoreError::InvalidJournalCursor)
         );
         // Sequence rewritten under the original signature.
         let tampered = token.replacen(".41.", ".42.", 1);
         assert_eq!(
-            parse_cursor(SRC, REF, &tampered),
+            parse_cursor(SECRET, SRC, REF, &tampered),
             Err(OpStoreError::InvalidJournalCursor)
         );
         // Signature rewritten under the original sequence.
         let forged = format!("v1.41.{}", "0".repeat(64));
         assert_eq!(
-            parse_cursor(SRC, REF, &forged),
+            parse_cursor(SECRET, SRC, REF, &forged),
             Err(OpStoreError::InvalidJournalCursor)
         );
     }
@@ -372,7 +508,7 @@ mod tests {
             ".41.abcdef",
         ] {
             assert_eq!(
-                parse_cursor(SRC, REF, token),
+                parse_cursor(SECRET, SRC, REF, token),
                 Err(OpStoreError::InvalidJournalCursor),
                 "token {token:?}"
             );

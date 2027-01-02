@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use hodei_boards_core::RemoteEventKind;
 use hodei_boards_store::{
-    HostedJournalEventInput, HostedJournalEventKind, OpStoreError, PgOperationStore,
+    payload_hash, HostedJournalEventInput, HostedJournalEventKind, OpStoreError, PgOperationStore,
 };
 
 const SRC: &str = "hrn:hodei:boards:global:acme:BacklogSource/hdb388-journal";
@@ -84,6 +84,11 @@ async fn drain_sequences(
             .await
             .expect("drain page");
         seen.extend(page.events.iter().map(|event| event.sequence()));
+        // An empty page may still carry the head cursor (F3):
+        // exhaustion is the empty page, not a missing cursor.
+        if page.events.is_empty() {
+            return seen;
+        }
         match page.next_cursor {
             Some(next) => cursor = Some(next),
             None => return seen,
@@ -156,7 +161,25 @@ async fn hosted_journal_pages_are_ordered_durable_and_scope_bound() {
         .await
         .expect("page 3");
     assert!(page3.events.is_empty());
-    assert_eq!(page3.next_cursor, None);
+    // F3: an empty page at the head keeps a resumable head
+    // cursor instead of discarding the caller's position.
+    let head_cursor = page3
+        .next_cursor
+        .clone()
+        .expect("empty page at head issues the head cursor");
+    assert!(
+        head_cursor.starts_with("v1.4."),
+        "head cursor names the last sequence: {head_cursor}"
+    );
+    let page3_again = store
+        .hosted_journal_page(SRC, REF, Some(&head_cursor), 2)
+        .await
+        .expect("head cursor resumes");
+    assert!(page3_again.events.is_empty());
+    assert_eq!(
+        page3_again.next_cursor.as_deref(),
+        Some(head_cursor.as_str())
+    );
     assert_eq!(
         drain_sequences(&store, SRC, None, 3).await,
         vec![1, 2, 3, 4]
@@ -271,6 +294,21 @@ async fn hosted_journal_pages_are_ordered_durable_and_scope_bound() {
         "rolled-back event must never be served: {:?}",
         tail.events
     );
+    // F3: resuming from the pre-concurrency head cursor serves
+    // every later sequence exactly once — nothing lost, nothing
+    // repeated from before the head.
+    let resumed = store
+        .hosted_journal_page(SRC, REF, Some(&head_cursor), 100)
+        .await
+        .expect("resume from head cursor");
+    assert_eq!(
+        resumed
+            .events
+            .iter()
+            .map(|event| event.sequence())
+            .collect::<Vec<_>>(),
+        (5..=45).collect::<Vec<_>>()
+    );
 
     // Phase 4 (AC2): a cursor minted for one scope fails against
     // another source, another ref, or after tampering — uniformly,
@@ -305,6 +343,56 @@ async fn hosted_journal_pages_are_ordered_durable_and_scope_bound() {
         .await
         .expect_err("tampered cursor must refuse");
     assert!(matches!(refused, OpStoreError::InvalidJournalCursor));
+    // F1(a): a token forged by recomputing the plain unkeyed
+    // `sha256(source|ref|seq)` — the pre-keying format — from the
+    // public scope names alone must not validate.
+    let unkeyed = payload_hash(format!("{SRC}|{REF}|2").as_bytes());
+    let forged = format!("v1.2.{unkeyed}");
+    let refused = store
+        .hosted_journal_page(SRC, REF, Some(&forged), 2)
+        .await
+        .expect_err("unkeyed forged cursor must refuse");
+    assert!(
+        matches!(refused, OpStoreError::InvalidJournalCursor),
+        "unkeyed forgery error: {refused:?}"
+    );
+    // F1(b): a token minted by a store bound to another secret is
+    // refused here, and vice versa. An empty secret binds nothing.
+    let other_secret_store = PgOperationStore::from_pool(pool.clone())
+        .await
+        .expect("pg store with other secret")
+        .with_journal_cursor_secret("other-process-cursor-secret")
+        .expect("bind other secret");
+    let refused = other_secret_store
+        .hosted_journal_page(SRC, REF, Some(&minted), 2)
+        .await
+        .expect_err("foreign-secret cursor must refuse");
+    assert!(
+        matches!(refused, OpStoreError::InvalidJournalCursor),
+        "foreign-secret cursor error: {refused:?}"
+    );
+    let foreign_minted = other_secret_store
+        .hosted_journal_page(SRC, REF, None, 2)
+        .await
+        .expect("mint under other secret")
+        .next_cursor
+        .expect("cursor under other secret");
+    let refused = store
+        .hosted_journal_page(SRC, REF, Some(&foreign_minted), 2)
+        .await
+        .expect_err("cursor minted under other secret must refuse here");
+    assert!(matches!(refused, OpStoreError::InvalidJournalCursor));
+    let empty_secret = PgOperationStore::from_pool(pool.clone())
+        .await
+        .expect("pg store for empty secret")
+        .with_journal_cursor_secret("");
+    assert!(
+        matches!(
+            empty_secret,
+            Err(OpStoreError::InvalidInput("journalCursorSecret"))
+        ),
+        "empty secret must refuse to bind"
+    );
     // The foreign scope itself reads cleanly without a cursor:
     // the refusal leaked and consumed nothing.
     let foreign = store

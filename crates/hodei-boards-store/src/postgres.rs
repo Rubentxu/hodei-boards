@@ -80,12 +80,29 @@ use crate::journal::{
 };
 
 /// Hosted PostgreSQL operation store.
-#[derive(Debug)]
 pub struct PgOperationStore {
     pool: PgPool,
     expected_version: i32,
     runtime_mode: bool,
     expected_cut: Option<CommonCut>,
+    /// Keyed-signature secret for hosted journal cursors (see
+    /// [`Self::with_journal_cursor_secret`]). It is a signing key:
+    /// rendered redacted in `Debug` and never exposed by an
+    /// accessor.
+    journal_cursor_secret: String,
+}
+
+impl std::fmt::Debug for PgOperationStore {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PgOperationStore")
+            .field("pool", &self.pool)
+            .field("expected_version", &self.expected_version)
+            .field("runtime_mode", &self.runtime_mode)
+            .field("expected_cut", &self.expected_cut)
+            .field("journal_cursor_secret", &"[redacted]")
+            .finish()
+    }
 }
 
 impl PgOperationStore {
@@ -138,6 +155,7 @@ impl PgOperationStore {
             expected_version: CURRENT_SCHEMA_VERSION,
             runtime_mode: false,
             expected_cut: None,
+            journal_cursor_secret: events::default_journal_cursor_secret(),
         })
     }
 
@@ -173,6 +191,7 @@ impl PgOperationStore {
             expected_version: CURRENT_SCHEMA_VERSION,
             runtime_mode: true,
             expected_cut: None,
+            journal_cursor_secret: events::default_journal_cursor_secret(),
         })
     }
 
@@ -206,7 +225,32 @@ impl PgOperationStore {
             expected_version: CURRENT_SCHEMA_VERSION,
             runtime_mode: true,
             expected_cut: Some(expected),
+            journal_cursor_secret: events::default_journal_cursor_secret(),
         })
+    }
+
+    /// Binds this store to an explicit hosted journal cursor
+    /// secret, replacing the process-wide generated default.
+    ///
+    /// The secret keys every cursor this store issues and
+    /// accepts (`sha256(secret|source|ref|seq)`), so composition
+    /// that generates one secret per process and injects the
+    /// same value here (for example the hosted pattern's
+    /// `generate_cursor_secret` in the boards crate) shares
+    /// cursors across its stores, while a store bound to another
+    /// secret refuses them. An empty secret would be a known
+    /// key, so an empty or over-long/control-bearing value
+    /// refuses with `InvalidInput("journalCursorSecret")` and
+    /// binds nothing. The secret is never rendered or returned:
+    /// there is deliberately no accessor.
+    pub fn with_journal_cursor_secret(
+        mut self,
+        secret: impl Into<String>,
+    ) -> Result<Self, OpStoreError> {
+        let secret = secret.into();
+        check_actor(&secret, "journalCursorSecret")?;
+        self.journal_cursor_secret = secret;
+        Ok(self)
     }
 
     /// The common cut this store is bound to, when runtime-bound.
