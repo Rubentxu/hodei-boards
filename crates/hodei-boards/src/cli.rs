@@ -136,7 +136,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  watch --actor <name> --json [options]   Wake feed as NDJSON with cursor, with or without daemon (HDB-369)\n  doctor [--fix] [--yes] [--support] [--metrics] [--json] Diagnose and repair the corpus without losing records; --support prints a redacted bundle (text, or JSON with --json); --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task run <id> [options]     Run a verification command and record receipt + criterion evidence (R12-RUN)\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  watch --actor <name> --json [options]   Wake feed as NDJSON with cursor, with or without daemon (HDB-369)\n  doctor [--fix] [--yes] [--support] [--metrics] [--json] Diagnose and repair the corpus without losing records; --support prints a redacted bundle (text, or JSON with --json); --metrics prints index measurements\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  review open|verdict|show <id> Anchored review: package, attributed verdict with freshness, consultation (HDB-375)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|discover|restore-previous|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287/HDB-387)\n  remote add|list|clone|status|fetch|pull|push|sync Personal remotes and copies without Git in the personal catalog (HDB-365); see 'remote --help'\n  clone <remote>/<space>    Clone or resume a personal copy of a Boards space without Git (HDB-365)\n  fetch|pull|push <remote>  Stage downloads, integrate by field merge, publish pending items with receipt (HDB-365)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1722,6 +1722,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "plan" => return run_plan(&args[1..]),
         "portfolio" => return run_portfolio(&args[1..]),
         "dossier" => return run_dossier(&args[1..]),
+        "review" => return run_review(&args[1..]),
         "handoff" => return run_handoff(&args[1..]),
         "resume" => return run_resume(&args[1..]),
         "board" => return crate::tui::run_board_command(&args[1..]),
@@ -9660,6 +9661,206 @@ fn run_dossier(args: &[String]) -> ExitCode {
         }
         Err(crate::task_dossier::DossierError::NotFound) => fail("error: task not found"),
         Err(error) => fail(&format!("error: {error}")),
+    }
+}
+
+const REVIEW_HELP: &str = "Usage: hodei-boards review <open|verdict|show> <id> [options]\n\nAnchored review (HDB-375 / R12-REVIEW): open a review round over the current task and code revisions and receive the package to look at (criteria with evidence state, execution receipts, open questions, conflicts and declared limits, without duplicating the dossier); record an attributed verdict (approve or request-changes) anchored to that revision; and consult rounds and verdicts with freshness derived against the revision observed now. A verdict over a previous revision is presented as stale and authorizes nothing; even a current approval never closes the task by itself, and no review command changes the task file or its status.\n\nCommands:\n  open <id> --actor <name>      Open a round and print its sealed package\n  verdict <id> --actor <name> --verdict <approve|request-changes> --reason <text>\n                                Record a verdict over the open round\n  show <id>                     Consult rounds and verdicts with derived freshness\n\nOptions:\n  --actor <name>                Declared acting principal (required to open and dictate; an assignee never substitutes it)\n  --verdict <value>             approve or request-changes (verdict only)\n  --reason <text>               Declared motive, at most 512 chars (verdict only)\n  --export <file>               Also write the sealed package to <file> (.md for Markdown, otherwise JSON with its verifiable fingerprint)\n  --now <unix-seconds>          Observation instant (default: now)\n  --plain / --json              Plain text (default) or versioned JSON\n  -h, --help\n\nExit 1 with a stable REVIEW_* code on an invalid actor, reason or verdict, a duplicate open or verdict, a stale anchor, a missing open review, or a missing task. The same states and codes are answered by the MCP tools task_review_open/task_review_verdict/task_review_show and the local API /api/tasks/{id}/review routes. Hosted and remote MCP profiles are not composed for review (declared NOT_RUN).\n";
+
+fn run_review(args: &[String]) -> ExitCode {
+    let Some(subcommand) = args.first().map(String::as_str) else {
+        return fail("error: missing required argument 'command' (open|verdict|show)");
+    };
+    if matches!(subcommand, "-h" | "--help") {
+        return print_help(REVIEW_HELP);
+    }
+    if !matches!(subcommand, "open" | "verdict" | "show") {
+        return fail(&format!(
+            "error: unknown review command '{subcommand}' (open|verdict|show)"
+        ));
+    }
+    let mut task_id: Option<String> = None;
+    let mut actor: Option<String> = None;
+    let mut verdict: Option<String> = None;
+    let mut reason: Option<String> = None;
+    let mut export_path: Option<String> = None;
+    let mut now: Option<i64> = None;
+    let mut json_output = false;
+    let mut index = 1usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!("error: option '{label}' argument missing")),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(REVIEW_HELP),
+            "--json" => json_output = true,
+            "--plain" => json_output = false,
+            "--actor" => match take_value("--actor", &mut index) {
+                Ok(value) => actor = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--verdict" => match take_value("--verdict", &mut index) {
+                Ok(value) => verdict = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--reason" => match take_value("--reason", &mut index) {
+                Ok(value) => reason = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--export" => match take_value("--export", &mut index) {
+                Ok(value) => export_path = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--now" => match take_value("--now", &mut index) {
+                Ok(value) => match value.trim().parse::<i64>() {
+                    Ok(parsed) => now = Some(parsed),
+                    Err(_) => return fail("error: --now must be unix seconds"),
+                },
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                if task_id.is_some() {
+                    return fail(&format!("error: unexpected argument '{positional}'"));
+                }
+                task_id = Some(positional.to_string());
+            }
+        }
+        index += 1;
+    }
+    let Some(task_id) = task_id else {
+        return fail("error: missing required argument 'taskId'");
+    };
+    let review_fail = |error: &crate::task_review::ReviewServiceError| -> ExitCode {
+        fail(&format!("error: {}: {}", error.code(), error))
+    };
+    let write_export = |path: &str,
+                          package: &hodei_boards_core::ReviewPackage| -> Result<(), String> {
+        let content = if path.ends_with(".md") {
+            hodei_boards_core::render_package_markdown(package)
+        } else {
+            serde_json::to_string_pretty(package)
+                .map_err(|error| format!("cannot serialize review package: {error}"))?
+        };
+        fs::write(path, content).map_err(|error| format!("cannot write export {path}: {error}"))
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let all_tasks = match hodei_boards_backlog::task::load_all_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(error) => return fail(&format!("error: {error}")),
+    };
+    let Some(task) = crate::task_claims::find_task_in(&all_tasks, &task_id, &project) else {
+        return fail("error: REVIEW_TASK_NOT_FOUND: task not found");
+    };
+    let now = now.unwrap_or_else(crate::task_claims::claim_now);
+    match subcommand {
+        "open" => {
+            let Some(actor) = actor else {
+                return fail(
+                    "error: REVIEW_INVALID_ACTOR: --actor is required to open a review",
+                );
+            };
+            let outcome =
+                match crate::task_review::open_review(&project, &task, &actor, now) {
+                    Ok(outcome) => outcome,
+                    Err(error) => return review_fail(&error),
+                };
+            if let Some(path) = &export_path {
+                if let Err(message) = write_export(path, &outcome.package) {
+                    return fail(&format!("error: REVIEW_STORE_UNAVAILABLE: {message}"));
+                }
+            }
+            if json_output {
+                match serde_json::to_string_pretty(&outcome) {
+                    Ok(json) => println!("{json}"),
+                    Err(error) => {
+                        return fail(&format!("error: cannot serialize review: {error}"));
+                    }
+                }
+            } else {
+                print!("{}", crate::task_review::render_open_plain(&outcome));
+            }
+            ExitCode::SUCCESS
+        }
+        "verdict" => {
+            let Some(actor) = actor else {
+                return fail(
+                    "error: REVIEW_INVALID_ACTOR: --actor is required to record a verdict",
+                );
+            };
+            let Some(verdict) = verdict else {
+                return fail(
+                    "error: REVIEW_INVALID_VERDICT: --verdict approve|request-changes is required",
+                );
+            };
+            let Some(reason) = reason else {
+                return fail("error: REVIEW_INVALID_REASON: --reason is required");
+            };
+            let view = match crate::task_review::record_verdict(
+                &project,
+                &task,
+                &actor,
+                &verdict,
+                &reason,
+                now,
+            ) {
+                Ok(view) => view,
+                Err(error) => return review_fail(&error),
+            };
+            if json_output {
+                match serde_json::to_string_pretty(&view) {
+                    Ok(json) => println!("{json}"),
+                    Err(error) => {
+                        return fail(&format!("error: cannot serialize review: {error}"));
+                    }
+                }
+            } else {
+                print!("{}", crate::task_review::render_verdict_plain(&view));
+            }
+            ExitCode::SUCCESS
+        }
+        _ => {
+            let show = match crate::task_review::show_review(&project, &task) {
+                Ok(show) => show,
+                Err(error) => return review_fail(&error),
+            };
+            if let Some(path) = &export_path {
+                let package = match crate::task_review::latest_package(&project, &task) {
+                    Ok(package) => package,
+                    Err(error) => return review_fail(&error),
+                };
+                if let Err(message) = write_export(path, &package) {
+                    return fail(&format!("error: REVIEW_STORE_UNAVAILABLE: {message}"));
+                }
+            }
+            if json_output {
+                match serde_json::to_string_pretty(&show) {
+                    Ok(json) => println!("{json}"),
+                    Err(error) => {
+                        return fail(&format!("error: cannot serialize review: {error}"));
+                    }
+                }
+            } else {
+                print!("{}", crate::task_review::render_show_plain(&show));
+            }
+            ExitCode::SUCCESS
+        }
     }
 }
 

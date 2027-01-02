@@ -1365,6 +1365,27 @@ const MCP_MAPPINGS: &[McpMapping] = &[
         "",
     ),
     mcp(
+        "task_review_open",
+        "review.open",
+        "review open <id> --actor <a>",
+        &["review"],
+        "",
+    ),
+    mcp(
+        "task_review_verdict",
+        "review.verdict",
+        "review verdict <id> --actor <a> --verdict <v> --reason <text>",
+        &["review"],
+        "",
+    ),
+    mcp(
+        "task_review_show",
+        "review.show",
+        "review show <id>",
+        &["review"],
+        "",
+    ),
+    mcp(
         "capabilities_discover",
         "capabilities.discover",
         "capabilities discover [options]",

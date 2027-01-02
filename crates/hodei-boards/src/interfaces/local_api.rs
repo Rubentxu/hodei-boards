@@ -2061,6 +2061,15 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/tasks/{id}/evidence/export",
             get(get_task_evidence_export),
         )
+        .route("/api/tasks/{id}/review", get(get_task_review))
+        .route(
+            "/api/tasks/{id}/review/open",
+            post(post_task_review_open),
+        )
+        .route(
+            "/api/tasks/{id}/review/verdict",
+            post(post_task_review_verdict),
+        )
         .route("/api/tasks/{id}/runs", get(get_task_run_receipts))
         .route(
             "/api/tasks/{id}/context",
@@ -8622,6 +8631,165 @@ async fn post_task_evidence_accept(
             serde_json::to_value(&record).unwrap_or(Value::Null),
         ),
         Err(error) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+    }
+}
+
+/// Maps a review failure onto the shared REVIEW_* codes with
+/// the HTTP status of its class. Store details (server paths)
+/// never surface in this profile's error body.
+fn review_error_response(error: &crate::task_review::ReviewServiceError) -> Response {
+    use crate::task_review::ReviewServiceError;
+    use hodei_boards_core::ReviewError;
+    let (status, message) = match error {
+        ReviewServiceError::TaskNotFound => {
+            (StatusCode::NOT_FOUND, format!("{}: {error}", error.code()))
+        }
+        ReviewServiceError::InvalidActor => {
+            (StatusCode::BAD_REQUEST, format!("{}: {error}", error.code()))
+        }
+        ReviewServiceError::Core(
+            ReviewError::InvalidActor
+            | ReviewError::InvalidReason
+            | ReviewError::InvalidVerdict,
+        ) => (StatusCode::BAD_REQUEST, format!("{}: {error}", error.code())),
+        ReviewServiceError::Core(
+            ReviewError::DuplicateOpen
+            | ReviewError::NoOpenReview
+            | ReviewError::StaleAnchor
+            | ReviewError::DuplicateVerdict,
+        ) => (StatusCode::CONFLICT, format!("{}: {error}", error.code())),
+        ReviewServiceError::Core(ReviewError::InvalidRecord(_)) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "REVIEW_INVALID_RECORD: stored review record is invalid".to_string(),
+        ),
+        ReviewServiceError::Store(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "REVIEW_STORE_UNAVAILABLE: review store unavailable".to_string(),
+        ),
+    };
+    error_response(status, &message)
+}
+
+/// Anchored review is a local-profile loop: hosted scopes
+/// refuse before any record is read or written, like evidence
+/// acceptance.
+fn review_hosted_refusal(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    action: &'static str,
+) -> Option<Response> {
+    if state.hosted.is_some() {
+        state.hosted_audit(context, action, "callback_denied");
+        return Some(error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "REVIEW_HOSTED_NOT_COMPOSED: hosted review provider is not composed for this scope",
+        ));
+    }
+    None
+}
+
+/// Review consultation (HDB-375): stored rounds and verdicts
+/// with freshness derived against the current anchor, through
+/// the same use case as CLI and MCP.
+async fn get_task_review(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    if let Some(refusal) = review_hosted_refusal(&state, &context, "task.review.read") {
+        return refusal;
+    }
+    match crate::task_review::show_review(&project, &task) {
+        Ok(show) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&show).unwrap_or(Value::Null),
+        ),
+        Err(error) => review_error_response(&error),
+    }
+}
+
+/// Opens an anchored review round (HDB-375) through the shared
+/// use case; the sealed package answers in the body.
+async fn post_task_review_open(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    if let Some(refusal) = review_hosted_refusal(&state, &context, "task.review.open") {
+        return refusal;
+    }
+    let body_value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let actor = body_value
+        .get("actor")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match crate::task_review::open_review_async(
+        &project,
+        &task,
+        actor,
+        crate::task_claims::claim_now(),
+    )
+    .await
+    {
+        Ok(outcome) => json_response(
+            StatusCode::CREATED,
+            serde_json::to_value(&outcome).unwrap_or(Value::Null),
+        ),
+        Err(error) => review_error_response(&error),
+    }
+}
+
+/// Records an anchored review verdict (HDB-375) through the
+/// shared use case; a stale anchor answers 409, never a dictum
+/// over history.
+async fn post_task_review_verdict(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    if let Some(refusal) = review_hosted_refusal(&state, &context, "task.review.verdict") {
+        return refusal;
+    }
+    let body_value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    match crate::task_review::record_verdict(
+        &project,
+        &task,
+        body_value.get("actor").and_then(Value::as_str).unwrap_or_default(),
+        body_value
+            .get("verdict")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        body_value
+            .get("reason")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        crate::task_claims::claim_now(),
+    ) {
+        Ok(view) => json_response(
+            StatusCode::CREATED,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        ),
+        Err(error) => review_error_response(&error),
     }
 }
 
