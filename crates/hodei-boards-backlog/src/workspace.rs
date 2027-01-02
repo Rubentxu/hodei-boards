@@ -33,7 +33,8 @@ pub use backlogmd_v2::{
 pub use catalog::{
     derive_project_slug, next_free_project_slug, personal_workspace_for, CatalogError, GroupEntry,
     LocalCatalog, LocalProjectEntry, PathStatus, ProjectEntry, ReassignmentPolicy, RebuildReport,
-    RefreshReport, WorkspaceEntry, PERSONAL_WORKSPACE_NAME, PERSONAL_WORKSPACE_PATH,
+    RefreshReport, ScopedProjectPage, ScopedProjectQuery, WorkspaceEntry,
+    PERSONAL_WORKSPACE_NAME, PERSONAL_WORKSPACE_PATH,
 };
 pub use dirs::{
     app_dirs, clear_cache, credential_account, load_instance_aliases, load_personal_preferences,
