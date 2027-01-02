@@ -181,9 +181,11 @@ carpeta sin proyecto reutiliza la instancia en marcha, y si la
 instancia sirve otro ámbito resuelto, la segunda apertura lo dice
 y no abre un segundo servicio. Si el puerto está ocupado por otro proceso, `open` lo
 rechaza nombrando el conflicto y jamás abre ni delega en el
-servicio ajeno: elige otro `--port`. Al cerrar por inactividad o
-por señal, el trabajo pendiente permanece en los almacenes
-durables (cursor de wake y estado del daemon) y la siguiente
+servicio ajeno: elige otro `--port`. En modo proyecto, al cerrar
+por inactividad (un stream de wake abierto cuenta como cliente
+presente) o por señal, el trabajo pendiente permanece en los almacenes
+durables (cursor de wake y estado del daemon); en modo workspace
+(`open --file`) el apagado es solo por señal. La siguiente
 apertura retoma sin duplicar. Con el hogar vacío (sin proyecto ni
 catálogo personal) `open` ofrece crear (`init --personal`, sin Git
 ni red y sin escribir en el directorio de lanzamiento), abrir o

@@ -13,7 +13,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -201,6 +201,12 @@ pub struct LocalApiState {
     /// HST-03 hosted gate. `None` in the local single-user profile,
     /// where behavior is byte-identical to the oracle surface.
     hosted: Option<Arc<crate::hosted::HostedGate>>,
+    /// HDB-414 client-activity clock (millis since the Unix epoch),
+    /// set only by the `open` command: long-lived wake streams
+    /// refresh it on every poll so an open stream counts as a
+    /// present client for the idle shutdown. `None` in every other
+    /// serving mode, where no idle shutdown exists.
+    activity_clock: Option<Arc<AtomicU64>>,
     /// HDB-39 shell state: current tenant/project/source scope,
     /// derived-view caches and focus. Switching scope or principal
     /// purges every derived entry so no previous-scope data can be
@@ -282,6 +288,7 @@ impl LocalApiState {
             workspace_file: None,
             project_id: None,
             hosted: None,
+            activity_clock: None,
             shell,
             read_coalescer: read_coalescer::ReadCoalescer::new(),
             webmcp: Arc::new(webmcp::WebMcpSessions::new()),
@@ -333,6 +340,7 @@ impl LocalApiState {
             workspace_file: None,
             project_id: None,
             hosted: None,
+            activity_clock: None,
             shell,
             read_coalescer: read_coalescer::ReadCoalescer::new(),
             webmcp: Arc::new(webmcp::WebMcpSessions::new()),
@@ -642,6 +650,28 @@ impl LocalApiState {
     pub fn with_hosted_gate(mut self, gate: Arc<crate::hosted::HostedGate>) -> Self {
         self.hosted = Some(gate);
         self
+    }
+
+    /// Binds the HDB-414 idle-activity clock: long-lived wake
+    /// streams refresh it while open, so the `open` idle shutdown
+    /// measures a synthetic client itself as present. Without a
+    /// clock the streams touch nothing, as before.
+    #[must_use]
+    pub fn with_activity_clock(mut self, clock: Arc<AtomicU64>) -> Self {
+        self.activity_clock = Some(clock);
+        self
+    }
+
+    /// Records client presence on the activity clock, when one is
+    /// bound. Called by wake-stream polls so an open SSE/WS stream
+    /// holds the instance against the idle shutdown.
+    pub(crate) fn touch_activity_clock(&self) {
+        if let Some(clock) = &self.activity_clock {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_millis() as u64);
+            clock.store(now, Ordering::SeqCst);
+        }
     }
 
     fn hosted_context(context: &Option<Extension<VerifiedContext>>) -> Option<&VerifiedContext> {

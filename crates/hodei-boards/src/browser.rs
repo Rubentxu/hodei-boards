@@ -26,10 +26,16 @@ use crate::interfaces::local_api::{
 const BROWSER_HELP: &str = "Usage: hodei-boards browser [options]\n\nServe the local API and its events for the original Backlog.md client.\nThe server is single-user and local: it accepts no credentials and rejects requests\nwhose authority does not resolve to this machine.\n\nOptions:\n  --port <number>   Port to listen on (default: the configured default port, else 6420)
   --file <path>     Workspace manifest to serve (default: from --workspace-file)\n  --host <hostname> Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  -h, --help         Display this help\n\nCommands:\n  export <directory>  Export the browser as a read-only static site\n\nEffects:\n  Serves the project of the working directory. In a directory without a project\n  the server stays up uninitialized and the client offers project creation\n  (POST /api/init). Task, draft, document, decision and milestone writes use\n  the same locks and atomic writes as the CLI.\n";
 
-const OPEN_HELP: &str = "Usage: hodei-boards open [options]\n\nOpen the verified single local instance for this project: the first open serves in the foreground; a second open from any folder reuses the running instance when the scope matches and refuses to open a foreign service when the port is taken.\n\nOptions:\n  --port <number>       Port to listen on (default: the configured default port, else 6420)\n  --host <hostname>     Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  --file <path>         Workspace manifest to serve (default: from --workspace-file)\n  --no-open             Never launch a desktop browser (open only prints the URL; accepted for scripts)\n  --idle-seconds <n>    Shut down after n seconds without requests (default 300; 0 disables)\n  -h, --help            Display this help\n\nEffects:\n  One private per-user instance (owner-only socket under the runtime directory) serves one scope. The instance exits after the idle window with no requests; pending work stays in the durable stores. With no project and an empty personal catalog it prints create/open/connect guidance and serves the uninitialized wizard without writing to the launch directory.\n";
+const OPEN_HELP: &str = "Usage: hodei-boards open [options]\n\nOpen the verified single local instance for this project: the first open serves in the foreground; a second open from any folder reuses the running instance when the scope matches and refuses to open a foreign service when the port is taken.\n\nOptions:\n  --port <number>       Port to listen on (default: the configured default port, else 6420)\n  --host <hostname>     Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  --file <path>         Workspace manifest to serve (default: from --workspace-file)\n  --no-open             Never launch a desktop browser (open only prints the URL; accepted for scripts)\n  --idle-seconds <n>    Shut down after n seconds without requests (default 300; 0 disables)\n  -h, --help            Display this help\n\nEffects:\n  One private per-user instance (owner-only socket under the runtime directory) serves one scope. In project mode the instance exits after the idle window with no requests; with --file (workspace manifest) shutdown is by signal only. Pending work stays in the durable stores. With no project and an empty personal catalog it prints create/open/connect guidance and serves the uninitialized wizard without writing to the launch directory.\n";
 
 /// Default idle window for `open`: five minutes without requests.
 const DEFAULT_IDLE_SECONDS: u64 = 300;
+/// Backstop for the `open` drain (HDB-414 H1): once shutdown
+/// begins, exit is forced after this grace even if a stream never
+/// ends, so the process can never linger deaf after announcing
+/// shutdown. Open wake streams refresh the activity clock, so the
+/// grace normally never engages.
+const SHUTDOWN_DRAIN_GRACE: Duration = Duration::from_secs(10);
 /// File name of the single-instance probe socket inside the private
 /// per-user runtime directory.
 const PROBE_SOCKET_NAME: &str = "browser.sock";
@@ -390,8 +396,17 @@ fn probe_socket_path() -> Result<PathBuf, String> {
 /// stale socket file from a crashed process never blocks a restart.
 #[cfg(unix)]
 fn probe_instance(socket: &Path) -> Option<ProbeInfo> {
+    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixStream;
 
+    // HDB-414 H3: only an owner-only socket can be a verified
+    // instance. A socket pre-created with lax permissions is never
+    // trusted, whatever it answers: it reads as absent here and
+    // the claim path refuses it instead of reusing it.
+    let mode = std::fs::metadata(socket).ok()?.permissions().mode() & 0o777;
+    if mode != 0o600 {
+        return None;
+    }
     let mut stream = UnixStream::connect(socket).ok()?;
     let timeout = Some(Duration::from_secs(2));
     stream.set_read_timeout(timeout).ok()?;
@@ -413,15 +428,30 @@ fn probe_instance(_socket: &Path) -> Option<ProbeInfo> {
 /// Owns the probe socket file for one serving process. Dropping the
 /// claim unlinks the socket so a later open never trips over it; a
 /// hard kill simply leaves a stale file the next open reclaims.
+/// The claim remembers the file identity it bound (HDB-414 H4) so
+/// its drop can never unlink a successor's socket at the same path.
 struct InstanceClaim {
     socket_path: PathBuf,
+    #[allow(dead_code)]
+    identity: Option<(u64, u64)>,
 }
 
 impl Drop for InstanceClaim {
     fn drop(&mut self) {
-        if !self.socket_path.as_os_str().is_empty() {
-            let _ = std::fs::remove_file(&self.socket_path);
+        if self.socket_path.as_os_str().is_empty() {
+            return;
         }
+        #[cfg(unix)]
+        if let Some((dev, ino)) = self.identity {
+            use std::os::unix::fs::MetadataExt;
+            let ours = std::fs::metadata(&self.socket_path)
+                .map(|metadata| (metadata.dev(), metadata.ino()) == (dev, ino))
+                .unwrap_or(false);
+            if !ours {
+                return;
+            }
+        }
+        let _ = std::fs::remove_file(&self.socket_path);
     }
 }
 
@@ -435,17 +465,43 @@ fn claim_instance(
     info: ProbeInfo,
     activity: Arc<AtomicU64>,
 ) -> Result<InstanceClaim, String> {
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::UnixListener;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::net::{UnixListener, UnixStream};
 
-    // A leftover file at this point did not answer the probe, so it
-    // is stale by definition and safe to reclaim.
+    // HDB-414 H4 (the daemon lifecycle pattern): probe/connect
+    // first and delete only a socket nobody answers on. A live
+    // verified instance or a foreign responder keeps its file;
+    // the caller re-probes and reports the winner.
     if socket.exists() {
+        if probe_instance(socket).is_some() {
+            return Err("instance socket already serves a verified instance".to_string());
+        }
+        if UnixStream::connect(socket).is_ok() {
+            return Err(format!(
+                "instance socket {} is held by a process that did not answer the verified probe; refusing to claim it",
+                socket.display()
+            ));
+        }
         let _ = std::fs::remove_file(socket);
     }
     let listener = UnixListener::bind(socket)
         .map_err(|error| format!("cannot bind the instance socket: {error}"))?;
+    // HDB-414 H3: owner-only is verified after the bind, not
+    // assumed from a best-effort chmod.
     let _ = std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600));
+    let mode = std::fs::metadata(socket)
+        .map(|metadata| metadata.permissions().mode() & 0o777)
+        .unwrap_or(0);
+    if mode != 0o600 {
+        let _ = std::fs::remove_file(socket);
+        return Err(format!(
+            "cannot secure the instance socket {} to owner-only permissions (mode {mode:04o})",
+            socket.display()
+        ));
+    }
+    let identity = std::fs::metadata(socket)
+        .ok()
+        .map(|metadata| (metadata.dev(), metadata.ino()));
     std::thread::spawn(move || loop {
         let Ok((stream, _)) = listener.accept() else {
             return;
@@ -467,6 +523,7 @@ fn claim_instance(
     });
     Ok(InstanceClaim {
         socket_path: socket.to_path_buf(),
+        identity,
     })
 }
 
@@ -479,6 +536,7 @@ fn claim_instance(
 ) -> Result<InstanceClaim, String> {
     Ok(InstanceClaim {
         socket_path: PathBuf::new(),
+        identity: None,
     })
 }
 
@@ -689,12 +747,14 @@ pub fn run_open(args: &[String]) -> ExitCode {
             _ => None,
         })
     });
+    let activity = Arc::new(AtomicU64::new(now_ms()));
     let (state, scope_path, asked_scope, first_run) = match opened {
         Ok(project) => {
             let root = project.root.clone();
             let asked = canonical_scope(&root);
             (
-                LocalApiState::new(project, &hostname, address),
+                LocalApiState::new(project, &hostname, address)
+                    .with_activity_clock(activity.clone()),
                 root,
                 Some(asked),
                 false,
@@ -709,7 +769,8 @@ pub fn run_open(args: &[String]) -> ExitCode {
                 .map(|dirs| personal_catalog_is_empty(&dirs))
                 .unwrap_or(true);
             (
-                LocalApiState::uninitialized(root.clone(), &hostname, address),
+                LocalApiState::uninitialized(root.clone(), &hostname, address)
+                    .with_activity_clock(activity.clone()),
                 root,
                 None,
                 catalog_empty,
@@ -736,7 +797,6 @@ pub fn run_open(args: &[String]) -> ExitCode {
     if let Err(error) = tcp_listener.set_nonblocking(true) {
         return fail(&format!("cannot prepare the listener: {error}"));
     }
-    let activity = Arc::new(AtomicU64::new(now_ms()));
     let _claim = match claim_or_reuse(
         &socket,
         &scope,
@@ -772,18 +832,39 @@ pub fn run_open(args: &[String]) -> ExitCode {
             activity.clone(),
             touch_activity,
         ));
-        let served = axum::serve(listener, app)
-            .with_graceful_shutdown(async move {
-                if idle.is_zero() {
-                    shutdown_signal().await;
-                } else {
-                    tokio::select! {
-                        _ = shutdown_signal() => {},
-                        _ = idle_watch(activity, idle) => {},
-                    }
+        // HDB-414 H1: wake streams refresh the activity clock
+        // while open, so idle never fires under a connected
+        // client. The bounded drain below is the signal-path
+        // backstop: after shutdown begins, exit is forced when
+        // the grace elapses instead of draining an eternal
+        // stream forever (no deaf zombie).
+        let shutdown_started = Arc::new(tokio::sync::Notify::new());
+        let started = Arc::clone(&shutdown_started);
+        let shutdown_fut = async move {
+            if idle.is_zero() {
+                shutdown_signal().await;
+            } else {
+                tokio::select! {
+                    _ = shutdown_signal() => {},
+                    _ = idle_watch(activity, idle) => {},
                 }
-            })
-            .await;
+            }
+            started.notify_one();
+        };
+        let grace_fut = async {
+            shutdown_started.notified().await;
+            tokio::time::sleep(SHUTDOWN_DRAIN_GRACE).await;
+        };
+        let served = tokio::select! {
+            result = axum::serve(listener, app).with_graceful_shutdown(shutdown_fut) => result,
+            _ = grace_fut => {
+                eprintln!(
+                    "hodei-boards local instance shutdown did not drain within {}s; forcing exit",
+                    SHUTDOWN_DRAIN_GRACE.as_secs()
+                );
+                Ok(())
+            }
+        };
         watcher_state.request_watcher_stop();
         let _ = tokio::task::spawn_blocking(move || {
             let _ = watcher.join();
@@ -1053,5 +1134,153 @@ mod tests {
         assert_eq!(parse_probe_response("{\"ok\":true,\"op\":\"ping\"}"), None);
         assert_eq!(parse_probe_response("not json"), None);
         assert_eq!(parse_probe_response(""), None);
+    }
+
+    #[cfg(unix)]
+    fn temp_socket_path(tag: &str) -> std::path::PathBuf {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let counter = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let path =
+            std::env::temp_dir().join(format!("h414-{tag}-{}-{counter}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    #[cfg(unix)]
+    fn fake_probe_info(pid: u32) -> ProbeInfo {
+        ProbeInfo {
+            pid,
+            scope: "/tmp/fake-scope".to_string(),
+            url: "http://127.0.0.1:6420".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 6420,
+        }
+    }
+
+    /// Serves `info` as probe answers on a socket chmodded to
+    /// `mode`, in a detached thread for the rest of the test run.
+    #[cfg(unix)]
+    fn fake_probe_server(socket: &std::path::Path, info: ProbeInfo, mode: u32) {
+        use std::io::{BufRead, BufReader, Write as _};
+        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::net::UnixListener;
+
+        let listener = UnixListener::bind(socket).expect("bind fake probe socket");
+        std::fs::set_permissions(socket, std::fs::Permissions::from_mode(mode))
+            .expect("chmod fake probe socket");
+        std::thread::spawn(move || loop {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            let Ok(read_half) = stream.try_clone() else {
+                continue;
+            };
+            let mut reader = BufReader::new(read_half);
+            let mut line = String::new();
+            if reader.read_line(&mut line).is_ok() && line.contains("\"probe\"") {
+                let mut writer = stream;
+                let _ = writer.write_all(probe_response_line(&info).as_bytes());
+                let _ = writer.write_all(b"\n");
+                let _ = writer.flush();
+            }
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn probe_rejects_a_lax_mode_socket_whatever_it_answers() {
+        use super::probe_instance;
+
+        let socket = temp_socket_path("laxmode");
+        let info = fake_probe_info(999_999);
+        fake_probe_server(&socket, info.clone(), 0o666);
+        assert_eq!(
+            probe_instance(&socket),
+            None,
+            "a 0666 socket is never a verified instance"
+        );
+
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))
+            .expect("tighten fake socket");
+        assert_eq!(probe_instance(&socket), Some(info));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claim_refuses_a_responding_socket_without_deleting_it() {
+        use super::{claim_instance, probe_instance};
+        use std::sync::atomic::AtomicU64;
+
+        let socket = temp_socket_path("responding");
+        let incumbent = fake_probe_info(4242);
+        fake_probe_server(&socket, incumbent.clone(), 0o600);
+
+        let mine = fake_probe_info(1111);
+        let outcome = claim_instance(&socket, mine, std::sync::Arc::new(AtomicU64::new(0)));
+        assert!(
+            outcome.is_err(),
+            "a responding socket is never claimed over"
+        );
+        assert_eq!(
+            probe_instance(&socket),
+            Some(incumbent),
+            "the incumbent socket file survives the refused claim"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claim_reclaims_an_orphan_socket_nobody_answers_on() {
+        use super::{claim_instance, probe_instance};
+        use std::os::unix::net::UnixListener;
+        use std::sync::atomic::AtomicU64;
+
+        let socket = temp_socket_path("orphan");
+        drop(UnixListener::bind(&socket).expect("bind orphan socket"));
+        assert!(
+            socket.exists(),
+            "orphan file remains after the listener drops"
+        );
+
+        let mine = fake_probe_info(1111);
+        let _claim = claim_instance(
+            &socket,
+            mine.clone(),
+            std::sync::Arc::new(AtomicU64::new(0)),
+        )
+        .expect("an orphan socket is reclaimed");
+        assert_eq!(probe_instance(&socket), Some(mine));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claim_drop_unlinks_only_the_socket_it_bound() {
+        use super::{claim_instance, probe_instance};
+        use std::sync::atomic::AtomicU64;
+
+        let socket = temp_socket_path("dropown");
+        let first = claim_instance(
+            &socket,
+            fake_probe_info(1111),
+            std::sync::Arc::new(AtomicU64::new(0)),
+        )
+        .expect("first claim binds");
+        // A successor reclaims the path while the first claim lives.
+        let _ = std::fs::remove_file(&socket);
+        let second_info = fake_probe_info(2222);
+        let _second = claim_instance(
+            &socket,
+            second_info.clone(),
+            std::sync::Arc::new(AtomicU64::new(0)),
+        )
+        .expect("successor claim binds");
+
+        drop(first);
+        assert_eq!(
+            probe_instance(&socket),
+            Some(second_info),
+            "dropping the stale claim must not unlink the successor socket"
+        );
     }
 }
