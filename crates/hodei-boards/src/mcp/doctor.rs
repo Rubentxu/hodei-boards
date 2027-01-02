@@ -16,8 +16,16 @@
 //! The report is shareable by construction: every check carries
 //! a stable code, a fixed cause and a fixed next step, and no
 //! check ever embeds a filesystem path, a task title, a server
-//! address or a credential value. Text and JSON render the same
-//! check list, so both give the same next step per code.
+//! address or a credential value. The only texts copied from
+//! elsewhere are the non-healthy environment checks of the
+//! general diagnosis, and those are sanitized on the way in:
+//! paths under the home keep the `~/...` collapse, paths under
+//! the diagnosed project outside the home become `<project>/...`,
+//! any other absolute path becomes `<path>`, and any server
+//! address becomes `<server>` — the code and the next step are
+//! preserved, only the private value is gone. Text and JSON
+//! render the same check list, so both give the same next step
+//! per code.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -141,30 +149,14 @@ fn parse_options(args: &[String]) -> Result<Options, ExitCode> {
                 print!("{}", crate::cli::MCP_DOCTOR_HELP);
                 return Err(ExitCode::SUCCESS);
             }
-            "--config" => match take("--config", &mut index) {
-                Ok(value) => options.config = Some(value),
-                Err(code) => return Err(code),
-            },
-            "--client" => match take("--client", &mut index) {
-                Ok(value) => options.client = Some(value),
-                Err(code) => return Err(code),
-            },
-            "--name" => match take("--name", &mut index) {
-                Ok(value) => options.name = value,
-                Err(code) => return Err(code),
-            },
-            "--cwd" => match take("--cwd", &mut index) {
-                Ok(value) => options.cwd = Some(value),
-                Err(code) => return Err(code),
-            },
-            "--profiles" => match take("--profiles", &mut index) {
-                Ok(value) => options.profiles = Some(value),
-                Err(code) => return Err(code),
-            },
-            "--remote-profile" => match take("--remote-profile", &mut index) {
-                Ok(value) => options.remote_profile = Some(value),
-                Err(code) => return Err(code),
-            },
+            "--config" => options.config = Some(take("--config", &mut index)?),
+            "--client" => options.client = Some(take("--client", &mut index)?),
+            "--name" => options.name = take("--name", &mut index)?,
+            "--cwd" => options.cwd = Some(take("--cwd", &mut index)?),
+            "--profiles" => options.profiles = Some(take("--profiles", &mut index)?),
+            "--remote-profile" => {
+                options.remote_profile = Some(take("--remote-profile", &mut index)?);
+            }
             "--json" => options.json = true,
             other => {
                 eprintln!("error: unknown option '{other}'");
@@ -1000,12 +992,182 @@ fn diagnose_remote(options: &Options) -> Vec<AgentCheck> {
     }
 }
 
+/// Whether `ch` can be part of a path component, so an
+/// occurrence glued to a longer component is not mistaken for
+/// a boundary.
+fn is_path_char(ch: char) -> bool {
+    ch.is_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/' | '\\' | '~')
+}
+
+/// Replaces every boundary-aligned occurrence of the
+/// `/`-separated absolute `prefix` with `replacement`, keeping
+/// any `/suffix` that follows it. An occurrence glued to a
+/// longer path component (before or after) is left alone; the
+/// generic absolute-path pass still redacts the whole token.
+fn replace_bound_prefix(text: &str, prefix: &str, replacement: &str) -> String {
+    if prefix.is_empty() || prefix == "/" {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(found) = rest.find(prefix) {
+        let before_ok = match rest[..found].chars().next_back() {
+            Some(ch) => !is_path_char(ch),
+            None => true,
+        };
+        let after_ok = match rest[found + prefix.len()..].chars().next() {
+            Some('/') => true,
+            Some(ch) => !is_path_char(ch),
+            None => true,
+        };
+        out.push_str(&rest[..found]);
+        if before_ok && after_ok {
+            out.push_str(replacement);
+        } else {
+            out.push_str(prefix);
+        }
+        rest = &rest[found + prefix.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Replaces every server address in `text` — a whole URL token
+/// or a bare `host:port` — with `<server>`, keeping the code
+/// and the sentence intact. Times and other colon-digit text
+/// without a host-like left side are not touched.
+fn redact_server_addresses(text: &str) -> String {
+    let mut out = text.to_string();
+    while let Some(pos) = out.find("://") {
+        let start = out[..pos]
+            .rfind(|ch: char| ch.is_whitespace() || matches!(ch, '(' | '"' | '\'' | '<' | '='))
+            .map_or(0, |index| {
+                index + out[index..].chars().next().map_or(1, char::len_utf8)
+            });
+        let end = out[pos..]
+            .find(|ch: char| ch.is_whitespace())
+            .map_or(out.len(), |index| pos + index);
+        out = format!("{}<server>{}", &out[..start], &out[end..]);
+    }
+    let mut search_from = 0usize;
+    while let Some(relative) = out[search_from..].find(':') {
+        let colon = search_from + relative;
+        let digits: usize = out[colon + 1..]
+            .chars()
+            .take_while(|ch| ch.is_ascii_digit())
+            .map(char::len_utf8)
+            .sum();
+        if digits == 0 {
+            search_from = colon + 1;
+            continue;
+        }
+        let mut start = colon;
+        if colon > 0 && out.as_bytes()[colon - 1] == b']' {
+            if let Some(open) = out[..colon].rfind('[') {
+                start = open;
+            }
+        } else {
+            while start > 0 {
+                let ch = out[..start].chars().next_back().unwrap_or(' ');
+                if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-') {
+                    start -= ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+        }
+        let host = &out[start..colon];
+        let host_like = host == "localhost" || host.contains('.') || host.starts_with('[');
+        if host_like && !host.is_empty() {
+            let end = colon + 1 + digits;
+            out = format!("{}<server>{}", &out[..start], &out[end..]);
+            search_from = start + "<server>".len();
+        } else {
+            search_from = colon + 1;
+        }
+    }
+    out
+}
+
+/// Replaces every remaining absolute path token (Unix or
+/// drive-letter) with `<path>`. Already-collapsed `~/...`
+/// text and relative words containing a slash are untouched.
+fn redact_absolute_paths(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(slash) = rest.find('/') {
+        let bytes = rest.as_bytes();
+        let drive_start = slash >= 2
+            && bytes[slash - 1] == b':'
+            && bytes[slash - 2].is_ascii_alphabetic()
+            && (slash == 2
+                || matches!(
+                    bytes[slash - 3],
+                    b' ' | b'\t' | b'\n' | b'\r' | b'"' | b'\'' | b'(' | b'<' | b'='
+                ));
+        let boundary = match rest[..slash].chars().next_back() {
+            None => true,
+            Some(ch) => ch.is_whitespace() || matches!(ch, '(' | '"' | '\'' | '<' | '='),
+        };
+        if !boundary && !drive_start {
+            out.push_str(&rest[..=slash]);
+            rest = &rest[slash + 1..];
+            continue;
+        }
+        let token_start = if drive_start { slash - 2 } else { slash };
+        out.push_str(&rest[..token_start]);
+        let token = &rest[token_start..];
+        let token_len = token
+            .find(|ch: char| ch.is_whitespace() || matches!(ch, '"' | '\'' | '(' | ')' | ',' | ';'))
+            .unwrap_or(token.len());
+        out.push_str("<path>");
+        rest = &token[token_len..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Sanitizes one inherited environment text for the shareable
+/// report, in anchor order: a home prefix collapses to `~`
+/// (the general diagnosis style), a project prefix outside
+/// the home becomes `<project>` with its relative suffix
+/// kept, server addresses become `<server>`, and any other
+/// absolute path becomes `<path>`. The canonical project
+/// root is tried as well, because the snapshot may spell the
+/// same directory through a symlink.
+fn sanitize_shareable(text: &str, project_root: Option<&Path>, home: Option<&Path>) -> String {
+    let mut out = text.to_string();
+    if let Some(home) = home {
+        let home_text = home.to_string_lossy().replace('\\', "/");
+        let home_text = home_text.trim_end_matches('/');
+        out = replace_bound_prefix(&out, home_text, "~");
+    }
+    if let Some(root) = project_root {
+        let root_text = root.to_string_lossy().replace('\\', "/");
+        let root_text = root_text.trim_end_matches('/');
+        out = replace_bound_prefix(&out, root_text, "<project>");
+        if let Ok(canonical) = std::fs::canonicalize(root) {
+            let canonical_text = canonical.to_string_lossy().replace('\\', "/");
+            let canonical_text = canonical_text.trim_end_matches('/');
+            if canonical_text != root_text {
+                out = replace_bound_prefix(&out, canonical_text, "<project>");
+            }
+        }
+    }
+    out = redact_server_addresses(&out);
+    redact_absolute_paths(&out)
+}
+
 /// Replica and general-environment checks consumed from the
 /// `doctor --support` snapshot (HDB-422), taken before any task
 /// load so a damaged cache is observed as found. The replica
 /// age is reported as a measured fact only: no staleness
 /// threshold is invented here.
-fn diagnose_replica_and_env(snapshot: &EnvSnapshot, has_project: bool) -> Vec<AgentCheck> {
+fn diagnose_replica_and_env(
+    snapshot: &EnvSnapshot,
+    has_project: bool,
+    project_root: Option<&Path>,
+) -> Vec<AgentCheck> {
     let mut checks = Vec::new();
     let age_seconds = snapshot.cache_file.as_ref().and_then(|path| {
         std::fs::metadata(path)
@@ -1062,6 +1224,7 @@ fn diagnose_replica_and_env(snapshot: &EnvSnapshot, has_project: bool) -> Vec<Ag
         }
         checks.push(replica);
     }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
     let mut contributed = false;
     for check in &snapshot.checks {
         if check.id == "cache" || check.status == EnvStatus::Ok {
@@ -1073,13 +1236,17 @@ fn diagnose_replica_and_env(snapshot: &EnvSnapshot, has_project: bool) -> Vec<Ag
         } else {
             Status::Warn
         };
+        // The one copying site in this report: inherited texts
+        // may spell absolute paths outside the home and the
+        // loopback server address, so they are sanitized here
+        // (code and next step preserved, private values gone).
         checks.push(AgentCheck {
             scope: "env",
             client: None,
             code: check.code,
             status,
-            cause: check.cause.clone(),
-            action: check.action.clone(),
+            cause: sanitize_shareable(&check.cause, project_root, home.as_deref()),
+            action: sanitize_shareable(&check.action, project_root, home.as_deref()),
             detail: None,
         });
     }
@@ -1278,7 +1445,11 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 
     checks.extend(diagnose_remote(&options));
-    checks.extend(diagnose_replica_and_env(&snapshot, project.is_some()));
+    checks.extend(diagnose_replica_and_env(
+        &snapshot,
+        project.is_some(),
+        project.as_ref().map(|context| context.root.as_path()),
+    ));
 
     let failures = checks
         .iter()
@@ -1293,6 +1464,21 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+/// Keeps a wire token (protocol version, server name) inside a
+/// small safe alphabet, falling back to `unknown`.
+fn safe_token(value: &str) -> String {
+    if !value.is_empty()
+        && value.len() <= 48
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+    {
+        value.to_string()
+    } else {
+        "unknown".to_string()
     }
 }
 
@@ -1350,19 +1536,118 @@ mod tests {
         assert_eq!(safe_token("/tmp/secret path"), "unknown");
         assert_eq!(safe_label("/tmp/secret"), "tmp-secret");
     }
-}
 
-/// Keeps a wire token (protocol version, server name) inside a
-/// small safe alphabet, falling back to `unknown`.
-fn safe_token(value: &str) -> String {
-    if !value.is_empty()
-        && value.len() <= 48
-        && value
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
-    {
-        value.to_string()
-    } else {
-        "unknown".to_string()
+    #[test]
+    fn shareable_text_redacts_project_outside_home() {
+        let root = Path::new("/srv/elsewhere/proj");
+        let home = Path::new("/home/user");
+        assert_eq!(
+            sanitize_shareable(
+                "tasks directory /srv/elsewhere/proj/backlog/tasks has no write permission bit",
+                Some(root),
+                Some(home),
+            ),
+            "tasks directory <project>/backlog/tasks has no write permission bit"
+        );
+        assert_eq!(
+            sanitize_shareable(
+                "grant write permission on /srv/elsewhere/proj/backlog/tasks",
+                Some(root),
+                Some(home),
+            ),
+            "grant write permission on <project>/backlog/tasks"
+        );
+    }
+
+    #[test]
+    fn shareable_text_collapses_home_like_general_diagnosis() {
+        let root = Path::new("/home/user/proj");
+        let home = Path::new("/home/user");
+        assert_eq!(
+            sanitize_shareable(
+                "tasks directory /home/user/proj/backlog/tasks has no write permission bit",
+                Some(root),
+                Some(home),
+            ),
+            "tasks directory ~/proj/backlog/tasks has no write permission bit"
+        );
+        assert_eq!(
+            sanitize_shareable("~/proj/backlog/tasks ya colapsada", Some(root), Some(home)),
+            "~/proj/backlog/tasks ya colapsada"
+        );
+    }
+
+    #[test]
+    fn shareable_text_redacts_server_addresses() {
+        let root = Path::new("/srv/proj");
+        let home = Path::new("/home/user");
+        assert_eq!(
+            sanitize_shareable(
+                "127.0.0.1:6420 is already in use by another process",
+                Some(root),
+                Some(home),
+            ),
+            "<server> is already in use by another process"
+        );
+        assert_eq!(
+            sanitize_shareable(
+                "cannot bind 127.0.0.1:6420 (AddrInUse)",
+                Some(root),
+                Some(home),
+            ),
+            "cannot bind <server> (AddrInUse)"
+        );
+        assert_eq!(
+            sanitize_shareable(
+                "https://user:pass@example.internal:8443/path?q=1 fallo",
+                Some(root),
+                Some(home),
+            ),
+            "<server> fallo"
+        );
+        assert_eq!(
+            sanitize_shareable("localhost:6420 caido", Some(root), Some(home)),
+            "<server> caido"
+        );
+    }
+
+    #[test]
+    fn shareable_text_redacts_unanchored_absolute_paths_only() {
+        let root = Path::new("/srv/proj");
+        let home = Path::new("/home/user");
+        assert_eq!(
+            sanitize_shareable(
+                "cache directory /var/lib/private/cache has no write permission bit",
+                Some(root),
+                Some(home),
+            ),
+            "cache directory <path> has no write permission bit"
+        );
+        assert_eq!(
+            sanitize_shareable(
+                "replace C:/Users/user/proj with a directory",
+                Some(root),
+                Some(home)
+            ),
+            "replace <path> with a directory"
+        );
+        // A longer sibling component must not be half-replaced,
+        // and fixed prose with a bare slash stays untouched.
+        assert_eq!(
+            sanitize_shareable(
+                "tasks directory /srv/proj2/backlog/tasks",
+                Some(root),
+                Some(home),
+            ),
+            "tasks directory <path>"
+        );
+        assert_eq!(
+            sanitize_shareable(
+                "initialize y tools/list responden por stdio sin reservas",
+                Some(root),
+                Some(home),
+            ),
+            "initialize y tools/list responden por stdio sin reservas"
+        );
     }
 }
