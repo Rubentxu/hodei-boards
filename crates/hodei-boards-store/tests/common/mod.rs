@@ -1008,6 +1008,29 @@ pub async fn run_lease_release_suite(store: Arc<dyn OperationStore>) {
         .expect("lease exists");
     assert_eq!(stored, released);
 
+    // The released generation no longer validates as writer, even
+    // before any successor exists: a prepare at generation 1 is
+    // fenced and leaves nothing behind.
+    let err = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-release-fenced",
+                &src,
+                b"payload-release-fenced",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            None,
+        )
+        .await
+        .expect_err("released generation must not validate as writer");
+    assert!(
+        matches!(err, OpStoreError::StaleGeneration { .. }),
+        "unexpected: {err:?}"
+    );
+
     // Duplicate release of the still-current generation replays
     // the stored tombstone unchanged (original stamp kept).
     let replay = store
@@ -1040,6 +1063,58 @@ pub async fn run_lease_release_suite(store: Arc<dyn OperationStore>) {
         .expect("same writer succeeds after release");
     assert_eq!(successor.generation, 2);
     assert_eq!(successor.released_at_unix, 0);
+
+    // After succession the new generation validates as writer and
+    // the released one stays fenced.
+    let err = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-release-old-generation",
+                &src,
+                b"payload-release-old",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            None,
+        )
+        .await
+        .expect_err("superseded generation must not validate as writer");
+    assert!(
+        matches!(
+            err,
+            OpStoreError::StaleGeneration {
+                current: 2,
+                presented: 1
+            }
+        ),
+        "unexpected: {err:?}"
+    );
+    store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-release-successor",
+                &src,
+                b"payload-release-successor",
+                "writer-a",
+                2,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            None,
+        )
+        .await
+        .expect("successor generation validates as writer");
+    store
+        .fail(
+            "op-release-successor",
+            "writer-a",
+            2,
+            "release fencing probe cleanup",
+        )
+        .await
+        .expect("fail successor probe");
 
     // Duplicating the old release now that generation 2 holds
     // fails stale and leaves the successor lease untouched.

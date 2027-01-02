@@ -44,7 +44,13 @@ pub(super) fn check_writer(
             source_key: source_key.to_string(),
             ref_name: ref_name.to_string(),
         }),
-        Some(lease) if lease.writer_id == writer_id && lease.generation == generation => Ok(()),
+        Some(lease)
+            if lease.writer_id == writer_id
+                && lease.generation == generation
+                && !lease.is_released() =>
+        {
+            Ok(())
+        }
         Some(lease) => Err(OpStoreError::StaleGeneration {
             current: lease.generation,
             presented: generation,
