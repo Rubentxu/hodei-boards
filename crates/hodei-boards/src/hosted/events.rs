@@ -94,6 +94,9 @@ pub fn validate_cursor(
 
 /// One hosted event. Task events carry the task identifier inside the
 /// trusted source; replay re-authorizes every event before delivery.
+/// Every event is scoped to the source that produced it: a replay
+/// under another account or source never receives it, even when the
+/// task identifier is identical in both sources.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostedEvent {
     /// Monotonic sequence inside the event log.
@@ -102,6 +105,8 @@ pub struct HostedEvent {
     pub kind: String,
     /// Task identifier for task events, otherwise `None`.
     pub task_id: Option<String>,
+    /// Trusted source that produced the event.
+    pub source_hrn: Hrn,
 }
 
 /// Default retained-event bound of the hosted event log
@@ -162,15 +167,19 @@ impl EventLog {
         }
     }
 
-    /// Appends an event and returns its sequence. Prunes the
-    /// oldest events beyond the retained bound (HDB-307).
-    pub fn append(&self, kind: impl Into<String>, task_id: Option<String>) -> u64 {
+    /// Appends an event scoped to `source_hrn` and returns its
+    /// sequence. Prunes the oldest events beyond the retained bound
+    /// (HDB-307). The source scope is mandatory: an unscoped append
+    /// could later be replayed to a different account whose source
+    /// happens to carry the same task identifier.
+    pub fn append(&self, source_hrn: Hrn, kind: impl Into<String>, task_id: Option<String>) -> u64 {
         let mut inner = self.inner.lock().expect("event log lock");
         let seq = inner.base_seq + inner.events.len() as u64 + 1;
         inner.events.push_back(HostedEvent {
             seq,
             kind: kind.into(),
             task_id,
+            source_hrn,
         });
         while inner.events.len() > inner.max_retained {
             inner.events.pop_front();
@@ -261,9 +270,12 @@ pub fn replay_events(
     let (snapshot, head) = log.snapshot_after(after, cursor.is_some())?;
     let visible: Vec<HostedEvent> = snapshot
         .into_iter()
-        .filter(|event| match &event.task_id {
-            Some(task_id) => authorizer.can_read_task(context, scope, task_id),
-            None => authorizer.can_read_source(context, scope),
+        .filter(|event| {
+            event.source_hrn == *scope.source_hrn()
+                && match &event.task_id {
+                    Some(task_id) => authorizer.can_read_task(context, scope, task_id),
+                    None => authorizer.can_read_source(context, scope),
+                }
         })
         .collect();
     let next = issue_cursor(secret, context, &revision, head);
@@ -324,6 +336,18 @@ impl HostedSubscription {
 mod tests {
     use super::*;
 
+    fn test_source() -> Hrn {
+        Hrn::new(
+            "hodei",
+            "boards",
+            "global",
+            "acme",
+            "BacklogSource",
+            "src-main",
+        )
+        .expect("test source hrn")
+    }
+
     #[test]
     fn pruning_preserves_total_len_and_sequences() {
         // HDB-307 AC2: base_seq advances, len() stays the cursor
@@ -331,7 +355,7 @@ mod tests {
         let log = EventLog::with_max_retained(3);
         let mut seqs = Vec::new();
         for _ in 0..10 {
-            seqs.push(log.append("task-updated", None));
+            seqs.push(log.append(test_source(), "task-updated", None));
         }
         assert_eq!(seqs, (1..=10).collect::<Vec<_>>());
         assert_eq!(log.len(), 10);
@@ -342,7 +366,7 @@ mod tests {
             retained.iter().map(|event| event.seq).collect::<Vec<_>>(),
             vec![8, 9, 10]
         );
-        assert_eq!(log.append("task-updated", None), 11);
+        assert_eq!(log.append(test_source(), "task-updated", None), 11);
         assert_eq!(log.base_seq(), 8);
     }
 
@@ -362,9 +386,10 @@ mod tests {
         let log = Arc::new(EventLog::with_max_retained(64));
         let writer = {
             let log = Arc::clone(&log);
+            let source = test_source();
             std::thread::spawn(move || {
                 for _ in 0..200_000 {
-                    log.append("task-updated", None);
+                    log.append(source.clone(), "task-updated", None);
                 }
             })
         };
@@ -433,7 +458,7 @@ mod tests {
     fn default_bound_holds_under_massive_appends() {
         let log = EventLog::new();
         for _ in 0..(EVENT_LOG_MAX_RETAINED * 2) {
-            log.append("task-updated", None);
+            log.append(test_source(), "task-updated", None);
         }
         assert_eq!(log.retained_len(), EVENT_LOG_MAX_RETAINED);
         assert_eq!(log.len(), (EVENT_LOG_MAX_RETAINED * 2) as u64);
