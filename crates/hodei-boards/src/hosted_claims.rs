@@ -80,7 +80,21 @@
 //!   exclusivity and yields no token; its draft survives its own
 //!   expiry, and confirming it rechecks the observed generation
 //!   against the authority before any global claim is attempted.
-
+//! - Client journey (HDB-366): the generation is the fencing
+//!   token for every dependent mutation. Renewal repeats under
+//!   the same generation and refuses typed once the lease
+//!   expires; expiry alone never releases the lease row or
+//!   frees a scope with unresolved operations. Release stamps
+//!   a durable tombstone exactly once — a duplicate release
+//!   refuses without clearing quarantine or touching a
+//!   successor. Recovery consults the operation key and adopts
+//!   the conserved draft, so repeating recovery or confirmation
+//!   replays the same receipt instead of re-emitting, and a
+//!   substituted older generation fails closed at renew and
+//!   confirm while the proposal stays preserved. A successor
+//!   operation chains onto the last confirmed head of the
+//!   claim scope, so its confirmation CAS holds across a relay
+//!   instead of requiring an empty ref.
 //!
 //! # Layering (HDB-171)
 //!
@@ -960,13 +974,23 @@ impl HostedClaimService {
             }
             Err(error) => return Err(error),
         };
+        // Chain onto the last confirmed head of this claim
+        // scope: a successor operation prepared after a relay
+        // must confirm against the head its predecessor left,
+        // not against an empty ref. The generation just
+        // acquired fences every other writer, so the head
+        // cannot move between this read and the confirmation.
+        let expected_old_ref_value = self
+            .store
+            .confirmed_head(&source_key, &Self::claim_ref(task_id))
+            .await?;
         let prepare = PrepareOperation {
             idempotency_key: operation_key.to_string(),
             source_key: source_key.clone(),
             ref_name: Self::claim_ref(task_id),
             payload: draft.to_vec(),
             profile: SourceProfile::ServiceManaged,
-            expected_old_ref_value: None,
+            expected_old_ref_value,
             writer_id: principal.subject.clone(),
             generation: record.generation as i64,
         };
