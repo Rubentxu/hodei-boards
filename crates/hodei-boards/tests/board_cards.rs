@@ -725,3 +725,132 @@ async fn work_distribution_separates_dimensions_without_repeating_rows() {
 
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// HDB-402 goldfish: a released tombstone retains quarantine,
+/// holder and observed revision, so `released+quarantined`
+/// reads claim state `quarantined` (the 336 precedence, kept)
+/// while `remoteFreshness` mirrors eligibility: `unknown`
+/// without a revision pair or with the current revision
+/// unavailable, `stale` when the observed revision moved. An
+/// active quarantined claim without a pair stays `fresh`,
+/// which is why the mirror needs the record status, not the
+/// claim state alone. The retained holder stays visible as
+/// `executor`, qualified by the reservation state.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn work_distribution_released_quarantined_mirrors_eligibility() {
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-hdb402-released-http-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let backlog = root.join("backlog");
+    for dir in ["tasks", "drafts", "archive/tasks", ".locks"] {
+        std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
+    }
+    std::fs::write(backlog.join("config.yml"), CONFIG).expect("config");
+    for index in [401u32, 402, 403, 404] {
+        write_task(&root, false, index, &format!("Dist {index}"), "Todo", "");
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default();
+    let record = |scope: &str,
+                  status: &str,
+                  holder: &str,
+                  quarantined: bool,
+                  unresolved: u64,
+                  observed: Option<&str>| {
+        let observed = observed.map_or_else(|| "null".to_string(), |v| format!("\"{v}\""));
+        format!(
+            "{{\"scope\":\"{scope}\",\"provider\":\"compatible-file\",\
+             \"status\":\"{status}\",\"holder_subject\":\"{holder}\",\
+             \"holder_kind\":\"local\",\"holder_account\":null,\
+             \"generation\":9,\"lease_expires_at_unix\":{},\
+             \"observed_revision\":{observed},\"quarantined\":{quarantined},\
+             \"unresolved_operations\":{unresolved},\"session_id\":null}}",
+            now + 3600
+        )
+    };
+    let locks = backlog.join(".locks");
+    // Released tombstone retaining quarantine, no revision pair.
+    std::fs::write(
+        locks.join("claim-task-401.json"),
+        record("TASK-401", "released", "Carol", true, 2, None),
+    )
+    .expect("released quarantined tombstone");
+    // Same tombstone, observed revision moved against current.
+    std::fs::write(
+        locks.join("claim-task-402.json"),
+        record(
+            "TASK-402",
+            "released",
+            "Carol",
+            true,
+            2,
+            Some("moved-revision"),
+        ),
+    )
+    .expect("released quarantined tombstone with pair");
+    // Released without quarantine and without observed revision.
+    std::fs::write(
+        locks.join("claim-task-403.json"),
+        record("TASK-403", "released", "Dave", false, 0, None),
+    )
+    .expect("released tombstone");
+    // Active quarantined claim without a revision pair.
+    std::fs::write(
+        locks.join("claim-task-404.json"),
+        record("TASK-404", "active", "Erin", true, 1, None),
+    )
+    .expect("active quarantined claim");
+
+    let address = start_server(&root).await;
+    let pages = walk(address, "/api/board/cards?statusId=Todo", 10);
+    assert_eq!(
+        item_ids(&pages),
+        ["TASK-401", "TASK-402", "TASK-403", "TASK-404"]
+    );
+    let by_id = |id: &str| {
+        pages
+            .iter()
+            .flat_map(|p| p["items"].as_array().expect("items"))
+            .find(|item| item["taskRef"]["id"] == id)
+            .unwrap_or_else(|| panic!("{id} row"))
+            .clone()
+    };
+
+    let tombstone = by_id("TASK-401");
+    let dist = &tombstone["workDistribution"];
+    assert_eq!(
+        tombstone["claimSummary"]["claimState"], "quarantined",
+        "{dist}"
+    );
+    assert_eq!(dist["reservation"]["state"], "quarantined", "{dist}");
+    assert_eq!(dist["reservation"]["quarantined"], true, "{dist}");
+    assert_eq!(dist["reservation"]["unresolvedOperations"], 2, "{dist}");
+    assert_eq!(dist["remoteFreshness"], "unknown", "{dist}");
+    assert_eq!(dist["executor"]["subject"], "Carol", "{dist}");
+    assert!(dist["lastSignalAtUnix"].is_number(), "{dist}");
+
+    let tombstone_pair = by_id("TASK-402");
+    let dist = &tombstone_pair["workDistribution"];
+    assert_eq!(dist["reservation"]["state"], "quarantined", "{dist}");
+    assert_eq!(dist["remoteFreshness"], "stale", "{dist}");
+
+    let released = by_id("TASK-403");
+    let dist = &released["workDistribution"];
+    assert_eq!(dist["reservation"]["state"], "released", "{dist}");
+    assert_eq!(dist["remoteFreshness"], "unknown", "{dist}");
+    assert_eq!(dist["executor"]["subject"], "Dave", "{dist}");
+
+    let active_quarantined = by_id("TASK-404");
+    let dist = &active_quarantined["workDistribution"];
+    assert_eq!(dist["reservation"]["state"], "quarantined", "{dist}");
+    assert_eq!(dist["remoteFreshness"], "fresh", "{dist}");
+
+    std::fs::remove_dir_all(&root).ok();
+}
