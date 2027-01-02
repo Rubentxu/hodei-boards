@@ -53,10 +53,12 @@ const TOP_COMMANDS: &[&str] = &[
     "mcp",
     "milestone",
     "milestones",
+    "open",
     "overview",
     "resume",
     "review",
     "search",
+    "service",
     "sync",
     "task",
     "tasks",
@@ -115,6 +117,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
             "why",
         ],
         ["review"] => &["open", "show", "verdict"],
+        ["service"] => &["start", "status", "stop"],
         ["workspace"] => &["browse", "decision", "doc", "list"],
         ["workspace", "decision"] => &[
             "archive", "create", "delete", "edit", "list", "promote", "restore", "view",
@@ -152,6 +155,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--zero-padded-ids",
         ]),
         ["browser"] => out.extend(["--host", "--port"]),
+        ["open"] => out.extend(["--host", "--idle-seconds", "--no-open", "--port"]),
         ["context"] => out.extend([
             "bootstrap",
             "explain",

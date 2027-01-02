@@ -162,6 +162,50 @@ del propio paquete instalado. `rollback.sh` no reinstala nada: repunta
 viven fuera del prefijo y no se tocan. La política completa está en
 [la política N−1](politica-n-1.md).
 
+**Instancia local única (`open`) y servicio por usuario.** Para
+abrir el proyecto en el navegador sin lanzar servidores en
+competencia, usa `open` en lugar de `browser` cuando quieras la
+instancia verificada:
+
+```sh
+hodei-boards open                 # primer plano; imprime la URL
+hodei-boards open --no-open       # para scripts: nunca abre un navegador de escritorio
+hodei-boards open --idle-seconds 600   # apaga tras 10 min sin peticiones (defecto: 300 s; 0 desactiva)
+```
+
+La primera apertura de un ámbito sirve en primer plano con cierre
+ordenado. Una segunda apertura desde cualquier carpeta reutiliza
+la instancia en marcha tras comprobarla por un socket privado del
+usuario (directorio `0700`, socket `0600`); abrir desde una
+carpeta sin proyecto reutiliza la instancia en marcha, y si la
+instancia sirve otro ámbito resuelto, la segunda apertura lo dice
+y no abre un segundo servicio. Si el puerto está ocupado por otro proceso, `open` lo
+rechaza nombrando el conflicto y jamás abre ni delega en el
+servicio ajeno: elige otro `--port`. En modo proyecto, al cerrar
+por inactividad (un stream de wake abierto cuenta como cliente
+presente) o por señal, el trabajo pendiente permanece en los almacenes
+durables (cursor de wake y estado del daemon); en modo workspace
+(`open --file`) el apagado es solo por señal. La siguiente
+apertura retoma sin duplicar. Con el hogar vacío (sin proyecto ni
+catálogo personal) `open` ofrece crear (`init --personal`, sin Git
+ni red y sin escribir en el directorio de lanzamiento), abrir o
+conectar una copia remota antes de servir el asistente.
+
+El servicio de fondo por usuario es el daemon existente; su
+alias corto refleja el estado real del socket privado:
+
+```sh
+hodei-boards service status       # sale con error si está parado: nunca finge éxito
+hodei-boards service start        # arranque bajo demanda; no instala nada
+hodei-boards service stop
+hodei-boards daemon install-service   # modo persistente voluntario (unit systemd de usuario, sin root)
+```
+
+El modo persistente es reversible sin root retirando la unit de
+usuario; pararlo con `service stop` no borra estado ni proyectos.
+`browser` a secas conserva su comportamiento directo anterior
+(sin instancia única ni apagado por inactividad).
+
 ## 2. Kubernetes privado (un escritor, acceso por túnel)
 
 **Qué instala.** El chart [`deploy/helm/hodei-boards`](../deploy/helm/hodei-boards/)

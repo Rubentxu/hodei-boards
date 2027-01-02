@@ -163,6 +163,10 @@ impl WakeEventStream {
                 return Some(SseEvent::default().data(document.to_string()));
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
+            // An open stream is a present client (HDB-414): each
+            // poll refreshes the `open` activity clock so the idle
+            // shutdown never fires while this stream is connected.
+            self.state.touch_activity_clock();
             match poll(&self.state, &self.actor, self.cursor) {
                 Ok(outcome) => {
                     match outcome.poll {
@@ -282,6 +286,8 @@ async fn handle_wake_socket(
 ) {
     use axum::extract::ws::Message;
     loop {
+        // As in the SSE stream: an open socket is a present client.
+        state.touch_activity_clock();
         match poll(&state, &actor, cursor) {
             Ok(outcome) => {
                 let mut documents: Vec<Value> = Vec::new();
