@@ -1514,6 +1514,12 @@ async fn workspace_fallback(
             json!({"error": "A workspace project is required for this address."}),
         );
     }
+    // HDB-437: serve non-entry split chunks at the workspace root.
+    if method == Method::GET {
+        if let Some(response) = crate::interfaces::web_assets::served_chunk_response(path) {
+            return response;
+        }
+    }
     if method == Method::GET && !has_file_extension(path) {
         return spa_fallback().await;
     }
@@ -3009,6 +3015,13 @@ fn has_file_extension(effective_path: &str) -> bool {
 /// the plain 404.
 async fn not_found(method: Method, OriginalUri(uri): OriginalUri) -> Response {
     let effective = effective_page_path(uri.path());
+    // HDB-437: non-entry split chunks have no explicit route; the
+    // project-mounted segment is already stripped in `effective`.
+    if method == Method::GET {
+        if let Some(response) = crate::interfaces::web_assets::served_chunk_response(effective) {
+            return response;
+        }
+    }
     if is_api_path(effective) {
         return error_response(StatusCode::NOT_FOUND, "Not Found");
     }

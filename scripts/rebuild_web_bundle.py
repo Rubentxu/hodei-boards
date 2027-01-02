@@ -12,6 +12,17 @@ to the root asset paths declared in `src/interfaces/web_assets.rs`, and
 emits a deterministic JSON manifest comparing built bytes/SHA-256 against
 the embedded assets.
 
+HDB-437 splits the bundle per route: patch 0174 enables Bun code
+splitting in the oracle web build and lazy-loads the non-landing route
+components (plus the task panel and the workspace overview), so the
+build emits many `chunk-*.js` files instead of one. The entry chunk
+keeps the constant served name from `web_assets.rs` (`APP_JS_PATH`) and
+every other chunk keeps its built name; `--write-assets` embeds all of
+them, deletes stale chunk files, and regenerates the Rust chunk table
+in `src/interfaces/web_chunks.rs`. The manifest also records the
+initial-JS measurement per route (entry static closure plus the shared
+chunks each lazy route imports) against the 2 MiB budget.
+
 HDB-277 adds a license gate on top of the hash comparison: from the patched
 sources it re-derives the exact JavaScript dependency graph (Bun metafile
 of `src/web/main.tsx`) and rejects the bundle (exit 1) when the Backlog.md
@@ -44,6 +55,10 @@ DEFAULT_HODEI_ASSETS_DIR = REPO_ROOT / "crates" / "hodei-boards" / "assets" / "h
 DEFAULT_WEB_ASSETS_RS = (
     REPO_ROOT / "crates" / "hodei-boards" / "src" / "interfaces" / "web_assets.rs"
 )
+DEFAULT_WEB_CHUNKS_RS = (
+    REPO_ROOT / "crates" / "hodei-boards" / "src" / "interfaces" / "web_chunks.rs"
+)
+JS_INITIAL_BUDGET_BYTES = 2 * 1024 * 1024
 
 ORACLE_REF_JS = "chunk-x36h4g4n.js"
 ORACLE_REF_JS_BYTES = 7376255
@@ -139,6 +154,130 @@ def find_single(directory: Path, pattern: str, label: str) -> Path:
             f"error: expected exactly 1 {label} ({pattern}) in {directory}, found {names}"
         )
     return matches[0]
+
+
+def entry_asset_name(index_html: bytes, suffix: str) -> str | None:
+    """Basename of the asset with `suffix` referenced by the built shell."""
+    text = index_html.decode("utf-8", errors="replace")
+    for match in re.finditer(r'(?:src|href)="[^"]*/([^"/]+)"', text):
+        if match.group(1).endswith(suffix):
+            return match.group(1)
+    return None
+
+
+_STATIC_REF_RE = re.compile(r'(?:from|import)"\./([^"]+\.js)"')
+_DYNAMIC_REF_RE = re.compile(r'import\("\./([^"]+\.js)"\)')
+
+
+def measure_js_initial(
+    chunks: dict[str, bytes], entry_name: str
+) -> dict[str, Any]:
+    """Initial JS per route from the built chunks' import graph (HDB-437).
+
+    The entry static closure is what every route downloads first. Each
+    lazy chunk reachable by a dynamic import from that closure adds its
+    own static closure (minus files already in the entry closure): the
+    union is the initial JS of a direct landing on that route. Bytes are
+    decoded (on-disk) sizes, matching the probe's decoded-body metric.
+    """
+
+    def refs(name: str) -> tuple[list[str], list[str]]:
+        text = chunks.get(name, b"").decode("utf-8", errors="replace")
+        return _STATIC_REF_RE.findall(text), _DYNAMIC_REF_RE.findall(text)
+
+    def closure(start: str) -> set[str]:
+        seen: set[str] = set()
+        stack = [start]
+        while stack:
+            current = stack.pop()
+            if current in seen or current not in chunks:
+                continue
+            seen.add(current)
+            stack.extend(refs(current)[0])
+        return seen
+
+    def total(names: set[str]) -> int:
+        return sum(len(chunks[name]) for name in names)
+
+    entry_closure = closure(entry_name)
+    dynamic_targets: set[str] = set()
+    for name in entry_closure:
+        dynamic_targets.update(refs(name)[1])
+    routes = []
+    for target in sorted(dynamic_targets):
+        if target not in chunks:
+            continue
+        target_closure = closure(target)
+        routes.append(
+            {
+                "chunk": target,
+                "closure_bytes": total(target_closure),
+                "closure_files": len(target_closure),
+                "initial_bytes": total(entry_closure | target_closure),
+            }
+        )
+    routes.sort(key=lambda route: -route["initial_bytes"])
+    entry_bytes = total(entry_closure)
+    return {
+        "budget_bytes": JS_INITIAL_BUDGET_BYTES,
+        "entry_chunk": entry_name,
+        "entry_initial_bytes": entry_bytes,
+        "entry_initial_files": sorted(entry_closure),
+        "entry_within_budget": entry_bytes <= JS_INITIAL_BUDGET_BYTES,
+        "max_route_initial_bytes": max(
+            (route["initial_bytes"] for route in routes), default=entry_bytes
+        ),
+        "routes": routes,
+    }
+
+
+def reachable_js_chunks(
+    chunks: dict[str, bytes], entry_name: str
+) -> set[str]:
+    """Chunks the served web app can load from the entry (HDB-437).
+
+    The split build also emits CLI-side chunks in the same outdir
+    (server graph of `src/cli.ts`, including Bun's embedded file-list
+    chunk with per-run etags). Those are not web assets: embedding
+    them would serve dead bytes and break byte-for-byte rebuilds.
+    """
+    seen: set[str] = set()
+    stack = [entry_name]
+    while stack:
+        current = stack.pop()
+        if current in seen or current not in chunks:
+            continue
+        seen.add(current)
+        text = chunks[current].decode("utf-8", errors="replace")
+        stack.extend(_STATIC_REF_RE.findall(text))
+        stack.extend(_DYNAMIC_REF_RE.findall(text))
+    return seen
+
+
+def render_web_chunks_rs(js_names: list[str], css_names: list[str]) -> str:
+    """Rust tables embedding every non-entry chunk by served name."""
+
+    def table(var: str, names: list[str]) -> list[str]:
+        lines = [f"pub(crate) static {var}: &[(&str, &[u8])] = &["]
+        for name in names:
+            lines.append(
+                f'    ("{name}", include_bytes!("../../assets/web/{name}")),'
+            )
+        lines.append("];")
+        return lines
+
+    lines = [
+        "//! Generated by `scripts/rebuild_web_bundle.py --write-assets` (HDB-437).",
+        "//! Do not edit by hand: rerun the rebuild after changing the web",
+        "//! bundle. Every non-entry chunk of the split build, by served name;",
+        "//! the entry JS/CSS keep their constant names in `web_assets.rs`.",
+        "",
+    ]
+    lines.extend(table("WEB_JS_CHUNKS", js_names))
+    lines.append("")
+    lines.extend(table("WEB_CSS_CHUNKS", css_names))
+    lines.append("")
+    return "\n".join(lines)
 
 
 def normalize_index_html(
@@ -409,6 +548,7 @@ def run_build(
     assets_dir: Path,
     hodei_assets_dir: Path,
     write_assets: bool,
+    web_chunks_rs: Path,
 ) -> dict[str, Any]:
     served_js = routes["APP_JS_PATH"]
     served_css = routes["APP_CSS_PATH"]
@@ -477,17 +617,30 @@ def run_build(
         )
 
         # 4. Inspect built web assets (cli.js is not part of the embedded browser bundle).
-        built_js_path = find_single(out_dir, "chunk-*.js", "JS chunk")
-        built_css_path = find_single(out_dir, "chunk-*.css", "CSS chunk")
-        built_favicon_path = find_single(out_dir, "favicon-*.png", "favicon")
+        # HDB-437: the split build emits many chunks; the shell references
+        # the entry JS/CSS, every other chunk keeps its built name.
         built_index_path = out_dir / "web" / "index.html"
         if not built_index_path.is_file():
             raise SystemExit(
                 f"error: missing built index.html at {built_index_path}"
             )
+        raw_index = built_index_path.read_bytes()
+        built_js_paths = sorted(out_dir.glob("chunk-*.js"))
+        if not built_js_paths:
+            raise SystemExit(f"error: no JS chunks in {out_dir}")
+        built_css_paths = sorted(out_dir.glob("chunk-*.css"))
+        if not built_css_paths:
+            raise SystemExit(f"error: no CSS chunks in {out_dir}")
+        entry_js_name = entry_asset_name(raw_index, ".js") or built_js_paths[0].name
+        entry_css_name = entry_asset_name(raw_index, ".css") or built_css_paths[0].name
+        built_js_path = out_dir / entry_js_name
+        built_css_path = out_dir / entry_css_name
+        if not built_js_path.is_file() or not built_css_path.is_file():
+            raise SystemExit("error: built shell entry assets not found in output")
+        built_favicon_path = find_single(out_dir, "favicon-*.png", "favicon")
 
         normalized_index = normalize_index_html(
-            built_index_path.read_bytes(),
+            raw_index,
             built_js_path.name,
             built_css_path.name,
             built_favicon_path.name,
@@ -496,13 +649,57 @@ def run_build(
             served_favicon,
         )
 
+        # Only chunks reachable from the web entry are embedded assets;
+        # CLI-side split artifacts in the same outdir are not served.
+        all_chunk_bytes = {p.name: p.read_bytes() for p in built_js_paths}
+        reachable = reachable_js_chunks(all_chunk_bytes, entry_js_name)
+        embedded_js_paths = [p for p in built_js_paths if p.name in reachable]
+        served_js_extra = [
+            p.name for p in embedded_js_paths if p.name != entry_js_name
+        ]
+        served_css_extra = [p.name for p in built_css_paths if p.name != entry_css_name]
+        served_chunk_names = {
+            served_js_name,
+            served_css_name,
+            served_favicon_name,
+            *served_js_extra,
+            *served_css_extra,
+        }
+
+        # Bun's split HTML build emits CSS for lazy route groups (e.g.
+        # the markdown editor stylesheet) as separate chunk files that
+        # no script tag loads; link every extra CSS chunk from the
+        # shell, as the pre-split single stylesheet did (HDB-437).
+        if served_css_extra:
+            extra_links = "".join(
+                f'<link rel="stylesheet" href="/{name}">' for name in served_css_extra
+            )
+            normalized_index = normalized_index.replace(
+                b"</head>", extra_links.encode("utf-8") + b"</head>", 1
+            )
+
         if write_assets:
             (assets_dir / served_js_name).write_bytes(built_js_path.read_bytes())
+            for extra in embedded_js_paths:
+                if extra.name != entry_js_name:
+                    (assets_dir / extra.name).write_bytes(extra.read_bytes())
             (assets_dir / served_css_name).write_bytes(built_css_path.read_bytes())
+            for extra in built_css_paths:
+                if extra.name != entry_css_name:
+                    (assets_dir / extra.name).write_bytes(extra.read_bytes())
             (assets_dir / served_favicon_name).write_bytes(
                 built_favicon_path.read_bytes()
             )
             (assets_dir / "index.html").write_bytes(normalized_index)
+            for stale in sorted(assets_dir.glob("chunk-*.js")) + sorted(
+                assets_dir.glob("chunk-*.css")
+            ):
+                if stale.name not in served_chunk_names:
+                    stale.unlink()
+            web_chunks_rs.write_text(
+                render_web_chunks_rs(served_js_extra, served_css_extra),
+                encoding="utf-8",
+            )
 
         # NOTICE.md is an embedded asset served at /legal/NOTICE-web.md
         # (HDB-322 goldfish correction): register its SHA-256 in the
@@ -531,15 +728,30 @@ def run_build(
                 served_favicon,
             ),
         ]
+        for extra in embedded_js_paths:
+            if extra.name != entry_js_name:
+                built_map.append(
+                    (extra.name, extra.name, extra.read_bytes(), f"/{extra.name}")
+                )
+        for extra in built_css_paths:
+            if extra.name != entry_css_name:
+                built_map.append(
+                    (extra.name, extra.name, extra.read_bytes(), f"/{extra.name}")
+                )
         if notice_data is not None:
             built_map.append(
                 ("NOTICE.md", "NOTICE.md", notice_data, "/legal/NOTICE-web.md")
             )
 
-        built_js_bytes = built_js_path.read_bytes()
+        # The license markers may live in any chunk of the split build;
+        # search the concatenation in deterministic (sorted-name) order.
+        built_js_bytes = b"".join(p.read_bytes() for p in embedded_js_paths)
         built_css_bytes = built_css_path.read_bytes()
         licenses = check_licenses(
             src_dir, tmp, bun_bin, assets_dir, built_js_bytes, built_css_bytes
+        )
+        js_initial = measure_js_initial(
+            {p.name: all_chunk_bytes[p.name] for p in embedded_js_paths}, entry_js_name
         )
 
         assets_manifest: dict[str, dict[str, Any]] = {}
@@ -548,8 +760,11 @@ def run_build(
             b_bytes = len(built_data)
             b_sha = sha256_bytes(built_data)
             embedded_path = assets_dir / served_name
-            e_bytes, e_sha = sha256_file(embedded_path)
-            matched = (b_bytes == e_bytes) and (b_sha == e_sha)
+            if embedded_path.is_file():
+                e_bytes, e_sha = sha256_file(embedded_path)
+            else:
+                e_bytes, e_sha = 0, ""
+            matched = embedded_path.is_file() and (b_bytes == e_bytes) and (b_sha == e_sha)
             if not matched:
                 all_match = False
             entry: dict[str, Any] = {
@@ -568,6 +783,17 @@ def run_build(
                 entry["oracle_ref_sha256"] = ORACLE_REF_JS_SHA256
             assets_manifest[served_name] = entry
 
+        # Embedded chunk files the build no longer emits are drift too:
+        # they would be served (or exported) without a manifest entry.
+        embedded_orphans = sorted(
+            item.name
+            for item in list(assets_dir.glob("chunk-*.js"))
+            + list(assets_dir.glob("chunk-*.css"))
+            if item.name not in served_chunk_names
+        )
+        if embedded_orphans:
+            all_match = False
+
     separate_hodei: dict[str, dict[str, Any]] = {}
     if hodei_assets_dir.is_dir():
         for item in sorted(hodei_assets_dir.iterdir()):
@@ -581,6 +807,8 @@ def run_build(
 
     return {
         "all_match": all_match,
+        "embedded_orphans": embedded_orphans,
+        "js_initial": js_initial,
         "licenses": licenses,
         "assets": assets_manifest,
         "bun_version": detect_bun_version(bun_bin),
@@ -633,6 +861,12 @@ def main() -> int:
         help="Path to src/interfaces/web_assets.rs.",
     )
     parser.add_argument(
+        "--web-chunks-rs",
+        type=Path,
+        default=DEFAULT_WEB_CHUNKS_RS,
+        help="Path to the generated src/interfaces/web_chunks.rs table.",
+    )
+    parser.add_argument(
         "--bun",
         default="bun",
         help="Path to the bun executable (default: bun).",
@@ -668,6 +902,7 @@ def main() -> int:
         assets_dir=args.assets_dir,
         hodei_assets_dir=args.hodei_assets_dir,
         write_assets=args.write_assets,
+        web_chunks_rs=args.web_chunks_rs,
     )
 
     encoded = json.dumps(manifest, indent=2, sort_keys=True) + "\n"

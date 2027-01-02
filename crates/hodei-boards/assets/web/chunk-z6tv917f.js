@@ -1,0 +1,2 @@
+import{$a as A,Da as g,Ea as K,Fa as O,Ga as w,Ha as W,Ja as Z,Na as $,_a as b}from"./chunk-0n3nsbmn.js";import{lf as z}from"./chunk-a5dj264s.js";var N=class extends A{static{z(this,"GitGraphTokenBuilder")}static{g(this,"GitGraphTokenBuilder")}constructor(){super(["gitGraph"])}},Q={parser:{TokenBuilder:g(()=>new N,"TokenBuilder"),ValueConverter:g(()=>new b,"ValueConverter")}};function I(L=W){let q=w(O(L),Z),J=w(K({shared:q}),$,Q);return q.ServiceRegistry.register(J),{shared:q,GitGraph:J}}z(I,"createGitGraphServices");g(I,"createGitGraphServices");
+export{Q as W,I as X};

@@ -1604,6 +1604,7 @@ alternativa se conservan tal cual las declara cada paquete.
 - react-dom@19.3.1 — MIT — Copyright (c) Meta Platforms, Inc. and affiliates.
 - react-markdown@10.1.0 — MIT — Espen Hovlandsdal <espen@hovlandsdal.com>
 - react-router@7.18.6 — MIT — Remix Software <hello@remix.run>
+- react-router-dom@7.18.6 — MIT — Remix Software <hello@remix.run>
 - react-tooltip@6.0.13 — MIT — ReactTooltip
 - refractor@5.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
 - rehype@13.0.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)

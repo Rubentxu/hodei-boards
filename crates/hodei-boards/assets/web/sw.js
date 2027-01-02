@@ -1,9 +1,10 @@
 // Hodei Boards shell service worker (HDB-373, versioned in 0173).
 //
 // Runtime caching only: nothing is precached by hashed bundle name.
-// The served chunk keeps one constant name (/chunk-sv6qq5ky.js) while
-// its content changes on every rebuild, so the cache name below is
-// versioned at serve time with a revision of the embedded chunk
+// The served entry chunk keeps one constant name (/chunk-sv6qq5ky.js)
+// while its content changes on every rebuild, and since HDB-437 the
+// bundle is split into many chunks, so the cache name below is
+// versioned at serve time with a revision of ALL embedded chunks
 // (web_assets.rs replaces __HODEI_REV__): a rebuild ships different
 // SW bytes, the new worker activates and deletes the previous caches.
 // Scripts, styles and the manifest are network-first with a cached

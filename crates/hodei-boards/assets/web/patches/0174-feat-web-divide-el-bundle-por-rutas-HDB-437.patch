@@ -1,0 +1,184 @@
+From 8cdff1d34845c86f0f980ef7415e4ef6276695d9 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Sat, 2 Jan 2027 12:00:00 +0100
+Subject: [PATCH] feat(web): divide el bundle por rutas con splitting (HDB-437)
+
+---
+ scripts/build.ts             |  2 +-
+ src/server/browser-export.ts |  1 +
+ src/web/App.tsx              | 54 +++++++++++++++++++-----------------
+ src/web/main.tsx             |  7 +++--
+ 4 files changed, 34 insertions(+), 30 deletions(-)
+
+diff --git a/scripts/build.ts b/scripts/build.ts
+index 77b0fac..e7b6691 100644
+--- a/scripts/build.ts
++++ b/scripts/build.ts
+@@ -31,7 +31,7 @@ const result = await Bun.build({
+ 	},
+ 	plugins: [tailwind],
+ 	...(outdir
+-		? { outdir }
++		? { outdir, splitting: true }
+ 		: {
+ 				format: "esm",
+ 				bytecode: true,
+diff --git a/src/server/browser-export.ts b/src/server/browser-export.ts
+index 41d72ef..ba92169 100644
+--- a/src/server/browser-export.ts
++++ b/src/server/browser-export.ts
+@@ -95,6 +95,7 @@ async function loadBrowserAssets(): Promise<{ html: string; assets: BrowserAsset
+ 		entrypoints: [browserBundle.index],
+ 		publicPath: "./",
+ 		minify: true,
++		splitting: true,
+ 		plugins: [tailwind],
+ 		define: { "process.env.NODE_ENV": JSON.stringify("production") },
+ 	});
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index b15d261..eb2108a 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -2,27 +2,9 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
+ import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+ import Layout from './components/Layout';
+ import TasksPage from './components/TasksPage';
+-import StudioDocumentation from './components/StudioDocumentation';
+-import StudioDecisions from './components/StudioDecisions';
+-import StudioReviews from './components/StudioReviews';
+-import StudioExecutions from './components/StudioExecutions';
+-import StudioRecipes from './components/StudioRecipes';
+-import StudioGuide, { StudioGuideBar } from './components/StudioGuide';
+-import StudioDrafts from './components/StudioDrafts';
+-import HistoryView from './components/HistoryView';
+-import StudioArchive from './components/StudioArchive';
+-import StudioPlanning from './components/StudioPlanning';
+-import StudioAgents from './components/StudioAgents';
+-import StudioStatistics from './components/StudioStatistics';
++import { StudioGuideBar } from './components/StudioGuide';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+-import DraftsList from './components/DraftsList';
+-import ArchivedPage from './components/ArchivedPage';
+-import MyWorkPage from './components/MyWorkPage';
+-import StudioLibrary from './components/StudioLibrary';
+-import Settings from './components/Settings';
+-import StudioSync from './components/StudioSync';
+-
+-import TaskDetails from './components/TaskDetails';
++
+ import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from './lib/studio-navigation';
+ import TaskPageLayout from './components/TaskPageLayout';
+ import { useCloseTaskRoute, useOpenTask } from './components/TaskLink';
+@@ -67,6 +49,26 @@ import { documentStoreKey } from '../utils/document-id';
+ import { reconcileById } from './utils/reconcile';
+ import { parseBrowserLoadingState } from '../utils/browser-loading-state';
+ 
++const StudioDocumentation = React.lazy(() => import('./components/StudioDocumentation'));
++const StudioDecisions = React.lazy(() => import('./components/StudioDecisions'));
++const StudioReviews = React.lazy(() => import('./components/StudioReviews'));
++const StudioExecutions = React.lazy(() => import('./components/StudioExecutions'));
++const StudioRecipes = React.lazy(() => import('./components/StudioRecipes'));
++const StudioDrafts = React.lazy(() => import('./components/StudioDrafts'));
++const HistoryView = React.lazy(() => import('./components/HistoryView'));
++const StudioArchive = React.lazy(() => import('./components/StudioArchive'));
++const StudioPlanning = React.lazy(() => import('./components/StudioPlanning'));
++const StudioAgents = React.lazy(() => import('./components/StudioAgents'));
++const StudioStatistics = React.lazy(() => import('./components/StudioStatistics'));
++const DraftsList = React.lazy(() => import('./components/DraftsList'));
++const ArchivedPage = React.lazy(() => import('./components/ArchivedPage'));
++const MyWorkPage = React.lazy(() => import('./components/MyWorkPage'));
++const StudioLibrary = React.lazy(() => import('./components/StudioLibrary'));
++const Settings = React.lazy(() => import('./components/Settings'));
++const StudioSync = React.lazy(() => import('./components/StudioSync'));
++const TaskDetails = React.lazy(() => import('./components/TaskDetails'));
++const StudioGuide = React.lazy(() => import('./components/StudioGuide'));
++
+ /**
+  * What the task view is showing, as one value: nothing, the dialog that creates a task or a draft, or the task page.
+  *
+@@ -939,7 +941,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   const taskPage = sections.tasks && taskView.kind === 'page'
+     ? pageTask
+       ? (
+-        <TaskDetails
++        <React.Suspense fallback={<TaskPageLayout taskId={taskView.id} presentation={taskRoute?.presentation} onClose={closeTaskPage} />}><TaskDetails
+           // One TaskDetails per task: another task gets a fresh one, so no form state carries over between tasks.
+           key={pageTask.id}
+           studio={studioNavigation}
+@@ -950,7 +952,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+           onArchive={canWrite ? () => handleArchiveTask(pageTask.id, taskView.session) : undefined}
+           availableStatuses={statuses}
+           {...taskDetailsProps}
+-        />
++        /></React.Suspense>
+       )
+       : <TaskPageLayout taskId={taskView.id} presentation={taskRoute?.presentation} onExpand={expandTask} onClose={closeTaskPage} />
+     : undefined;
+@@ -958,7 +960,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   return (
+     <ProjectProvider config={config}>
+       <TaskIdIndexProvider tasks={tasks}>
+-        {overviewTask ? taskPage : <Routes location={pageLocation}>
++        {overviewTask ? taskPage : <React.Suspense fallback={<LoadingSpinner />}><Routes location={pageLocation}>
+           <Route
+             path="/"
+             element={
+@@ -1008,7 +1010,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+               ? <Route path="*" element={<RouteNotFound to={landingPath} />} />
+               : <Route path="*" element={<Navigate to={landingPath} replace />} />}
+           </Route>
+-        </Routes>}
++        </Routes></React.Suspense>}
+ 
+       <StudioGuideBar />
+ 
+@@ -1046,14 +1048,14 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       )}
+ 
+       {canWrite && taskView.kind === 'create' && (
+-        <TaskDetails
++        <React.Suspense fallback={null}><TaskDetails
+           studio={studioNavigation}
+           onClose={clearTaskView}
+           onSubmit={handleCreateTask}
+           isDraftMode={taskView.isDraft}
+           availableStatuses={taskView.isDraft ? ['Draft', ...statuses] : statuses}
+           {...taskDetailsProps}
+-        />
++        /></React.Suspense>
+       )}
+ 
+       {!isOnline && <HealthIndicator onRetry={retry} />}
+diff --git a/src/web/main.tsx b/src/web/main.tsx
+index e5619b3..f7f926c 100644
+--- a/src/web/main.tsx
++++ b/src/web/main.tsx
+@@ -1,13 +1,14 @@
+-import { StrictMode } from "react";
++import React, { StrictMode } from "react";
+ import { createRoot } from "react-dom/client";
+ import App from "./App";
+-import WorkspacePage from "./components/WorkspacePage";
+ import { WorkspaceProvider } from "./contexts/WorkspaceContext";
+ import { ApiClient } from "./lib/api";
+ import { browserSnapshot } from "./lib/browser-snapshot";
+ import { readTaskRouteState } from "./lib/task-links";
+ import { fetchBrowserWorkspace, projectIdFromPath } from "./lib/workspace";
+ 
++const WorkspacePage = React.lazy(() => import("./components/WorkspacePage"));
++
+ const root = createRoot(document.getElementById("root") as HTMLElement);
+ async function openPage() {
+ 	const path = window.location.pathname;
+@@ -32,7 +33,7 @@ async function openPage() {
+ 	return <App />;
+ }
+ void openPage().then(
+-	(page) => root.render(<StrictMode>{page}</StrictMode>),
++	(page) => root.render(<StrictMode><React.Suspense fallback={null}>{page}</React.Suspense></StrictMode>),
+ 	(error) =>
+ 		root.render(
+ 			<main className="p-8" role="alert">
+-- 
+2.56.1
+

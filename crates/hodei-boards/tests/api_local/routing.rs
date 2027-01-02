@@ -511,6 +511,57 @@ async fn unknown_page_routes_serve_the_shell_while_api_and_files_stay_404() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn split_chunks_serve_through_the_fallbacks() {
+    // HDB-437: non-entry chunks have no explicit route; both SPA
+    // fallbacks serve them by name while unknown files and
+    // extensionless pages keep their 404/shell semantics.
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+
+    let (status, _, shell) = request(address, "GET", "/", None, None);
+    assert_eq!(status, 200);
+    // A lazy JS chunk name, taken from a dynamic import in the entry.
+    let entry_path = hodei_boards::interfaces::web_assets::APP_JS_PATH;
+    let (status, content_type, entry) = request(address, "GET", entry_path, None, None);
+    assert_eq!(status, 200, "entry chunk");
+    assert!(
+        content_type.starts_with("text/javascript"),
+        "{content_type}"
+    );
+    let chunk_name = entry
+        .split("import(\"./")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("entry must dynamically import a split chunk");
+    assert!(chunk_name.starts_with("chunk-"), "{chunk_name}");
+    let (status, content_type, chunk_body) =
+        request(address, "GET", &format!("/{chunk_name}"), None, None);
+    assert_eq!(status, 200, "split chunk {chunk_name}");
+    assert!(
+        content_type.starts_with("text/javascript"),
+        "{content_type}"
+    );
+    assert!(!chunk_body.is_empty());
+    // The extra stylesheet chunk linked from the shell (HDB-437),
+    // distinct from the main stylesheet with its explicit route.
+    let main_css = hodei_boards::interfaces::web_assets::APP_CSS_PATH.trim_start_matches('/');
+    let css_name = shell
+        .split("href=\"/")
+        .filter_map(|part| part.split('"').next())
+        .find(|name| name.starts_with("chunk-") && name.ends_with(".css") && *name != main_css)
+        .expect("shell must link the extra stylesheet chunk");
+    let (status, content_type, _) = request(address, "GET", &format!("/{css_name}"), None, None);
+    assert_eq!(status, 200, "extra css chunk {css_name}");
+    assert!(content_type.starts_with("text/css"), "{content_type}");
+    // Unknown chunk files keep the plain-text 404.
+    let (status, _, body) = request(address, "GET", "/chunk-inventado.js", None, None);
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(body, "Not Found");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn workspace_unknown_routes_follow_the_same_page_api_and_file_matrix() {
     use hodei_boards::interfaces::local_api::{workspace_router, WorkspaceApiState};
     use hodei_boards_backlog::config::BacklogConfig;

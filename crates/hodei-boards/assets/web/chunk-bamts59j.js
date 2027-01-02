@@ -1,0 +1,2 @@
+import{$a as b,Da as g,Ea as K,Fa as Q,Ga as w,Ha as W,Ja as X,Pa as Z,_a as $}from"./chunk-0n3nsbmn.js";import{lf as z}from"./chunk-a5dj264s.js";var N=class extends b{static{z(this,"PacketTokenBuilder")}static{g(this,"PacketTokenBuilder")}constructor(){super(["packet"])}},O={parser:{TokenBuilder:g(()=>new N,"TokenBuilder"),ValueConverter:g(()=>new $,"ValueConverter")}};function F(I=W){let q=w(Q(I),X),J=w(K({shared:q}),Z,O);return q.ServiceRegistry.register(J),{shared:q,Packet:J}}z(F,"createPacketServices");g(F,"createPacketServices");
+export{O as Ba,F as Ca};
