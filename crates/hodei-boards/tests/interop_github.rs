@@ -355,6 +355,7 @@ fn write_response(stream: &mut TcpStream, status: u16, body: &Value) {
         201 => "Created",
         401 => "Unauthorized",
         404 => "Not Found",
+        422 => "Unprocessable Entity",
         _ => "Internal Server Error",
     };
     let _ = write!(
@@ -363,6 +364,13 @@ fn write_response(stream: &mut TcpStream, status: u16, body: &Value) {
         text.len()
     );
     let _ = stream.flush();
+}
+
+fn validation_error(field: &str, code: &str) -> Value {
+    json!({
+        "message": "Validation Failed",
+        "errors": [{"resource": "Issue", "field": field, "code": code}]
+    })
 }
 
 fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) {
@@ -454,6 +462,23 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) {
                 write_response(&mut stream, 500, &json!({"message": "boom-write"}));
                 return;
             }
+            // GitHub rejects a missing or blank title with 422, and
+            // a state outside open/closed when one is sent.
+            let title = body.get("title").and_then(Value::as_str);
+            if title.is_none_or(|text| text.trim().is_empty()) {
+                write_response(
+                    &mut stream,
+                    422,
+                    &validation_error("title", "missing_field"),
+                );
+                return;
+            }
+            if let Some(state) = body.get("state") {
+                if !matches!(state.as_str(), Some("open" | "closed")) {
+                    write_response(&mut stream, 422, &validation_error("state", "invalid"));
+                    return;
+                }
+            }
             let number = guard.next_number;
             guard.next_number += 1;
             let stamp = TestServer::tick_stamp(&mut guard);
@@ -500,6 +525,28 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) {
                 write_response(&mut stream, 404, &json!({"message": "Not Found"}));
                 return;
             };
+            // Same validation as create, applied before any field
+            // of the stored issue changes: a present title must be
+            // non-blank and a present state must be open or closed.
+            if body.get("title").is_some()
+                && body
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .is_none_or(|text| text.trim().is_empty())
+            {
+                write_response(
+                    &mut stream,
+                    422,
+                    &validation_error("title", "missing_field"),
+                );
+                return;
+            }
+            if let Some(state) = body.get("state") {
+                if !matches!(state.as_str(), Some("open" | "closed")) {
+                    write_response(&mut stream, 422, &validation_error("state", "invalid"));
+                    return;
+                }
+            }
             if let Some(title) = body.get("title").and_then(Value::as_str) {
                 issue.title = title.to_string();
             }
@@ -699,6 +746,37 @@ fn extra_map(pairs: &[(&str, Value)]) -> Map<String, Value> {
         .iter()
         .map(|(key, value)| (key.to_string(), value.clone()))
         .collect()
+}
+
+/// Sends one raw HTTP request to the loopback mock and returns the
+/// status code, for exercising mock-side validation the adapter
+/// itself never triggers with its own payloads.
+fn raw_status(server: &TestServer, method: &str, path: &str, body: &Value) -> u16 {
+    let authority = server
+        .base_url
+        .strip_prefix("http://")
+        .expect("loopback http base");
+    let mut stream = TcpStream::connect(authority).expect("connect raw request");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("set raw read timeout");
+    let payload = body.to_string();
+    let request = format!(
+        "{method} {path} HTTP/1.1\r\nhost: {authority}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{payload}",
+        payload.len()
+    );
+    stream
+        .write_all(request.as_bytes())
+        .expect("write raw request");
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .expect("read raw response");
+    response
+        .split_whitespace()
+        .nth(1)
+        .and_then(|text| text.parse().ok())
+        .expect("raw response status line")
 }
 
 #[test]
@@ -1557,4 +1635,259 @@ fn credential_from_token_file_and_json_report() {
         "unexpected json report: {report}"
     );
     assert_no_secret(&project, &[combined(&output)]);
+}
+
+#[test]
+fn export_secondary_adoption_same_state_links_existing_issue() {
+    let server = TestServer::start();
+    server.add_issue(
+        "Mirror title",
+        "mirror body",
+        "open",
+        &["bug"],
+        "2027-01-01T00:00:10Z",
+        false,
+        extra_map(&[]),
+    );
+    let project = temp_project("export-adopt-same-state");
+    let task_id = create_task_direct(&project, "Mirror title", "mirror body", &["bug"]);
+    let extra = ["--task", task_id.as_str()];
+    let args = interop_args("apply", "export", &extra);
+    let adopted = run_bin(&project, Some(&server), Some(TOKEN), &args);
+    assert!(adopted.status.success(), "{}", combined(&adopted));
+    assert!(
+        combined(&adopted).contains("converged"),
+        "exact mapped match was not adopted by convergence: {}",
+        combined(&adopted)
+    );
+    assert_eq!(server.issue_count(), 1, "adoption created a duplicate");
+    assert_eq!(
+        server.mutating_requests(),
+        0,
+        "adoption wrote to the remote"
+    );
+    let state = read_state(&project);
+    let links = state["links"].as_object().expect("links");
+    assert_eq!(links.len(), 1, "adopted link not recorded: {state}");
+    assert_eq!(
+        links["o/r#1"]["task_id"],
+        json!(task_id),
+        "link points at another task: {state}"
+    );
+    let tasks = load_tasks(&project);
+    let task = tasks.iter().find(|task| task.id == task_id).expect("task");
+    assert!(
+        task.references
+            .iter()
+            .any(|reference| reference.contains("/o/r/issues/1")),
+        "adoption did not stamp the stable reference: {:?}",
+        task.references
+    );
+
+    let repeated = run_bin(&project, Some(&server), Some(TOKEN), &args);
+    assert!(repeated.status.success(), "{}", combined(&repeated));
+    assert!(
+        combined(&repeated).contains("skip"),
+        "adopted link did not repeat as skip: {}",
+        combined(&repeated)
+    );
+    assert_eq!(server.issue_count(), 1);
+    assert_eq!(server.mutating_requests(), 0);
+    assert_no_secret(&project, &[combined(&adopted), combined(&repeated)]);
+}
+
+#[test]
+fn export_secondary_adoption_different_state_conflicts_unapplied() {
+    let server = TestServer::start();
+    server.add_issue(
+        "Mirror title",
+        "mirror body",
+        "closed",
+        &["bug"],
+        "2027-01-01T00:00:10Z",
+        false,
+        extra_map(&[]),
+    );
+    let project = temp_project("export-adopt-different-state");
+    // The local task is open (default status); the unlinked remote
+    // issue carries identical title, body and labels but is closed.
+    let task_id = create_task_direct(&project, "Mirror title", "mirror body", &["bug"]);
+    let extra = ["--task", task_id.as_str()];
+    let args = interop_args("apply", "export", &extra);
+    let conflicted = run_bin(&project, Some(&server), Some(TOKEN), &args);
+    assert_eq!(
+        conflicted.status.code(),
+        Some(1),
+        "state-mismatched candidate must not adopt: {}",
+        combined(&conflicted)
+    );
+    assert!(
+        combined(&conflicted).contains("INTEROP_CONFLICT"),
+        "{}",
+        combined(&conflicted)
+    );
+    assert_eq!(server.issue_count(), 1, "a new remote issue was created");
+    let remote = server.issue(1);
+    assert_eq!(remote.state, "closed", "remote issue was mutated");
+    assert_eq!(remote.title, "Mirror title");
+    assert_eq!(
+        server.mutating_requests(),
+        0,
+        "state-mismatched adoption wrote remotely"
+    );
+    let state = read_state(&project);
+    assert_eq!(
+        state["links"].as_object().expect("links").len(),
+        0,
+        "divergent link was created: {state}"
+    );
+    let pending = state["pending"].as_array().expect("pending");
+    assert_eq!(pending.len(), 1, "candidate not retained: {state}");
+    assert_eq!(pending[0]["code"], json!("INTEROP_CONFLICT"));
+    assert_eq!(pending[0]["issue_number"], json!(1));
+    assert_eq!(pending[0]["task_id"], json!(task_id));
+    assert_eq!(
+        pending[0]["payload"]["state"],
+        json!("open"),
+        "retained candidate is not the local one: {state}"
+    );
+    let tasks = load_tasks(&project);
+    let task = tasks.iter().find(|task| task.id == task_id).expect("task");
+    assert!(
+        !task
+            .references
+            .iter()
+            .any(|reference| reference.contains("/issues/")),
+        "rejected adoption stamped a reference: {:?}",
+        task.references
+    );
+    assert_no_secret(&project, &[combined(&conflicted)]);
+}
+
+#[test]
+fn export_validation_422_is_typed_unapplied_and_retryable() {
+    let server = TestServer::start();
+    let existing = server.add_issue(
+        "Existing title",
+        "existing body",
+        "open",
+        &[],
+        "2027-01-01T00:00:10Z",
+        false,
+        extra_map(&[]),
+    );
+    // The mock rejects with 422 what GitHub rejects: a missing or
+    // blank title on create, a blank title on update, and a state
+    // outside open/closed on either write.
+    assert_eq!(
+        raw_status(&server, "POST", "/repos/o/r/issues", &json!({"body": "x"})),
+        422,
+        "create without title must be 422"
+    );
+    assert_eq!(
+        raw_status(
+            &server,
+            "POST",
+            "/repos/o/r/issues",
+            &json!({"title": "   ", "body": "x"})
+        ),
+        422,
+        "create with blank title must be 422"
+    );
+    assert_eq!(
+        raw_status(
+            &server,
+            "POST",
+            "/repos/o/r/issues",
+            &json!({"title": "Ok", "state": "banana"})
+        ),
+        422,
+        "create with invalid state must be 422"
+    );
+    assert_eq!(
+        raw_status(
+            &server,
+            "PATCH",
+            &format!("/repos/o/r/issues/{existing}"),
+            &json!({"state": "banana"})
+        ),
+        422,
+        "update with invalid state must be 422"
+    );
+    assert_eq!(
+        raw_status(
+            &server,
+            "PATCH",
+            &format!("/repos/o/r/issues/{existing}"),
+            &json!({"title": ""})
+        ),
+        422,
+        "update with blank title must be 422"
+    );
+    assert_eq!(server.issue_count(), 1, "422 writes created an issue");
+    assert_eq!(
+        server.issue(existing).state,
+        "open",
+        "422 update mutated the issue"
+    );
+    assert_eq!(server.issue(existing).title, "Existing title");
+
+    // The adapter never builds an invalid payload from a task the
+    // mutate layer accepted, so force the 422 through an empty local
+    // title written straight into the task file, which the loader
+    // reads back as an empty title.
+    let project = temp_project("export-validation-422");
+    let task_id = create_task_direct(&project, "Soon to be blank", "validation body", &[]);
+    let task_path = task_files(&project)[0].clone();
+    let write_task_file = |title_line: &str| {
+        std::fs::write(
+            &task_path,
+            format!(
+                "---\nid: {task_id}\n{title_line}\nstatus: To Do\ncreated_date: '2027-01-01'\nupdated_date: '2027-01-01'\nlabels: []\ndependencies: []\nreferences: []\n---\n\n## Description\n\nvalidation body\n"
+            ),
+        )
+        .expect("rewrite task file")
+    };
+    write_task_file("title: ''");
+    let extra = ["--task", task_id.as_str()];
+    let args = interop_args("apply", "export", &extra);
+    let failed = run_bin(&project, Some(&server), Some(TOKEN), &args);
+    assert_eq!(failed.status.code(), Some(1), "{}", combined(&failed));
+    assert!(
+        combined(&failed).contains("INTEROP_API_ERROR"),
+        "422 did not surface as a typed API error: {}",
+        combined(&failed)
+    );
+    assert!(
+        combined(&failed).contains("422"),
+        "typed error does not carry the 422 status: {}",
+        combined(&failed)
+    );
+    assert_eq!(
+        server.issue_count(),
+        1,
+        "rejected validation created an issue"
+    );
+    let state = read_state(&project);
+    assert_eq!(
+        state["links"].as_object().expect("links").len(),
+        0,
+        "rejected validation recorded a link: {state}"
+    );
+    let pending = state["pending"].as_array().expect("pending");
+    assert_eq!(pending.len(), 1, "candidate not retained: {state}");
+    assert_eq!(pending[0]["code"], json!("INTEROP_API_ERROR"));
+    assert_eq!(pending[0]["payload"]["title"], json!(""));
+
+    // Fixing the local title makes the same operation retryable.
+    write_task_file("title: Recovered export");
+    let retried = run_bin(&project, Some(&server), Some(TOKEN), &args);
+    assert!(retried.status.success(), "{}", combined(&retried));
+    assert_eq!(
+        server.issue_count(),
+        2,
+        "retry duplicated or lost the issue"
+    );
+    assert_eq!(server.issue(2).title, "Recovered export");
+    assert_no_secret(&project, &[combined(&failed), combined(&retried)]);
 }

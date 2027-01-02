@@ -1437,6 +1437,14 @@ fn same_title_body_labels(issue: &RemoteIssue, local: &MappedFields) -> bool {
     remote.title == local.title && remote.body == local.body && remote.labels == local.labels
 }
 
+/// Full mapped equality, state included. Secondary adoption by
+/// content requires it: without a sync base, a candidate whose
+/// state differs cannot tell which side moved, so adopting it
+/// would record a divergent link.
+fn same_mapped_fields(issue: &RemoteIssue, local: &MappedFields) -> bool {
+    MappedFields::from_remote(issue) == *local
+}
+
 fn ensure_issue_reference(
     project: &ProjectContext,
     snapshot: &LocalSnapshot,
@@ -1535,7 +1543,7 @@ fn run_export(
                     .iter()
                     .filter(|candidate| {
                         !state.is_issue_linked(&options.repo, candidate.number)
-                            && same_title_body_labels(candidate, &local_mapped)
+                            && same_mapped_fields(candidate, &local_mapped)
                     })
                     .collect();
                 if adoptable.len() == 1 {
@@ -1570,12 +1578,53 @@ fn run_export(
                         issue_number: Some(existing.number),
                         task_id: Some(snapshot.task_id.clone()),
                         detail: format!(
-                            "adopted existing remote issue #{} with identical title, body and labels",
+                            "adopted existing remote issue #{} with identical title, body, labels and state",
                             existing.number
                         ),
                         code: None,
                     });
                     continue;
+                }
+                if adoptable.is_empty() {
+                    // Without a sync base nobody can tell which side
+                    // moved, so an unlinked issue that matches on
+                    // title, body and labels but not on state is a
+                    // conflict, never an adoption and never a new
+                    // remote issue: nothing is applied for this task.
+                    let state_mismatches: Vec<&RemoteIssue> = all_issues
+                        .iter()
+                        .filter(|candidate| {
+                            !state.is_issue_linked(&options.repo, candidate.number)
+                                && same_title_body_labels(candidate, &local_mapped)
+                                && candidate.state != local_mapped.state
+                        })
+                        .collect();
+                    if let Some(existing) = state_mismatches.first() {
+                        clean = false;
+                        retain_candidate(
+                            state,
+                            "export",
+                            &options.repo,
+                            Some(existing.number),
+                            Some(snapshot.task_id.clone()),
+                            "INTEROP_CONFLICT",
+                            local_mapped.to_api_payload(),
+                        );
+                        save_state(project, state)?;
+                        items.push(ReportItem {
+                            action: PlanAction::Conflict.as_str().to_string(),
+                            issue_number: Some(existing.number),
+                            task_id: Some(snapshot.task_id.clone()),
+                            detail: format!(
+                                "unlinked remote issue #{} matches title, body and labels but its state '{}' differs from the task state '{}'; not adopted without a sync base",
+                                existing.number,
+                                existing.state.as_str(),
+                                local_mapped.state.as_str()
+                            ),
+                            code: Some("INTEROP_CONFLICT".to_string()),
+                        });
+                        continue;
+                    }
                 }
                 let mut payload = local_mapped.to_api_payload();
                 payload

@@ -61,9 +61,23 @@ cursor es seguro porque la planificación compara huellas: repetir la
 misma importación o la misma exportación es un no-op, y borrar el
 fichero de estado tampoco duplica, porque la tarea conserva la URL
 del Issue en sus referencias y el vínculo se readmite por convergencia
-cuando el contenido coincide. Un proyecto sigue un único repositorio;
-apuntar a otro con estado ya guardado se rechaza en vez de mezclar
-cursores.
+cuando los cuatro campos mapeados coinciden. La adopción secundaria
+por contenido solo ocurre al exportar, cuando una tarea seleccionada
+con `--task` no tiene vínculo ni URL del Issue y el destino es crear
+uno nuevo: al aplicar, el adaptador busca entre los Issues no
+vinculados aquel cuyos cuatro campos mapeados (título, cuerpo,
+etiquetas y estado) coinciden exactamente con los de la tarea, y solo
+si hay exactamente un candidato así lo adopta, creando el vínculo sin
+escribir en el remoto. Nunca adopta un Issue cuyo estado difiere del
+de la tarea, aunque el título, el cuerpo y las etiquetas coincidan:
+sin huella base no puede saberse qué lado se movió, así que ese caso
+es un conflicto `INTEROP_CONFLICT` que retiene el candidato, deja el
+Issue remoto intacto y no crea ningún vínculo ni Issue nuevo.
+Tampoco adopta Issues ya vinculados a otra tarea, entradas que sean
+pull requests ni coincidencias parciales; si hay más de un candidato
+exacto, tampoco adopta ninguno y se crea un Issue nuevo. Un proyecto
+sigue un único repositorio; apuntar a otro con estado ya guardado se
+rechaza en vez de mezclar cursores.
 
 ## Conflictos y fallos
 
@@ -79,7 +93,14 @@ error, red o TLS) sigue la misma regla por registro: nada aplicado a medias
 en ese registro, candidato retenido y error tipado
 (`INTEROP_API_ERROR`, `INTEROP_TLS_ERROR`), para poder reintentar la
 misma operación. Resolver un conflicto es editar uno de los lados
-para converger y volver a aplicar; nada se resuelve por reloj.
+para converger y volver a aplicar; nada se resuelve por reloj. El
+lote no es atómico entre registros: cada registro aplicado guarda su
+vínculo y su estado en el momento de aplicarlo, de modo que si un
+registro posterior falla, los anteriores quedan aplicados y
+enlazados, el cursor de importación no avanza y reintentar la misma
+operación es idempotente (los registros ya aplicados vuelven como
+`skip` o `converged`, sin duplicar). La atomicidad garantizada es por
+registro, no de la tanda completa.
 
 ## Credencial y transporte
 
@@ -96,5 +117,7 @@ HTTPS confía en el paquete PEM de `HODEI_BOARDS_GITHUB_CA` o en un
 paquete de sistema. El mismo binario sirve para el servicio real y
 para un servidor de pruebas local sin cambiar código; la suite
 `interop_github` demuestra el ciclo completo contra un servidor local
-que reproduce la API, y el servicio real de GitHub queda declarado
-`NOT_RUN` en la evidencia de HDB-377.
+que reproduce la API, incluido el rechazo `422` ante un título
+ausente o en blanco y ante un estado distinto de `open`/`closed`, y el
+servicio real de GitHub queda declarado `NOT_RUN` en la evidencia de
+HDB-377.
