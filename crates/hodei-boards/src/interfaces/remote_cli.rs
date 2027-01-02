@@ -24,6 +24,22 @@
 //! missing credential is a typed [`RemoteError`] and exit 1 — the
 //! client never opens, let alone writes, a local project as a
 //! fallback.
+//!
+//! Registration and authority (HDB-387): profiles keep the remote
+//! alias, the server, the account, the source and the project as
+//! separate pieces of identity. Login first fetches the versioned
+//! discovery document *without* presenting the credential — the
+//! anonymous document enumerates no private space — then probes,
+//! then, when the server offers discovery, confirms through an
+//! authenticated discovery fetch that it serves exactly the
+//! requested destination. A server without discovery (the
+//! pre-discovery contract) keeps the explicit login probe.
+//! Repointing an existing profile name at a different destination
+//! requires explicit approval (`--allow-origin-change`); the
+//! superseded profile and its credential are retained so
+//! `restore-previous` can recover them. Only the selected profile
+//! ever acts, so two configured remotes never enable double
+//! writing through one source.
 
 use std::fmt;
 use std::io::{Read as _, Write as _};
@@ -81,6 +97,18 @@ pub const MAX_RESPONSE_BYTES: u64 = 64 * 1024 * 1024;
 /// Header carrying the protocol version in both directions.
 pub const PROTOCOL_HEADER: &str = crate::team_server::PROTOCOL_HEADER;
 
+/// Path of the versioned discovery document on the team server
+/// (HDB-387). It answers without credentials and enumerates no
+/// private space; authenticated, it names only the spaces the
+/// caller is authorized for.
+pub const DISCOVERY_PATH: &str = "/.well-known/hodei-boards";
+
+/// Schema version of the discovery document this client reads.
+pub const DISCOVERY_SCHEMA_VERSION: u32 = 1;
+
+/// `kind` value of a hodei-boards discovery document.
+pub const DISCOVERY_KIND: &str = "hodei-boards-discovery";
+
 /// Environment variable holding a runtime-only token override for
 /// store-backed profiles (never persisted, never logged).
 pub const TOKEN_ENV_OVERRIDE: &str = "HODEI_BOARDS_REMOTE_TOKEN";
@@ -119,6 +147,10 @@ pub enum RemoteError {
     ServerError(String),
     /// The server protocol version is not one this client speaks.
     IncompatibleProtocol(String),
+    /// The server's discovery names a destination other than the
+    /// one the profile requested (or none it may show): the
+    /// requested remote is incompatible with this destination.
+    DestinationMismatch(String),
 }
 
 impl RemoteError {
@@ -139,6 +171,7 @@ impl RemoteError {
             Self::Conflict(_) => "REMOTE_CONFLICT",
             Self::ServerError(_) => "REMOTE_SERVER_ERROR",
             Self::IncompatibleProtocol(_) => "REMOTE_PROTOCOL_INCOMPATIBLE",
+            Self::DestinationMismatch(_) => "REMOTE_DESTINATION_MISMATCH",
         }
     }
 }
@@ -158,7 +191,8 @@ impl fmt::Display for RemoteError {
             | Self::NotFound(detail)
             | Self::Conflict(detail)
             | Self::ServerError(detail)
-            | Self::IncompatibleProtocol(detail) => detail,
+            | Self::IncompatibleProtocol(detail)
+            | Self::DestinationMismatch(detail) => detail,
         };
         write!(formatter, "{}: {detail}", self.code())
     }
@@ -282,6 +316,12 @@ impl RemoteProfile {
 }
 
 /// On-disk profiles document: selection plus non-secret profiles.
+///
+/// `previous` keeps the last superseded profile (HDB-387) so an
+/// approved repointing or token rotation under an existing name
+/// never destroys the only copy of the profile it replaced:
+/// `restore-previous` swaps it back. Files written before this
+/// field existed load with `previous: None`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileFile {
     /// Currently selected profile name, when any.
@@ -290,6 +330,10 @@ pub struct ProfileFile {
     /// Configured profiles in insertion order.
     #[serde(default)]
     pub profiles: Vec<RemoteProfile>,
+    /// The profile superseded by the last replacement under its
+    /// name, when any replacement has happened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<RemoteProfile>,
 }
 
 impl ProfileFile {
@@ -322,6 +366,9 @@ impl ProfileFile {
                     "selected profile {current} is not configured"
                 )));
             }
+        }
+        if let Some(previous) = &self.previous {
+            previous.validate()?;
         }
         Ok(())
     }
@@ -600,6 +647,192 @@ pub fn negotiate_protocol(reported: Option<u32>) -> Result<u32, RemoteError> {
     }
 }
 
+/// One space named by an authenticated discovery document: the
+/// served account/project/source triple the caller may act on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveredSpace {
+    /// Owning account segment.
+    pub account: String,
+    /// Project path segment.
+    pub project: String,
+    /// Backlog source identifier segment.
+    pub source: String,
+}
+
+/// Parsed versioned discovery document (HDB-387). The raw JSON
+/// value is kept so callers can display the advertised API, sync
+/// and MCP sections without this client modelling every field.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiscoveryDocument {
+    /// Discovery schema version of the document.
+    pub schema_version: u32,
+    /// Remote protocol version the server speaks.
+    pub protocol_version: u32,
+    /// Whether the fetch presented a credential the server
+    /// accepted as an identity (not merely a token-shaped string).
+    pub authenticated: bool,
+    /// Spaces the server enumerated for this fetch. Always empty
+    /// unless `authenticated` holds.
+    pub spaces: Vec<DiscoveredSpace>,
+    /// The document exactly as received.
+    pub document: Value,
+}
+
+impl DiscoveryDocument {
+    /// Whether this document names the exact destination triple.
+    #[must_use]
+    pub fn serves(&self, account: &str, project: &str, source: &str) -> bool {
+        self.spaces.iter().any(|space| {
+            space.account == account && space.project == project && space.source == source
+        })
+    }
+}
+
+/// What a discovery fetch found: a document, or a legacy server
+/// that offers none (the pre-discovery contract, where the
+/// explicit login probe remains the only negotiation).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ServerDiscovery {
+    /// The server answered a discovery document.
+    Document(DiscoveryDocument),
+    /// The server has no discovery document at this path.
+    Legacy,
+}
+
+impl ServerDiscovery {
+    /// The document, when the server offers one.
+    #[must_use]
+    pub fn document(&self) -> Option<&DiscoveryDocument> {
+        match self {
+            ServerDiscovery::Document(document) => Some(document),
+            ServerDiscovery::Legacy => None,
+        }
+    }
+
+    /// Whether the server offers no discovery document.
+    #[must_use]
+    pub fn is_legacy(&self) -> bool {
+        self.document().is_none()
+    }
+}
+
+/// Parses one discovery document body. Malformed documents,
+/// unsupported schema/protocol versions and — critically — an
+/// unauthenticated document that enumerates spaces are typed
+/// errors: the client never trusts a space list presented
+/// without an accepted identity.
+fn parse_discovery_document(body: &[u8]) -> Result<DiscoveryDocument, RemoteError> {
+    let malformed =
+        |why: &str| RemoteError::ServerError(format!("malformed discovery document: {why}"));
+    let value: Value = serde_json::from_slice(body).map_err(|_| malformed("not JSON"))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| malformed("document is not an object"))?;
+    if object.get("kind").and_then(Value::as_str) != Some(DISCOVERY_KIND) {
+        return Err(malformed("unexpected kind"));
+    }
+    let schema_version = match object.get("schemaVersion").and_then(Value::as_u64) {
+        Some(version) if version == u64::from(DISCOVERY_SCHEMA_VERSION) => DISCOVERY_SCHEMA_VERSION,
+        Some(version) => {
+            return Err(RemoteError::IncompatibleProtocol(format!(
+                "server discovery schema {version}; this client speaks {DISCOVERY_SCHEMA_VERSION}"
+            )));
+        }
+        None => return Err(malformed("missing schemaVersion")),
+    };
+    let reported_protocol = object
+        .get("protocolVersion")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| malformed("missing protocolVersion"))?;
+    let protocol_version = u32::try_from(reported_protocol).map_err(|_| {
+        RemoteError::IncompatibleProtocol(format!(
+            "server speaks remote protocol {reported_protocol}; this client speaks {}",
+            SUPPORTED_PROTOCOL_VERSIONS
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ))
+    })?;
+    negotiate_protocol(Some(protocol_version))?;
+    let authenticated = object
+        .get("authenticated")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut spaces = Vec::new();
+    if let Some(raw_spaces) = object.get("spaces") {
+        let entries = raw_spaces
+            .as_array()
+            .ok_or_else(|| malformed("spaces is not an array"))?;
+        for entry in entries {
+            let segment = |key: &str| -> Result<String, RemoteError> {
+                let text = entry
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| malformed("space entry misses a segment"))?;
+                validate_segment(text, key)
+                    .map_err(|_| malformed("space entry segment is unsafe"))?;
+                Ok(text.to_string())
+            };
+            spaces.push(DiscoveredSpace {
+                account: segment("account")?,
+                project: segment("project")?,
+                source: segment("source")?,
+            });
+        }
+    }
+    if !authenticated && !spaces.is_empty() {
+        return Err(RemoteError::ServerError(
+            "unauthenticated discovery must not enumerate spaces".to_string(),
+        ));
+    }
+    Ok(DiscoveryDocument {
+        schema_version,
+        protocol_version,
+        authenticated,
+        spaces,
+        document: value,
+    })
+}
+
+/// Fetches the discovery document of `server` (HDB-387), with or
+/// without a credential.
+///
+/// Without `token`, no `Authorization` header is sent at all: the
+/// anonymous document advertises protocol/API/sync/MCP versions
+/// and enumerates no private space. With `token`, the credential
+/// is presented exactly once, to this discovery path. A server
+/// answering 404/401/403/405 is reported as
+/// [`ServerDiscovery::Legacy`] so callers keep the explicit
+/// login probe against pre-discovery servers; transport and TLS
+/// failures propagate typed and never fall back silently.
+pub async fn fetch_discovery(
+    server: &str,
+    ca_cert: Option<&str>,
+    token: Option<&str>,
+) -> Result<ServerDiscovery, RemoteError> {
+    if let Some(token) = token {
+        validate_token(token)?;
+    }
+    let url = parse_server(server)?;
+    let client =
+        RemoteClient::for_discovery(url, ca_cert.map(str::to_string), token.map(str::to_string));
+    let response = client.request("GET", DISCOVERY_PATH, None).await?;
+    match response.status {
+        200 => {
+            client.check_protocol(&response)?;
+            Ok(ServerDiscovery::Document(parse_discovery_document(
+                &response.body,
+            )?))
+        }
+        404 | 401 | 403 | 405 => Ok(ServerDiscovery::Legacy),
+        status => Err(RemoteError::ServerError(format!(
+            "discovery failed with status {status}: {}",
+            response.excerpt_redacting(client.token_str())
+        ))),
+    }
+}
+
 fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, RemoteError> {
     let malformed =
         || RemoteError::ServerError("malformed chunked response from server".to_string());
@@ -725,7 +958,10 @@ impl Connection {
 pub struct RemoteClient {
     profile: RemoteProfile,
     server: ServerUrl,
-    token: String,
+    /// Bearer token for authenticated operations; `None` only for
+    /// the anonymous discovery fetch, which must never present a
+    /// credential.
+    token: Option<String>,
 }
 
 /// A token travels in the `Authorization` header, so whitespace
@@ -754,8 +990,36 @@ impl RemoteClient {
         Ok(Self {
             profile,
             server,
-            token,
+            token: Some(token),
         })
+    }
+
+    /// Builds the credential-less client used for the anonymous
+    /// discovery fetch. The placeholder profile is never exposed:
+    /// discovery returns only the parsed document, and no
+    /// operation other than that GET runs through this client.
+    fn for_discovery(server: ServerUrl, ca_cert: Option<String>, token: Option<String>) -> Self {
+        let profile = RemoteProfile {
+            name: "<discovery>".to_string(),
+            server: server.base(),
+            account: "-".to_string(),
+            source: "-".to_string(),
+            project_id: "-".to_string(),
+            ca_cert,
+            token_digest: "0".repeat(64),
+            credential: CredentialRef::Store,
+        };
+        Self {
+            profile,
+            server,
+            token,
+        }
+    }
+
+    /// The presented token, or empty for an anonymous client (so
+    /// redaction stays a no-op instead of a special case).
+    fn token_str(&self) -> &str {
+        self.token.as_deref().unwrap_or("")
     }
 
     /// The profile this client acts for (visible selection).
@@ -837,11 +1101,16 @@ impl RemoteClient {
         body: Option<&[u8]>,
     ) -> Result<HttpResponse, RemoteError> {
         let mut raw = format!(
-            "{method} {path} HTTP/1.1\r\nhost: {}\r\nauthorization: Bearer {}\r\n{PROTOCOL_HEADER}: {}\r\nconnection: close\r\n",
-            self.server.authority,
-            self.token,
-            SUPPORTED_PROTOCOL_VERSIONS[0]
+            "{method} {path} HTTP/1.1\r\nhost: {}\r\n",
+            self.server.authority
         );
+        if let Some(token) = &self.token {
+            raw.push_str(&format!("authorization: Bearer {token}\r\n"));
+        }
+        raw.push_str(&format!(
+            "{PROTOCOL_HEADER}: {}\r\nconnection: close\r\n",
+            SUPPORTED_PROTOCOL_VERSIONS[0]
+        ));
         if let Some(bytes) = body {
             raw.push_str(&format!(
                 "content-type: application/json\r\ncontent-length: {}\r\n",
@@ -866,7 +1135,7 @@ impl RemoteClient {
             None => negotiate_protocol(None).map(|_| ()),
             Some(raw) => {
                 let reported: u32 = raw.trim().parse().map_err(|_| {
-                    let safe = redact_token(raw, &self.token);
+                    let safe = redact_token(raw, self.token_str());
                     RemoteError::IncompatibleProtocol(format!(
                         "server sent a malformed {PROTOCOL_HEADER} header {safe:?}"
                     ))
@@ -878,7 +1147,7 @@ impl RemoteClient {
 
     fn ensure_success(&self, response: &HttpResponse, what: &str) -> Result<(), RemoteError> {
         self.check_protocol(response)?;
-        let excerpt = response.excerpt_redacting(&self.token);
+        let excerpt = response.excerpt_redacting(self.token_str());
         let suffix = if excerpt.is_empty() {
             String::new()
         } else {
@@ -1074,6 +1343,86 @@ pub fn resolve_client(
     RemoteClient::with_token(profile, token)
 }
 
+/// Secret-store backup account holding the credential of the
+/// superseded profile under the same name (HDB-387), so
+/// `restore-previous` can recover it after the main slot moved.
+fn previous_store_account(profile_name: &str) -> String {
+    format!("remote/{profile_name}#previous")
+}
+
+/// Whether two profiles name the same destination (server,
+/// account, source, project). The profile name and token digest
+/// deliberately do not participate: rotating a token under the
+/// same destination is not an origin change.
+fn same_destination(a: &RemoteProfile, b: &RemoteProfile) -> bool {
+    a.server == b.server
+        && a.account == b.account
+        && a.source == b.source
+        && a.project_id == b.project_id
+}
+
+/// Snapshot of the (main, backup) secret-store slots of a profile
+/// name, taken before a replacement so a failed save can put both
+/// slots back exactly as they were.
+fn credential_snapshot(
+    store: &dyn CredentialStore,
+    profile_name: &str,
+) -> Result<(Option<String>, Option<String>), RemoteError> {
+    let main = store
+        .get(
+            CREDENTIAL_SERVICE,
+            &CredentialRef::store_account(profile_name),
+        )
+        .map_err(from_credential_error)?;
+    let backup = store
+        .get(CREDENTIAL_SERVICE, &previous_store_account(profile_name))
+        .map_err(from_credential_error)?;
+    Ok((main, backup))
+}
+
+fn write_credential_slot(
+    store: &dyn CredentialStore,
+    account: &str,
+    value: &Option<String>,
+) -> Result<(), RemoteError> {
+    match value {
+        Some(token) => store
+            .store(CREDENTIAL_SERVICE, account, "hodei-boards remote", token)
+            .map_err(from_credential_error),
+        None => store
+            .forget(CREDENTIAL_SERVICE, account)
+            .map_err(from_credential_error),
+    }
+}
+
+/// Writes both slots, restoring `snapshot` (best effort) when
+/// either write fails, so a failed replacement never leaves a
+/// half-swapped credential behind.
+fn apply_credential_slots(
+    store: &dyn CredentialStore,
+    profile_name: &str,
+    main: &Option<String>,
+    backup: &Option<String>,
+    snapshot: Option<&(Option<String>, Option<String>)>,
+) -> Result<(), RemoteError> {
+    let attempt = (|| {
+        write_credential_slot(store, &CredentialRef::store_account(profile_name), main)?;
+        write_credential_slot(store, &previous_store_account(profile_name), backup)
+    })();
+    if attempt.is_err() {
+        if let Some((main_before, backup_before)) = snapshot {
+            let _ = write_credential_slot(
+                store,
+                &CredentialRef::store_account(profile_name),
+                main_before,
+            );
+            let _ =
+                write_credential_slot(store, &previous_store_account(profile_name), backup_before);
+        }
+    }
+    attempt
+}
+
 /// Login request material (token supplied by the caller, held in
 /// memory only until the secret-store write or the probe ends).
 pub struct LoginRequest {
@@ -1094,6 +1443,11 @@ pub struct LoginRequest {
     /// Raw token presented for the probe (and the secret-store
     /// write when the credential kind is `store`).
     pub token: String,
+    /// Explicit approval to repoint this profile name at a
+    /// different destination than the one it already names
+    /// (HDB-387). Without it, an origin change is rejected before
+    /// any credential is presented to the new server.
+    pub allow_origin_change: bool,
 }
 
 /// Logs in: probes the server with the presented token first, and
@@ -1126,11 +1480,97 @@ pub async fn login(
     // malformed profiles file fails without orphaning a stored
     // credential that no profile references.
     let mut file = load_profiles(path)?;
+    let replaced = file.find(&profile.name).cloned();
+    // Origin-change guard (HDB-387): repointing an existing name
+    // at a different destination needs explicit approval. The
+    // rejection happens before any credential is presented to the
+    // new server, and the valid profile it would have replaced
+    // stays exactly as it was.
+    if let Some(existing) = &replaced {
+        if !same_destination(existing, &profile) && !request.allow_origin_change {
+            return Err(RemoteError::InvalidProfile(format!(
+                "profile {} already points at {} (account {} source {} project {}); \
+                 repointing it to {} requires explicit approval (--allow-origin-change)",
+                existing.name,
+                existing.server,
+                existing.account,
+                existing.source,
+                existing.project_id,
+                profile.server,
+            )));
+        }
+    }
+    // Discovery first, without the credential: an incompatible
+    // protocol or schema is refused before the token is sent
+    // anywhere. A legacy server without discovery falls through
+    // to the explicit probe below.
+    let discovery = fetch_discovery(&profile.server, profile.ca_cert.as_deref(), None).await?;
     let client = RemoteClient::with_token(profile.clone(), request.token.clone())?;
     client.probe().await?;
+    if discovery.document().is_some() {
+        // The server offers discovery, so its authenticated
+        // answer must name this exact destination as a space the
+        // caller is authorized for; anything else means the
+        // requested destination is incompatible with the valid
+        // profile it would replace, and nothing is persisted.
+        match fetch_discovery(
+            &profile.server,
+            profile.ca_cert.as_deref(),
+            Some(&request.token),
+        )
+        .await?
+        {
+            ServerDiscovery::Document(document) => {
+                if !document.authenticated {
+                    return Err(RemoteError::Unauthenticated(
+                        "server discovery did not authenticate the presented credential"
+                            .to_string(),
+                    ));
+                }
+                if !document.serves(&profile.account, &profile.project_id, &profile.source) {
+                    return Err(RemoteError::DestinationMismatch(format!(
+                        "server does not serve account {} project {} source {}; \
+                         refusing to replace the stored profile with an incompatible destination",
+                        profile.account, profile.project_id, profile.source,
+                    )));
+                }
+            }
+            ServerDiscovery::Legacy => {
+                return Err(RemoteError::ServerError(
+                    "server discovery disappeared between requests".to_string(),
+                ));
+            }
+        }
+    }
 
+    // Persist credentials with the superseded profile recoverable:
+    // when the replaced profile was store-backed, its token moves
+    // to the backup slot before the main slot is overwritten or
+    // cleared, and both slots roll back if the file save fails.
+    let replaced_previous = replaced.filter(|old| old != &profile);
+    let new_is_store = matches!(profile.credential, CredentialRef::Store);
+    let mut snapshot: Option<(Option<String>, Option<String>)> = None;
     let mut stored = false;
-    if matches!(profile.credential, CredentialRef::Store) {
+    if let Some(old) = &replaced_previous {
+        if matches!(old.credential, CredentialRef::Store) {
+            let snap = credential_snapshot(store, &profile.name)?;
+            let main_after = if new_is_store {
+                Some(request.token.clone())
+            } else {
+                None
+            };
+            apply_credential_slots(
+                store,
+                &profile.name,
+                &main_after,
+                &snap.0.clone(),
+                Some(&snap),
+            )?;
+            snapshot = Some(snap);
+            stored = new_is_store;
+        }
+    }
+    if snapshot.is_none() && new_is_store {
         let account = CredentialRef::store_account(&profile.name);
         let label = format!("hodei-boards remote {}", profile.name);
         store
@@ -1138,17 +1578,101 @@ pub async fn login(
             .map_err(from_credential_error)?;
         stored = true;
     }
+    if replaced_previous.is_some() {
+        file.previous = replaced_previous.clone();
+    }
     file.profiles.retain(|p| p.name != profile.name);
     file.profiles.push(profile.clone());
     file.current = Some(profile.name.clone());
     if let Err(error) = save_profiles(path, &file) {
-        if stored {
+        if let Some((main_before, backup_before)) = &snapshot {
+            let _ = apply_credential_slots(store, &profile.name, main_before, backup_before, None);
+        } else if stored {
             let account = CredentialRef::store_account(&profile.name);
             let _ = store.forget(CREDENTIAL_SERVICE, &account);
         }
         return Err(error);
     }
     Ok(profile)
+}
+
+/// Recovers the profile superseded by the last replacement under
+/// its name (HDB-387): the previous profile becomes current
+/// again, its credential is swapped back from the backup slot
+/// when it was store-backed, and the displaced profile becomes
+/// the new `previous`, so restoring is itself reversible.
+///
+/// Fails closed before touching anything when there is nothing
+/// to restore or when a store-backed predecessor has no
+/// credential left to restore (the caller then logs in again).
+/// Only the selected profile ever acts, before and after the
+/// swap: recovering one remote never enables the other.
+pub fn restore_previous_profile(
+    store: &dyn CredentialStore,
+    path: &Path,
+) -> Result<RemoteProfile, RemoteError> {
+    let mut file = load_profiles(path)?;
+    let previous = file.previous.clone().ok_or_else(|| {
+        RemoteError::InvalidProfile("no previous remote profile to restore".to_string())
+    })?;
+    let displaced = file.find(&previous.name).cloned();
+    let previous_is_store = matches!(previous.credential, CredentialRef::Store);
+    let displaced_is_store = matches!(
+        displaced.as_ref().map(|profile| &profile.credential),
+        Some(CredentialRef::Store)
+    );
+    let snapshot = if previous_is_store || displaced_is_store {
+        Some(credential_snapshot(store, &previous.name)?)
+    } else {
+        None
+    };
+    if previous_is_store {
+        let (main_before, backup_before) = snapshot.clone().unwrap_or_default();
+        let restored_token = backup_before.or_else(|| {
+            if displaced_is_store {
+                main_before.clone()
+            } else {
+                None
+            }
+        });
+        let Some(restored_token) = restored_token else {
+            return Err(RemoteError::CredentialRequired(format!(
+                "previous profile {} was store-backed but no credential remains to restore it; log in again",
+                previous.name
+            )));
+        };
+        // The displaced profile's token (when store-backed) takes
+        // the backup slot; the restored token takes the main slot.
+        let backup_after = if displaced_is_store {
+            main_before
+        } else {
+            None
+        };
+        apply_credential_slots(
+            store,
+            &previous.name,
+            &Some(restored_token),
+            &backup_after,
+            snapshot.as_ref(),
+        )?;
+    } else if displaced_is_store {
+        if let Some((main_before, _)) = &snapshot {
+            apply_credential_slots(store, &previous.name, &None, main_before, snapshot.as_ref())?;
+        }
+    }
+    match file.profiles.iter_mut().find(|p| p.name == previous.name) {
+        Some(slot) => *slot = previous.clone(),
+        None => file.profiles.push(previous.clone()),
+    }
+    file.current = Some(previous.name.clone());
+    file.previous = displaced;
+    if let Err(error) = save_profiles(path, &file) {
+        if let Some((main_before, backup_before)) = &snapshot {
+            let _ = apply_credential_slots(store, &previous.name, main_before, backup_before, None);
+        }
+        return Err(error);
+    }
+    Ok(previous)
 }
 
 /// Closes the session for the named (or selected) profile: forgets
@@ -1203,13 +1727,23 @@ or with no profile selected, commands fail with a typed REMOTE_* error and\n\
 never write to a local project.\n\n\
 Commands:\n  \
 login --profile <name> --server <url> --account <a> --source <s> --project <p>\n  \
-      [--ca-cert <pem>] (--token-env <VAR> [--store-token] | --token-stdin)\n  \
-      Probe the server first; persist only on success. --token-env without\n  \
-      --store-token keeps the token in that variable only. --token-stdin\n  \
-      stores the token read from stdin in the system secret store.\n  \
+      [--ca-cert <pem>] [--allow-origin-change] (--token-env <VAR> [--store-token] | --token-stdin)\n  \
+      Discover first (without presenting the token), then probe; persist\n  \
+      only on success. --token-env without --store-token keeps the token\n  \
+      in that variable only. --token-stdin stores the token read from\n  \
+      stdin in the system secret store. Repointing an existing profile\n  \
+      name at a different server/account/source/project requires\n  \
+      --allow-origin-change; the superseded profile stays recoverable.\n  \
 use <profile>          Select the current profile\n  \
 current                Show the current selection\n  \
 profiles               List configured profiles (digests only, no tokens)\n  \
+discover --server <url> [--ca-cert <pem>] [--json]\n  \
+discover --profile <n> [--json]\n  \
+      Show the versioned discovery document. Without a profile it is\n  \
+      fetched anonymously and enumerates no private space; with one,\n  \
+      only the spaces that identity is authorized for appear. A legacy\n  \
+      server without discovery is reported as such.\n  \
+restore-previous       Recover the profile superseded by the last replacement\n  \
 logout [--profile <n>] Forget the stored credential and clear the selection\n  \
 task create --title <t> [--description <d>] [--profile <n>] [--json]\n  \
 task view <id> [--profile <n>] [--json]   Re-read a task, revision included\n  \
@@ -1217,6 +1751,7 @@ task list [--profile <n>] [--json]        List visible tasks of the source\n\n\
 Options:\n  \
 --server <url>         https://host[:port] (http only for loopback)\n  \
 --ca-cert <pem>        PEM CA bundle pinning the server certificate\n  \
+--allow-origin-change  Approve repointing this profile name at a new destination\n  \
 --token-env <VAR>      Read the login token from environment variable VAR\n  \
 --store-token          Also store the token in the system secret store\n  \
 --token-stdin          Read the login token from stdin and store it\n  \
@@ -1309,6 +1844,9 @@ fn run_cli_inner(args: &[String]) -> Result<(), RemoteError> {
                 };
                 println!("{}{marker}", profile.summary());
             }
+            if let Some(previous) = &file.previous {
+                println!("previous {}", previous.summary());
+            }
             Ok(())
         }
         "logout" => {
@@ -1331,6 +1869,12 @@ fn run_cli_inner(args: &[String]) -> Result<(), RemoteError> {
             );
             Ok(())
         }
+        "discover" => cmd_discover(&store, &path, &args[1..]),
+        "restore-previous" => {
+            let profile = restore_previous_profile(&store, &path)?;
+            println!("restored {}", profile.summary());
+            Ok(())
+        }
         "task" => cmd_task(&store, &path, &args[1..]),
         other => Err(RemoteError::InvalidInput(format!(
             "unknown remote command '{other}' (see 'hodei-boards remote --help')"
@@ -1348,6 +1892,7 @@ fn cmd_login(store: &dyn CredentialStore, path: &Path, args: &[String]) -> Resul
     let mut token_env: Option<String> = None;
     let mut token_stdin = false;
     let mut store_token = false;
+    let mut allow_origin_change = false;
     let mut cursor = ArgCursor::new(args);
     while let Some(flag) = cursor.next() {
         match flag {
@@ -1360,6 +1905,7 @@ fn cmd_login(store: &dyn CredentialStore, path: &Path, args: &[String]) -> Resul
             "--token-env" => token_env = Some(cursor.value(flag)?),
             "--token-stdin" => token_stdin = true,
             "--store-token" => store_token = true,
+            "--allow-origin-change" => allow_origin_change = true,
             other => {
                 return Err(RemoteError::InvalidInput(format!(
                     "unknown option '{other}' for remote login"
@@ -1443,10 +1989,93 @@ fn cmd_login(store: &dyn CredentialStore, path: &Path, args: &[String]) -> Resul
             ca_cert,
             credential,
             token,
+            allow_origin_change,
         },
     ))??;
     println!("logged in {}", profile.summary());
     Ok(())
+}
+
+fn cmd_discover(
+    store: &dyn CredentialStore,
+    path: &Path,
+    args: &[String],
+) -> Result<(), RemoteError> {
+    let mut server: Option<String> = None;
+    let mut ca_cert: Option<String> = None;
+    let mut named: Option<String> = None;
+    let mut json = false;
+    let mut cursor = ArgCursor::new(args);
+    while let Some(flag) = cursor.next() {
+        match flag {
+            "--server" => server = Some(cursor.value(flag)?),
+            "--ca-cert" => ca_cert = Some(cursor.value(flag)?),
+            "--profile" => named = Some(cursor.value(flag)?),
+            "--json" => json = true,
+            other => {
+                return Err(RemoteError::InvalidInput(format!(
+                    "unknown option '{other}' for remote discover"
+                )));
+            }
+        }
+    }
+    let (server, ca_cert, token) = if let Some(name) = &named {
+        let file = load_profiles(path)?;
+        let profile = select_profile(&file, Some(name))?.clone();
+        let token = resolve_token(store, &profile)?;
+        (profile.server.clone(), profile.ca_cert.clone(), Some(token))
+    } else {
+        let server = server.ok_or_else(|| {
+            RemoteError::InvalidInput(
+                "remote discover requires --server <url> or --profile <n>".to_string(),
+            )
+        })?;
+        (server, ca_cert, None)
+    };
+    let outcome = runtime_block(fetch_discovery(
+        &server,
+        ca_cert.as_deref(),
+        token.as_deref(),
+    ))??;
+    match outcome {
+        ServerDiscovery::Document(document) => {
+            if json {
+                println!("{}", document.document);
+            } else {
+                println!(
+                    "discovery schema={} protocol={} authenticated={}",
+                    document.schema_version, document.protocol_version, document.authenticated
+                );
+                if document.spaces.is_empty() {
+                    println!("spaces none");
+                }
+                for space in &document.spaces {
+                    println!(
+                        "space account={} project={} source={}",
+                        space.account, space.project, space.source
+                    );
+                }
+            }
+            Ok(())
+        }
+        ServerDiscovery::Legacy => {
+            if json {
+                println!(
+                    "{}",
+                    json!({
+                        "kind": DISCOVERY_KIND,
+                        "legacy": true,
+                        "spaces": [],
+                    })
+                );
+            } else {
+                println!(
+                    "legacy server: no discovery document; explicit remote login probe applies"
+                );
+            }
+            Ok(())
+        }
+    }
 }
 
 fn cmd_task(store: &dyn CredentialStore, path: &Path, args: &[String]) -> Result<(), RemoteError> {
@@ -1553,7 +2182,7 @@ fn cmd_task(store: &dyn CredentialStore, path: &Path, args: &[String]) -> Result
 mod tests {
     use super::*;
     use std::collections::HashMap;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
     #[derive(Default)]
     struct MemoryStore {
@@ -1655,6 +2284,7 @@ mod tests {
         let mut file = ProfileFile {
             current: Some("team-a".to_string()),
             profiles: vec![sample_profile()],
+            previous: None,
         };
         save_profiles(&path, &file).expect("save");
         let text = std::fs::read_to_string(&path).expect("read back");
@@ -1876,5 +2506,365 @@ mod tests {
             "token must never reach stderr/logs: {error}"
         );
         assert!(error.to_string().contains("[redacted]"), "{error}");
+    }
+
+    fn temp_profiles_path(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "hdb387-unit-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir.join("remote-profiles.json")
+    }
+
+    #[test]
+    fn discovery_parsing_rejects_unauthenticated_enumeration_and_bad_versions() {
+        let enumerated = br#"{"kind":"hodei-boards-discovery","schemaVersion":1,"protocolVersion":1,"authenticated":false,"spaces":[{"account":"acme","project":"proj-main","source":"src-main"}]}"#;
+        let error = parse_discovery_document(enumerated).expect_err("anonymous enumeration");
+        assert_eq!(error.code(), "REMOTE_SERVER_ERROR", "{error}");
+        assert!(error.to_string().contains("must not enumerate"), "{error}");
+
+        let future = br#"{"kind":"hodei-boards-discovery","schemaVersion":1,"protocolVersion":99,"authenticated":false,"spaces":[]}"#;
+        let error = parse_discovery_document(future).expect_err("future protocol");
+        assert_eq!(error.code(), "REMOTE_PROTOCOL_INCOMPATIBLE", "{error}");
+
+        let future_schema = br#"{"kind":"hodei-boards-discovery","schemaVersion":99,"protocolVersion":1,"authenticated":false,"spaces":[]}"#;
+        let error = parse_discovery_document(future_schema).expect_err("future schema");
+        assert_eq!(error.code(), "REMOTE_PROTOCOL_INCOMPATIBLE", "{error}");
+
+        let foreign = br#"{"kind":"other","schemaVersion":1,"protocolVersion":1,"authenticated":false,"spaces":[]}"#;
+        let error = parse_discovery_document(foreign).expect_err("foreign kind");
+        assert_eq!(error.code(), "REMOTE_SERVER_ERROR", "{error}");
+
+        let authenticated = br#"{"kind":"hodei-boards-discovery","schemaVersion":1,"protocolVersion":1,"authenticated":true,"spaces":[{"account":"acme","project":"proj-main","source":"src-main"}]}"#;
+        let document = parse_discovery_document(authenticated).expect("authenticated document");
+        assert!(document.authenticated);
+        assert!(document.serves("acme", "proj-main", "src-main"));
+        assert!(!document.serves("acme", "proj-other", "src-main"));
+    }
+
+    #[test]
+    fn profiles_file_without_previous_field_still_loads() {
+        // N-1 file compatibility: a profiles document written
+        // before `previous` existed reads back with none kept.
+        let legacy = r#"{"current":"team-a","profiles":[{"name":"team-a","server":"https://127.0.0.1:6420","account":"acme","source":"src-main","project_id":"proj-main","token_digest":"0000000000000000000000000000000000000000000000000000000000000000","credential":{"kind":"store"}}]}"#;
+        let file: ProfileFile = serde_json::from_str(legacy).expect("legacy profiles file");
+        assert_eq!(file.previous, None);
+        assert_eq!(file.selected().expect("selected").name, "team-a");
+    }
+
+    #[tokio::test]
+    async fn anonymous_discovery_sends_no_credential_authenticated_sends_once() {
+        use std::io::{Read as _, Write as _};
+
+        let requests: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let captured = Arc::clone(&requests);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind discovery listener");
+        let port = listener.local_addr().expect("discovery addr").port();
+        let server = std::thread::spawn(move || {
+            let bodies = [
+                r#"{"kind":"hodei-boards-discovery","schemaVersion":1,"protocolVersion":1,"authenticated":false,"spaces":[],"api":{},"sync":{},"mcp":{}}"#,
+                r#"{"kind":"hodei-boards-discovery","schemaVersion":1,"protocolVersion":1,"authenticated":true,"spaces":[{"account":"acme","project":"proj-main","source":"src-main"}],"api":{},"sync":{},"mcp":{}}"#,
+            ];
+            for body in bodies {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let mut sink = [0u8; 4096];
+                let mut got: Vec<u8> = Vec::new();
+                while !got.windows(4).any(|w| w == b"\r\n\r\n") && got.len() < 4096 {
+                    match stream.read(&mut sink) {
+                        Ok(0) | Err(_) => break,
+                        Ok(count) => got.extend_from_slice(&sink[..count]),
+                    }
+                }
+                captured
+                    .lock()
+                    .expect("captured lock")
+                    .push(String::from_utf8_lossy(&got).into_owned());
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nx-hodei-boards-protocol: 1\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+            }
+        });
+
+        let base = format!("http://127.0.0.1:{port}");
+        let anonymous = fetch_discovery(&base, None, None)
+            .await
+            .expect("anonymous discovery");
+        let document = anonymous.document().expect("document offered");
+        assert!(!document.authenticated);
+        assert!(document.spaces.is_empty());
+
+        let authenticated = fetch_discovery(&base, None, Some("synthetic-token"))
+            .await
+            .expect("authenticated discovery");
+        let document = authenticated.document().expect("document offered");
+        assert!(document.authenticated);
+        assert!(document.serves("acme", "proj-main", "src-main"));
+
+        server.join().expect("discovery server thread");
+        let captured = requests.lock().expect("captured lock");
+        assert_eq!(captured.len(), 2, "two discovery fetches: {captured:?}");
+        let anonymous_request = captured[0].to_ascii_lowercase();
+        assert!(
+            !anonymous_request.contains("authorization"),
+            "anonymous discovery must send no credential: {}",
+            captured[0]
+        );
+        assert!(
+            captured[1].contains("authorization: Bearer synthetic-token"),
+            "authenticated discovery presents the credential once: {}",
+            captured[1]
+        );
+    }
+
+    #[tokio::test]
+    async fn origin_change_without_approval_is_rejected_before_any_network() {
+        let path = temp_profiles_path("origin-guard");
+        let store = MemoryStore::default();
+        let existing = sample_profile();
+        store
+            .store(
+                CREDENTIAL_SERVICE,
+                &CredentialRef::store_account(&existing.name),
+                "label",
+                "synthetic-token",
+            )
+            .expect("seed credential");
+        let file = ProfileFile {
+            current: Some(existing.name.clone()),
+            profiles: vec![existing.clone()],
+            previous: None,
+        };
+        save_profiles(&path, &file).expect("seed profiles");
+        let before = std::fs::read(&path).expect("seed bytes");
+
+        // Same name, different port: a different destination.
+        // The server URL below is unreachable on purpose — the
+        // guard must fire before any network use.
+        let request = LoginRequest {
+            name: existing.name.clone(),
+            server: "https://127.0.0.1:9".to_string(),
+            account: existing.account.clone(),
+            source: existing.source.clone(),
+            project_id: existing.project_id.clone(),
+            ca_cert: None,
+            credential: CredentialRef::Store,
+            token: "synthetic-token".to_string(),
+            allow_origin_change: false,
+        };
+        let error = login(&store, &path, request)
+            .await
+            .expect_err("unapproved origin change");
+        assert_eq!(error.code(), "REMOTE_INVALID_PROFILE", "{error}");
+        assert!(
+            error.to_string().contains("--allow-origin-change"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&path).expect("bytes after"), before);
+        let kept = load_profiles(&path).expect("profile kept");
+        assert_eq!(kept.selected(), Some(&existing));
+        assert_eq!(
+            store
+                .get(
+                    CREDENTIAL_SERVICE,
+                    &CredentialRef::store_account(&existing.name)
+                )
+                .expect("read store"),
+            Some("synthetic-token".to_string())
+        );
+    }
+
+    #[test]
+    fn restore_previous_swaps_profile_and_credential_back() {
+        let path = temp_profiles_path("restore-previous");
+        let store = MemoryStore::default();
+        let mut old = sample_profile();
+        old.server = "https://127.0.0.1:6420".to_string();
+        let mut new = sample_profile();
+        new.server = "https://127.0.0.1:6421".to_string();
+        new.token_digest = sha256_hex(b"rotated-token");
+        // State a completed approved replacement leaves behind:
+        // new profile current, old one kept, tokens swapped.
+        store
+            .store(
+                CREDENTIAL_SERVICE,
+                &CredentialRef::store_account(&new.name),
+                "label",
+                "rotated-token",
+            )
+            .expect("store new token");
+        store
+            .store(
+                CREDENTIAL_SERVICE,
+                &previous_store_account(&new.name),
+                "label",
+                "synthetic-token",
+            )
+            .expect("store old token in backup");
+        let file = ProfileFile {
+            current: Some(new.name.clone()),
+            profiles: vec![new.clone()],
+            previous: Some(old.clone()),
+        };
+        save_profiles(&path, &file).expect("seed profiles");
+
+        let restored = restore_previous_profile(&store, &path).expect("restore previous");
+        assert_eq!(restored, old);
+        let after = load_profiles(&path).expect("load after restore");
+        assert_eq!(after.selected(), Some(&old));
+        assert_eq!(after.previous, Some(new));
+        assert_eq!(
+            store
+                .get(CREDENTIAL_SERVICE, &CredentialRef::store_account(&old.name))
+                .expect("read main"),
+            Some("synthetic-token".to_string())
+        );
+        assert_eq!(
+            store
+                .get(CREDENTIAL_SERVICE, &previous_store_account(&old.name))
+                .expect("read backup"),
+            Some("rotated-token".to_string())
+        );
+
+        // Restoring again swaps back: recovery is reversible.
+        let restored_again = restore_previous_profile(&store, &path).expect("restore again");
+        assert_eq!(restored_again.server, "https://127.0.0.1:6421");
+        let after_again = load_profiles(&path).expect("load after second restore");
+        assert_eq!(after_again.previous, Some(old));
+    }
+
+    #[test]
+    fn restore_without_previous_or_credential_fails_closed_untouched() {
+        let path = temp_profiles_path("restore-none");
+        let store = MemoryStore::default();
+        let profile = sample_profile();
+        save_profiles(
+            &path,
+            &ProfileFile {
+                current: Some(profile.name.clone()),
+                profiles: vec![profile],
+                previous: None,
+            },
+        )
+        .expect("seed");
+        let before = std::fs::read(&path).expect("seed bytes");
+        let error = restore_previous_profile(&store, &path).expect_err("nothing to restore");
+        assert_eq!(error.code(), "REMOTE_INVALID_PROFILE", "{error}");
+        assert_eq!(std::fs::read(&path).expect("bytes after"), before);
+
+        // A store-backed predecessor whose credential is gone
+        // cannot be restored half-way.
+        let mut predecessor = sample_profile();
+        predecessor.server = "https://127.0.0.1:6420".to_string();
+        save_profiles(
+            &path,
+            &ProfileFile {
+                current: Some(predecessor.name.clone()),
+                profiles: vec![sample_profile()],
+                previous: Some(predecessor),
+            },
+        )
+        .expect("seed predecessor");
+        let before = std::fs::read(&path).expect("seed bytes 2");
+        let error = restore_previous_profile(&store, &path).expect_err("credential missing");
+        assert_eq!(error.code(), "REMOTE_CREDENTIAL_REQUIRED", "{error}");
+        assert_eq!(std::fs::read(&path).expect("bytes after 2"), before);
+    }
+
+    #[tokio::test]
+    async fn tls_failure_preserves_the_valid_profile_and_sends_no_token() {
+        use std::io::Read as _;
+
+        // A plain socket that reads the ClientHello and closes:
+        // the TLS handshake must fail typed, the token (which
+        // only travels inside TLS application data) is never
+        // sent, and the stored profile stays byte-identical.
+        let captured: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&captured);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind plain listener");
+        let port = listener.local_addr().expect("plain addr").port();
+        let server = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let mut sink = [0u8; 4096];
+                if let Ok(count) = stream.read(&mut sink) {
+                    seen.lock()
+                        .expect("captured lock")
+                        .extend_from_slice(&sink[..count]);
+                }
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+            }
+        });
+
+        let path = temp_profiles_path("tls-preserves");
+        let store = MemoryStore::default();
+        let existing = sample_profile();
+        store
+            .store(
+                CREDENTIAL_SERVICE,
+                &CredentialRef::store_account(&existing.name),
+                "label",
+                "synthetic-token",
+            )
+            .expect("seed credential");
+        save_profiles(
+            &path,
+            &ProfileFile {
+                current: Some(existing.name.clone()),
+                profiles: vec![existing.clone()],
+                previous: None,
+            },
+        )
+        .expect("seed profiles");
+        let before = std::fs::read(&path).expect("seed bytes");
+
+        let request = LoginRequest {
+            name: existing.name.clone(),
+            server: format!("https://127.0.0.1:{port}"),
+            account: existing.account.clone(),
+            source: existing.source.clone(),
+            project_id: existing.project_id.clone(),
+            ca_cert: None,
+            credential: CredentialRef::Store,
+            token: "synthetic-token".to_string(),
+            allow_origin_change: true,
+        };
+        let error = login(&store, &path, request)
+            .await
+            .expect_err("TLS handshake against a plain socket");
+        assert_eq!(error.code(), "REMOTE_TLS", "{error}");
+        server.join().expect("plain server thread");
+        let seen = captured.lock().expect("captured lock");
+        assert!(!seen.is_empty(), "server saw the handshake attempt");
+        assert!(
+            !String::from_utf8_lossy(&seen).contains("synthetic-token"),
+            "TLS failure must not send the credential in cleartext"
+        );
+        assert_eq!(std::fs::read(&path).expect("bytes after"), before);
+        assert_eq!(
+            store
+                .get(
+                    CREDENTIAL_SERVICE,
+                    &CredentialRef::store_account(&existing.name)
+                )
+                .expect("read store"),
+            Some("synthetic-token".to_string())
+        );
+        assert_eq!(
+            store
+                .get(CREDENTIAL_SERVICE, &previous_store_account(&existing.name))
+                .expect("read backup"),
+            None
+        );
     }
 }

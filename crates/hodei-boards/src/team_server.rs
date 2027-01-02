@@ -907,9 +907,30 @@ pub async fn compose_with_code_mode_worker(
         public_host: config.public_host.clone(),
         allowed_origins: config.mcp_allowed_origins.clone(),
     });
+    // Versioned discovery (HDB-387): answered before any
+    // authorization layer, enumerating no private space until a
+    // presented credential passes the same ReadProject decision
+    // as the hosted project route.
+    let discovery_scope = TrustedScope::new(
+        config.account.clone(),
+        Some(project.clone()),
+        source.clone(),
+    )
+    .map_err(|_| "discovery scope does not match the configured account".to_string())?;
+    let discovery_router = crate::interfaces::remote_discovery::router(
+        crate::interfaces::remote_discovery::DiscoveryState::new(
+            Arc::clone(&authenticator),
+            Arc::clone(&authorizer),
+            discovery_scope,
+            project.clone(),
+            source.clone(),
+            code_mode_profile.enabled,
+        ),
+    );
     let public_router = local_router(local_state.clone())
         .merge(crate::interfaces::http::router(http_state))
-        .merge(crate::mcp_remote::router(mcp_state.clone()));
+        .merge(crate::mcp_remote::router(mcp_state.clone()))
+        .merge(discovery_router);
     // Additive protocol negotiation for the remote CLI (HDB-287):
     // every public response names the version, older servers send
     // no header and clients read that as this same version.
