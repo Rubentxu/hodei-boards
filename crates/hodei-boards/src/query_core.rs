@@ -58,12 +58,16 @@
 //!   above; iteration is explicit per page and never materializes
 //!   the corpus (see `sdk/client.ts`).
 //!
-//! The hosted profile widens nothing here: claim summaries are an
-//! HTTP board enrichment (history rows and non-HTTP surfaces carry
-//! `claimSummary: null`), and a `CardLight` row is never presented
-//! as a complete record. Hosted rows date board terminal events by
-//! `completed_at` and history events by `history_stamp`, exactly as
-//! local rows do; the pre-existing hosted claims gap (HDB-336)
+//! The hosted profile widens nothing here: claim summaries are a
+//! board enrichment the calling surface applies after the core
+//! page (history rows always carry `claimSummary: null`), and a
+//! `CardLight` row is never presented as a complete record. Local
+//! surfaces enrich through [`enrich_board_claims_file_store`] with
+//! the same mapping the HTTP board applies (HDB-378); the hosted
+//! profiles keep their declared gap (HDB-336) and never read the
+//! local file claim store. Hosted rows date board terminal events
+//! by `completed_at` and history events by `history_stamp`, exactly
+//! as local rows do; the pre-existing hosted claims gap (HDB-336)
 //! stays declared on the surfaces that surface claims.
 
 use std::cmp::Ordering;
@@ -178,12 +182,26 @@ impl QueryIdentity {
     }
 }
 
+/// Live claim dimension of one board card (HDB-378): the same
+/// four fields the HTTP board enrichment reports (`claimState`,
+/// `claimHolderSubject`, `claimGeneration`, `leaseExpiresAtUnix`).
+/// `None` on the card renders `claimSummary: null` (history rows,
+/// and board rows a surface did not enrich).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CoreClaimSummary {
+    pub(crate) claim_state: String,
+    pub(crate) holder_subject: Option<String>,
+    pub(crate) generation: Option<u64>,
+    pub(crate) lease_expires_at_unix: Option<i64>,
+}
+
 /// One row of a core page: the task plus its event instant as
 /// stored (`None` = Unknown, JSON null).
 #[derive(Debug, Clone)]
 pub(crate) struct CoreCard {
     pub(crate) task: Task,
     pub(crate) event_time: Option<String>,
+    pub(crate) claim: Option<CoreClaimSummary>,
 }
 
 /// One page of a core query plus its snapshot coordinates.
@@ -1019,8 +1037,11 @@ fn anchor_of(task: &Task) -> CardAnchor {
 
 /// Renders one core page as the shared JSON page document used by
 /// the CLI and MCP surfaces (the HTTP surface renders the same
-/// shape with claim enrichment). `claimSummary` is null here: the
-/// live claim dimension is board enrichment, not query identity.
+/// shape with its own claim enrichment). `claimSummary` comes
+/// from the card: board pages a local surface enriched through
+/// [`enrich_board_claims_file_store`] carry the live summary;
+/// history rows and unenriched board rows render null, exactly
+/// as before (HDB-378).
 pub(crate) fn page_json(page: &CorePage, project: &str) -> Value {
     let items: Vec<Value> = page
         .items
@@ -1040,7 +1061,7 @@ pub(crate) fn page_json(page: &CorePage, project: &str) -> Value {
                 "tags": task.labels,
                 "milestone": task.milestone.as_deref().map(str::trim).filter(|v| !v.is_empty()),
                 "checklistCounts": { "done": done, "total": total },
-                "claimSummary": Value::Null,
+                "claimSummary": claim_summary_json(card.claim.as_ref()),
                 "eventTime": card.event_time,
             })
         })
@@ -1052,6 +1073,67 @@ pub(crate) fn page_json(page: &CorePage, project: &str) -> Value {
         "snapshotRevision": page.snapshot_revision,
         "reanchored": page.reanchored,
     })
+}
+
+fn claim_summary_json(claim: Option<&CoreClaimSummary>) -> Value {
+    match claim {
+        Some(summary) => json!({
+            "claimState": summary.claim_state,
+            "claimHolderSubject": summary.holder_subject,
+            "claimGeneration": summary.generation,
+            "leaseExpiresAtUnix": summary.lease_expires_at_unix,
+        }),
+        None => Value::Null,
+    }
+}
+
+/// Enriches one board page with live claim summaries from the
+/// local file claim store (HDB-378), with exactly the mapping the
+/// HTTP board applies on the local profile (HDB-336): one record
+/// read per distinct page id, `claim_summary_fields` with no
+/// requesting principal (a live record reads `held-by-other`
+/// here), and a failed read degrading to fail-closed `unknown`,
+/// never to `free`. Only page rows are read; task bodies are
+/// never opened. Callers must apply this only on local surfaces:
+/// hosted profiles keep their declared `null` gap instead of
+/// reading a local store.
+pub(crate) fn enrich_board_claims_file_store(
+    project: &hodei_boards_backlog::project::ProjectContext,
+    page: &mut CorePage,
+) {
+    use hodei_boards_backlog::claims::{claim_summary_fields, ClaimLookup, FileClaimStore};
+    let store = FileClaimStore::for_project(project);
+    let now = crate::task_claims::claim_now();
+    let mut by_id: std::collections::HashMap<String, CoreClaimSummary> =
+        std::collections::HashMap::new();
+    for card in &mut page.items {
+        let summary = match by_id.get(&card.task.id) {
+            Some(summary) => summary.clone(),
+            None => {
+                let summary = match store.current(&card.task.id) {
+                    Ok(record) => {
+                        let (claim_state, holder_subject, generation, lease_expires_at_unix) =
+                            claim_summary_fields(&ClaimLookup::Known(record), None, true, now);
+                        CoreClaimSummary {
+                            claim_state,
+                            holder_subject,
+                            generation,
+                            lease_expires_at_unix,
+                        }
+                    }
+                    Err(_) => CoreClaimSummary {
+                        claim_state: "unknown".to_string(),
+                        holder_subject: None,
+                        generation: None,
+                        lease_expires_at_unix: None,
+                    },
+                };
+                by_id.insert(card.task.id.clone(), summary.clone());
+                summary
+            }
+        };
+        card.claim = Some(summary);
+    }
 }
 
 /// Shared board-request preparation: the terminal-variant
@@ -1139,7 +1221,11 @@ fn board_page_tail<T>(
                 Some(stamp) => parse_instant_micros(&stamp.at).map(|_| stamp.at.clone()),
                 None => None,
             };
-            CoreCard { task, event_time }
+            CoreCard {
+                task,
+                event_time,
+                claim: None,
+            }
         })
         .collect();
     Ok(CorePage {
@@ -1360,6 +1446,7 @@ pub(crate) fn history_tasks_page(
         .map(|row| CoreCard {
             task: row.task.clone(),
             event_time: row.event_at.clone(),
+            claim: None,
         })
         .collect();
     Ok(CorePage {
@@ -1490,6 +1577,7 @@ pub(crate) fn history_tasks_page_indexed(
         .map(|(task, _)| CoreCard {
             task: (*task).clone(),
             event_time: history_event(task).1,
+            claim: None,
         })
         .collect();
     Ok(CorePage {

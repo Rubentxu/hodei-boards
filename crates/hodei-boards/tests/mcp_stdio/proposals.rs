@@ -36,6 +36,7 @@ fn change_proposal_tools_preview_apply_view_draft_and_redo_share_use_cases() {
         "task_change_view",
         "task_change_draft",
         "task_change_redo",
+        "task_change_withdraw",
     ] {
         assert!(names.contains(&name.to_string()), "missing {name}");
     }
@@ -140,5 +141,98 @@ fn change_proposal_tools_preview_apply_view_draft_and_redo_share_use_cases() {
     let done = session.call_tool("task_view", json!({"id": "task-1"}));
     assert!(session.text(&done).contains("Done"));
 
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// HDB-378: `task_change_withdraw` mirrors the HTTP route and
+/// the CLI — idempotent, presenter-bound, applies nothing — and
+/// `board_cards` carries the live claim summary like the local
+/// API board.
+#[test]
+fn change_withdraw_tool_and_board_cards_claim_summary() {
+    let root = temporary("change-withdraw");
+    let root = project(&root);
+    let mut session = Session::start(&root);
+    session.initialize();
+    let created = session.call_tool(
+        "task_create",
+        json!({"title": "Alpha", "description": "withdraw body"}),
+    );
+    assert!(!is_error(&created), "{}", session.full_text(&created));
+
+    // Ana reserves the task; alice's withdraw must not release it.
+    let claimed = session.call_tool("task_claim", json!({"id": "task-1", "actor": "ana"}));
+    assert!(!is_error(&claimed), "{}", session.full_text(&claimed));
+
+    let preview = session.call_tool(
+        "task_change_preview",
+        json!({
+            "actor": "alice",
+            "items": [{"taskId": "task-1", "edit": {"title": "Withdrawn Title"}}]
+        }),
+    );
+    assert!(!is_error(&preview), "{}", session.full_text(&preview));
+    let token = preview["result"]["structuredContent"]["token"]
+        .as_str()
+        .expect("preview token")
+        .to_string();
+
+    // Foreign presenter is refused with the typed core error.
+    let foreign = session.call_tool(
+        "task_change_withdraw",
+        json!({"actor": "bob", "token": token}),
+    );
+    assert!(is_error(&foreign), "{}", session.full_text(&foreign));
+
+    let withdrawn = session.call_tool(
+        "task_change_withdraw",
+        json!({"actor": "alice", "token": token}),
+    );
+    assert!(!is_error(&withdrawn), "{}", session.full_text(&withdrawn));
+    let doc = withdrawn["result"]["structuredContent"].clone();
+    assert_eq!(doc["state"], json!("withdrawn"));
+    assert_eq!(doc["withdrawn"]["byActor"], json!("alice"));
+
+    // Idempotent repeat, then apply refuses the withdrawn token.
+    let again = session.call_tool(
+        "task_change_withdraw",
+        json!({"actor": "alice", "token": token}),
+    );
+    assert!(!is_error(&again), "{}", session.full_text(&again));
+    assert_eq!(
+        again["result"]["structuredContent"]["state"],
+        json!("withdrawn")
+    );
+    let applied = session.call_tool(
+        "task_change_apply",
+        json!({"actor": "alice", "token": token}),
+    );
+    assert!(is_error(&applied), "{}", session.full_text(&applied));
+
+    // Nothing applied and ana's claim survives on the board.
+    let view = session.call_tool("task_view", json!({"id": "task-1"}));
+    assert!(session.text(&view).contains("Alpha"));
+    assert!(!session.text(&view).contains("Withdrawn Title"));
+    let board = session.call_tool("board_cards", json!({}));
+    assert!(!is_error(&board), "{}", session.full_text(&board));
+    let items = board["result"]["structuredContent"]["items"]
+        .as_array()
+        .expect("board items");
+    let card = items
+        .iter()
+        .find(|item| {
+            item["taskRef"]["id"]
+                .as_str()
+                .is_some_and(|id| id.eq_ignore_ascii_case("task-1"))
+        })
+        .expect("task-1 card");
+    assert_eq!(card["claimSummary"]["claimState"], json!("held-by-other"));
+    assert_eq!(card["claimSummary"]["claimGeneration"], json!(1));
+    let holder = card["claimSummary"]["claimHolderSubject"]
+        .as_str()
+        .expect("holder subject");
+    assert!(holder.contains("ana"), "holder names ana: {holder}");
+
+    drop(session);
     let _ = std::fs::remove_dir_all(&root);
 }

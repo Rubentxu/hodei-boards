@@ -1651,6 +1651,40 @@
    }
   },
   {
+   "name": "task_change_withdraw",
+   "description": "Withdraw a previewed change proposal without applying anything, with the same semantics as the HTTP withdraw route: the presenter must be the recorded binding actor, repeating the withdraw is idempotent, a fully applied proposal cannot be withdrawn, and withdrawing never releases a task claim.",
+   "annotations": {
+    "title": "Withdraw Change Proposal",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "token": {
+      "type": "string",
+      "minLength": 1
+     },
+     "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
+     }
+    },
+    "required": [
+     "actor",
+     "token"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "capabilities_discover",
    "description": "Discover the capabilities available to this actor, surface and catalog version. Only available capabilities are listed; absent and denied capabilities are never announced here (use capabilities_describe for the verdict on one).",
    "annotations": {

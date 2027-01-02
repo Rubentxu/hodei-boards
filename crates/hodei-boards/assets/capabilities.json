@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "capability-schema",
-  "count": 63,
+  "count": 64,
   "capabilities": [
     {
       "id": "capabilities.describe",
@@ -245,6 +245,41 @@
         ]
       },
       "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "change"
+      ]
+    },
+    {
+      "id": "change.withdraw",
+      "version": 1,
+      "title": "Withdraw Change Proposal",
+      "description": "Withdraw a previewed change proposal without applying anything, with the same semantics as the HTTP withdraw route: the presenter must be the recorded binding actor, repeating the withdraw is idempotent, a fully applied proposal cannot be withdrawn, and withdrawing never releases a task claim.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task change withdraw --actor <a> --token <t>",
+        "mcp": "task_change_withdraw"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "token"
+        ],
+        "properties": [
+          "actor",
+          "idempotency_key",
+          "token"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
       "cliHelp": [
         "task",
         "change"
