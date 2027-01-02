@@ -1002,6 +1002,7 @@ async fn team_setup(label: &str) -> TeamSetup {
         code_mode: false,
         mcp_audience: String::new(),
         mcp_allowed_origins: Vec::new(),
+        initial_identity: None,
     };
     let composition = compose(&config, Arc::new(InMemoryAuditSink::new()))
         .await
