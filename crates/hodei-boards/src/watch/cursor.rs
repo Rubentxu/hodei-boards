@@ -56,6 +56,12 @@ impl WakeLog {
         self.next_sequence.saturating_sub(1)
     }
 
+    /// Next sequence [`Self::append`] will assign.
+    #[must_use]
+    pub(crate) fn next_sequence(&self) -> u64 {
+        self.next_sequence
+    }
+
     /// First sequence still retained (0 when nothing was appended).
     #[must_use]
     pub fn earliest_available(&self) -> u64 {
@@ -92,6 +98,23 @@ impl WakeLog {
         } else {
             self.events[0].sequence
         };
+    }
+
+    /// Rebuilds a log from persisted parts (HDB-369): the retained
+    /// events in sequence order, the first retained sequence and
+    /// the next sequence to assign. Restored logs continue the
+    /// original numbering, so a consumer cursor taken before a
+    /// restart keeps its meaning afterwards.
+    pub(crate) fn restore(
+        events: Vec<WakeEvent>,
+        earliest_retained: u64,
+        next_sequence: u64,
+    ) -> Self {
+        Self {
+            events,
+            earliest_retained,
+            next_sequence,
+        }
     }
 
     /// Retained events strictly after `after_sequence`, in order:

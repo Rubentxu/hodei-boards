@@ -54,10 +54,15 @@ use nix::unistd::{getppid, Pid};
 mod cursor;
 mod delivery;
 mod filter;
+mod service;
 mod subscription;
 
 pub use cursor::WakeLog;
 pub use delivery::{WakePoll, MAX_WAKE_OPERATION_LEN};
+pub use service::{
+    local_visible_task_ids, poll_project, WakePollOutcome, WakeService, WakeServiceError,
+    MAX_RETAINED_WAKE_EVENTS,
+};
 pub use subscription::{WakeAccess, MAX_WAKE_ACTOR_LEN};
 
 /// Interval between two polls of the watched inputs.
@@ -540,6 +545,60 @@ impl WakeEvent {
             }
         }
         document
+    }
+
+    /// Rebuilds one event from its [`Self::to_json`] document.
+    ///
+    /// The inverse of `to_json`, used to restore a persisted wake
+    /// log (HDB-369). Returns `None` when a required field is
+    /// missing or has the wrong type; unknown kinds never restore
+    /// silently.
+    #[must_use]
+    pub fn from_json(document: &Value) -> Option<Self> {
+        let sequence = document.get("sequence")?.as_u64()?;
+        let operation_id = document.get("operationId")?.as_str()?.to_string();
+        let reason = document.get("reason")?.as_str()?.to_string();
+        let task_id = document.get("taskId")?.as_str()?.to_string();
+        let kind = match document.get("kind")?.as_str()? {
+            "dependency-resolved" => WakeKind::DependencyResolved {
+                task_id,
+                resolved_dependencies: document
+                    .get("resolvedDependencies")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect(),
+            },
+            "question-pending" => WakeKind::QuestionPending {
+                task_id,
+                question_index: u32::try_from(document.get("questionIndex")?.as_u64()?).ok()?,
+            },
+            "review-pending" => WakeKind::ReviewPending {
+                task_id,
+                status: document.get("status")?.as_str()?.to_string(),
+            },
+            "reservation-changed" => WakeKind::ReservationChanged {
+                task_id,
+                state: document.get("reservationState")?.as_str()?.to_string(),
+                holder_subject: document
+                    .get("holderSubject")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                generation: document.get("generation").and_then(Value::as_u64),
+                lease_expires_at_unix: document
+                    .get("leaseExpiresAtUnix")
+                    .and_then(Value::as_i64),
+            },
+            _ => return None,
+        };
+        Some(Self {
+            sequence,
+            operation_id,
+            kind,
+            reason,
+            suggestion_does_not_reserve: true,
+        })
     }
 }
 
