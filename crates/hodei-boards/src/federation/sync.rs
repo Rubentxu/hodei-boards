@@ -107,39 +107,68 @@ impl SyncService {
         Ok((source, key))
     }
 
-    /// Marks the persisted cursor for rebuild after the remote
-    /// reported it expired, without moving its sequence: the
-    /// observation is rewritten with the flag set and the store
-    /// keeps the sequence (see `record_observation`). A cursor with
-    /// no known revision has no observation to rewrite; the next
-    /// download starts from zero anyway.
-    async fn mark_cursor_expired(
+    /// Marks the persisted cursor for rebuild without moving its
+    /// sequence: the observation is rewritten with the flag set
+    /// and the store keeps the sequence (see
+    /// `record_observation`).
+    ///
+    /// A persisted cursor without a known revision cannot be
+    /// rewritten, because recording an observation requires a
+    /// revision; every staging writer (`record_observation`,
+    /// `persist_fetch`, `rebuild_staged`) persists a non-null
+    /// revision, so a revision-less persisted cursor cannot arise
+    /// through the store API today. When no cursor exists yet and
+    /// `fallback` names an observed revision, the marker is
+    /// recorded at sequence zero instead of being lost.
+    async fn mark_needs_rebuild(
         &self,
         key: &SyncCursorKey,
         now_unix: i64,
+        fallback: Option<(&SourceRevision, Option<&str>)>,
     ) -> Result<(), FederationError> {
         let cursor = self
             .store
             .load_cursor(key)
             .await
             .map_err(sync_store_error)?;
-        if let Some(cursor) = cursor {
-            if let Some(revision) = cursor.revision() {
-                let revision = revision.clone();
-                self.store
-                    .record_observation(
-                        key,
-                        &revision,
-                        cursor.content_digest(),
-                        now_unix,
-                        false,
-                        true,
-                    )
-                    .await
-                    .map_err(sync_store_error)?;
+        match cursor {
+            Some(cursor) => {
+                if let Some(revision) = cursor.revision() {
+                    let revision = revision.clone();
+                    self.store
+                        .record_observation(
+                            key,
+                            &revision,
+                            cursor.content_digest(),
+                            now_unix,
+                            false,
+                            true,
+                        )
+                        .await
+                        .map_err(sync_store_error)?;
+                }
+                Ok(())
+            }
+            None => {
+                if let Some((revision, content_digest)) = fallback {
+                    self.store
+                        .record_observation(key, revision, content_digest, now_unix, false, true)
+                        .await
+                        .map_err(sync_store_error)?;
+                }
+                Ok(())
             }
         }
-        Ok(())
+    }
+
+    /// Marks the persisted cursor for rebuild after the remote
+    /// reported it expired, without moving its sequence.
+    async fn mark_cursor_expired(
+        &self,
+        key: &SyncCursorKey,
+        now_unix: i64,
+    ) -> Result<(), FederationError> {
+        self.mark_needs_rebuild(key, now_unix, None).await
     }
 
     /// Downloads and persists exactly one page after the persisted
@@ -432,6 +461,15 @@ impl SyncService {
     /// previously staged replica and cursor untouched, exactly as
     /// one failed page leaves a [`SyncService::fetch_all`] run at
     /// its last completed page.
+    ///
+    /// Completeness is certified before the replace, never
+    /// assumed from the last page: the first page must report a
+    /// retained window starting at sequence 1, and every event
+    /// must continue the accumulated prefix at exactly the next
+    /// sequence (within and across pages). A truncated window or
+    /// a jump keeps the previous replica, marks the cursor for
+    /// rebuild and returns the typed `IncompleteSnapshot` error,
+    /// distinct from an unreachable provider.
     pub async fn rebuild_all(
         &self,
         context: &VerifiedContext,
@@ -451,6 +489,7 @@ impl SyncService {
         let mut complete: bool;
         let mut revision: Option<SourceRevision>;
         let mut content_digest: Option<String>;
+        let mut first_page = true;
         loop {
             let page = match self
                 .adapter
@@ -465,14 +504,47 @@ impl SyncService {
                 Err(failure) => return Err(FederationError::Provider(failure)),
             };
             page.validate()?;
+            if first_page && page.earliest_available() > 1 {
+                self.mark_needs_rebuild(
+                    &key,
+                    now_unix,
+                    Some((page.revision(), page.content_digest())),
+                )
+                .await?;
+                return Err(FederationError::IncompleteSnapshot {
+                    earliest_available: page.earliest_available(),
+                    expected_next: after + 1,
+                });
+            }
+            first_page = false;
+            // Strict contiguity: every event must continue the
+            // accumulated prefix at exactly the next sequence,
+            // within the page and across pages. `decide_fetch`
+            // cannot certify this: against a zero cursor it
+            // deliberately adopts the retained window as its
+            // base, which is exactly the truncation a full
+            // snapshot rebuild must refuse.
+            let mut expected_next = after + 1;
+            for event in page.events() {
+                if event.sequence() != expected_next {
+                    self.mark_needs_rebuild(
+                        &key,
+                        now_unix,
+                        Some((page.revision(), page.content_digest())),
+                    )
+                    .await?;
+                    return Err(FederationError::IncompleteSnapshot {
+                        earliest_available: page.earliest_available(),
+                        expected_next,
+                    });
+                }
+                expected_next = expected_next.saturating_add(1);
+            }
             complete = page.complete();
             revision = Some(page.revision().clone());
             content_digest = page.content_digest().map(str::to_string);
             if page.events().is_empty() {
                 break;
-            }
-            if page.events()[0].sequence() <= after {
-                return Err(FederationError::Provider(ProviderFailure::Unavailable));
             }
             after = page.events().last().expect("non-empty page").sequence();
             events.extend(page.events().iter().cloned());
@@ -518,7 +590,9 @@ impl SyncService {
     /// only staged rows; local work and every HEAD stay untouched.
     /// Refused (with purge) when the principal can no longer read.
     /// Downloads exactly one adapter page; for remotes larger than
-    /// one page use [`SyncService::rebuild_all`].
+    /// one page use [`SyncService::rebuild_all`]. A cursor the
+    /// remote reports expired is marked for rebuild and propagated
+    /// typed, exactly as on the paged paths.
     pub async fn rebuild(
         &self,
         context: &VerifiedContext,
@@ -533,11 +607,14 @@ impl SyncService {
             .await
             .map_err(sync_store_error)?
             .map_or(0, |cursor| cursor.sequence());
-        let page = self
-            .adapter
-            .fetch_events(&source, ref_name, 0)
-            .await
-            .map_err(FederationError::Provider)?;
+        let page = match self.adapter.fetch_events(&source, ref_name, 0).await {
+            Ok(page) => page,
+            Err(ProviderFailure::CursorExpired { earliest_available }) => {
+                self.mark_cursor_expired(&key, now_unix).await?;
+                return Err(FederationError::CursorExpired { earliest_available });
+            }
+            Err(failure) => return Err(FederationError::Provider(failure)),
+        };
         page.validate()?;
         let tombstones_applied = page
             .events()

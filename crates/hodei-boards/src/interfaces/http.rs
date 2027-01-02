@@ -715,6 +715,17 @@ fn federation_error_response(error: crate::federation::FederationError) -> Respo
                 "earliestAvailable": earliest_available,
             }),
         ),
+        FederationError::IncompleteSnapshot {
+            earliest_available,
+            expected_next,
+        } => json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": "snapshot-incomplete",
+                "earliestAvailable": earliest_available,
+                "expectedNext": expected_next,
+            }),
+        ),
         FederationError::Model(_) => {
             json_response(StatusCode::BAD_REQUEST, json!({"error": "invalid_input"}))
         }

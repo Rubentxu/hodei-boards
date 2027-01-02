@@ -85,6 +85,17 @@ pub enum FederationError {
         /// First sequence the remote still holds.
         earliest_available: u64,
     },
+    /// A paged full-snapshot download did not cover the journal
+    /// from its first sequence: the retained window starts past
+    /// sequence 1, or a page jumps ahead of the contiguous
+    /// prefix. The previously staged replica was not replaced and
+    /// the cursor is marked for rebuild.
+    IncompleteSnapshot {
+        /// First sequence the remote still holds.
+        earliest_available: u64,
+        /// First sequence the contiguous prefix needed next.
+        expected_next: u64,
+    },
     /// Model validation failed.
     Model(FederationModelError),
     /// Trusted authorization scope failed.
@@ -112,6 +123,13 @@ impl fmt::Display for FederationError {
             Self::CursorExpired { earliest_available } => write!(
                 f,
                 "journal cursor expired (earliest available {earliest_available})"
+            ),
+            Self::IncompleteSnapshot {
+                earliest_available,
+                expected_next,
+            } => write!(
+                f,
+                "incomplete snapshot (expected next {expected_next}, earliest available {earliest_available})"
             ),
             Self::Model(error) => write!(f, "{error}"),
             Self::Hosted(error) => write!(f, "{error}"),

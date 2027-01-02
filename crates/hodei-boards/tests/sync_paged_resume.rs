@@ -5,7 +5,10 @@
 //! corrupt page is discarded without moving the cursor, an empty
 //! download transfers zero documents, an expired cursor is typed
 //! apart from an unreachable provider and marks rebuild without
-//! advancing, and a multi-stream batch preserves completed streams.
+//! advancing, a paged rebuild over a truncated retained window
+//! or across a sequence jump refuses to certify the snapshot
+//! and keeps the prior replica, and a multi-stream batch
+//! preserves completed streams.
 //! The remote is a deterministic paged fake at the adapter edge;
 //! staging lives in a real SQLite store and no repository file is
 //! ever written by a download.
@@ -149,6 +152,8 @@ struct PagedRemote {
     page_size: usize,
     fail_at: Mutex<BTreeSet<(String, String, u64)>>,
     expired_at: Mutex<BTreeMap<(String, String, u64), u64>>,
+    earliest_at: Mutex<BTreeMap<(String, String), u64>>,
+    dropped_at: Mutex<BTreeSet<(String, String, u64)>>,
 }
 
 impl PagedRemote {
@@ -158,6 +163,8 @@ impl PagedRemote {
             page_size,
             fail_at: Mutex::new(BTreeSet::new()),
             expired_at: Mutex::new(BTreeMap::new()),
+            earliest_at: Mutex::new(BTreeMap::new()),
+            dropped_at: Mutex::new(BTreeSet::new()),
         }
     }
 
@@ -214,6 +221,26 @@ impl PagedRemote {
             after,
         ));
     }
+
+    /// Simulates a retention purge: pages report `earliest` as the
+    /// first retained sequence and serve nothing below it, exactly
+    /// like the PostgreSQL journal does from cursor zero.
+    fn retain_from(&self, source: &Hrn, earliest: u64) {
+        self.earliest_at
+            .lock()
+            .expect("earliest")
+            .insert((source.canonical(), REF.to_string()), earliest);
+    }
+
+    /// Withholds one sequence from every page while the retained
+    /// window still starts at 1, so only the page boundary jumps.
+    fn drop_sequence(&self, source: &Hrn, sequence: u64) {
+        self.dropped_at.lock().expect("dropped").insert((
+            source.canonical(),
+            REF.to_string(),
+            sequence,
+        ));
+    }
 }
 
 #[async_trait]
@@ -244,15 +271,34 @@ impl FetchSourceAdapter for PagedRemote {
             .get(&(key.0.clone(), key.1.clone()))
             .cloned()
             .unwrap_or_default();
+        let earliest_available = self
+            .earliest_at
+            .lock()
+            .expect("earliest")
+            .get(&(key.0.clone(), key.1.clone()))
+            .copied()
+            .unwrap_or(1);
+        let dropped = self.dropped_at.lock().expect("dropped").clone();
         let remaining: Vec<RemoteEvent> = stream
             .into_iter()
-            .filter(|e| e.sequence() > after_sequence)
+            .filter(|e| {
+                e.sequence() > after_sequence
+                    && e.sequence() >= earliest_available
+                    && !dropped.contains(&(key.0.clone(), key.1.clone(), e.sequence()))
+            })
             .collect();
         let complete = remaining.len() <= self.page_size;
         let page_events: Vec<RemoteEvent> = remaining.into_iter().take(self.page_size).collect();
         let head = page_events.last().map_or(after_sequence, |e| e.sequence());
-        FetchPage::new(rev(head), None, 1, page_events, complete, 2_000)
-            .map_err(|_| ProviderFailure::Unavailable)
+        FetchPage::new(
+            rev(head),
+            None,
+            earliest_available,
+            page_events,
+            complete,
+            2_000,
+        )
+        .map_err(|_| ProviderFailure::Unavailable)
     }
 }
 
@@ -535,6 +581,186 @@ async fn expired_cursor_marks_rebuild_without_advancing_then_rebuild_all_recover
     assert_eq!(
         store.staged_events(&key_for(&a)).await.expect("staged"),
         remote.stream_events(&a)
+    );
+}
+
+/// S1: a paged rebuild over a retained window that starts past
+/// sequence 1 must not certify the truncated snapshot as
+/// complete. The previous replica stays intact, the cursor is
+/// marked for rebuild without moving, and the error is typed.
+#[tokio::test]
+async fn rebuild_all_rejects_truncated_window_and_keeps_prior_replica() {
+    let root = scratch("truncated");
+    let registry = registry().await;
+    let remote = Arc::new(PagedRemote::new(2));
+    let store = sync_store(&root);
+    let sync = sync_service(registry, remote.clone(), store.clone());
+    let alice = context_for("alice").await;
+    let a = source_hrn_a();
+    let prior = vec![up(1, "HDB-1", "v1"), up(2, "HDB-2", "v1")];
+    remote.set_stream(&a, prior.clone());
+    let seeded = sync
+        .fetch_all(&alice, &a, REF, 2_000)
+        .await
+        .expect("seed prior replica");
+    assert_eq!(seeded.cursor_after, 2);
+    assert!(!seeded.needs_rebuild);
+
+    // Retention purges sequences 1..=3; asking from zero now
+    // serves only the retained window starting at 4.
+    remote.set_stream(
+        &a,
+        vec![
+            up(1, "HDB-1", "v1"),
+            up(2, "HDB-2", "v1"),
+            up(3, "HDB-3", "v1"),
+            up(4, "HDB-4", "v1"),
+            up(5, "HDB-5", "v1"),
+            up(6, "HDB-6", "v1"),
+        ],
+    );
+    remote.retain_from(&a, 4);
+    let refused = sync.rebuild_all(&alice, &a, REF, 2_100).await;
+    assert!(
+        matches!(
+            refused,
+            Err(FederationError::IncompleteSnapshot {
+                earliest_available: 4,
+                expected_next: 1
+            })
+        ),
+        "truncated snapshot must refuse typed: {refused:?}"
+    );
+    assert_eq!(
+        store.staged_events(&key_for(&a)).await.expect("staged"),
+        prior,
+        "prior replica must survive the refused rebuild"
+    );
+    let cursor = store
+        .load_cursor(&key_for(&a))
+        .await
+        .expect("cursor")
+        .expect("cursor");
+    assert_eq!(
+        cursor.sequence(),
+        2,
+        "refused rebuild must not move the cursor"
+    );
+    assert!(
+        cursor.needs_rebuild(),
+        "refused rebuild must mark the cursor for rebuild"
+    );
+}
+
+/// S1: a jump between snapshot pages (the first sequence of a
+/// page is not the last sequence of the previous page plus one)
+/// refuses the whole snapshot the same way, even though every
+/// page individually is well formed and the window starts at 1.
+#[tokio::test]
+async fn rebuild_all_rejects_gap_between_pages_and_keeps_prior_replica() {
+    let root = scratch("gap");
+    let registry = registry().await;
+    let remote = Arc::new(PagedRemote::new(2));
+    let store = sync_store(&root);
+    let sync = sync_service(registry, remote.clone(), store.clone());
+    let alice = context_for("alice").await;
+    let a = source_hrn_a();
+    let prior = vec![up(1, "HDB-1", "v1"), up(2, "HDB-2", "v1")];
+    remote.set_stream(&a, prior.clone());
+    let seeded = sync
+        .fetch_all(&alice, &a, REF, 2_000)
+        .await
+        .expect("seed prior replica");
+    assert_eq!(seeded.cursor_after, 2);
+    assert!(!seeded.needs_rebuild);
+
+    remote.set_stream(
+        &a,
+        vec![
+            up(1, "HDB-1", "v1"),
+            up(2, "HDB-2", "v1"),
+            up(3, "HDB-3", "v1"),
+            up(4, "HDB-4", "v1"),
+            up(5, "HDB-5", "v1"),
+            up(6, "HDB-6", "v1"),
+        ],
+    );
+    remote.drop_sequence(&a, 3);
+    let refused = sync.rebuild_all(&alice, &a, REF, 2_100).await;
+    assert!(
+        matches!(
+            refused,
+            Err(FederationError::IncompleteSnapshot {
+                earliest_available: 1,
+                expected_next: 3
+            })
+        ),
+        "gapped snapshot must refuse typed: {refused:?}"
+    );
+    assert_eq!(
+        store.staged_events(&key_for(&a)).await.expect("staged"),
+        prior,
+        "prior replica must survive the refused rebuild"
+    );
+    let cursor = store
+        .load_cursor(&key_for(&a))
+        .await
+        .expect("cursor")
+        .expect("cursor");
+    assert_eq!(
+        cursor.sequence(),
+        2,
+        "refused rebuild must not move the cursor"
+    );
+    assert!(
+        cursor.needs_rebuild(),
+        "refused rebuild must mark the cursor for rebuild"
+    );
+}
+
+/// S4: the single-page rebuild route propagates a remote
+/// cursor expiry typed and marks the cursor, instead of
+/// flattening it to a generic provider failure.
+#[tokio::test]
+async fn rebuild_propagates_cursor_expiry_typed_and_marks_cursor() {
+    let root = scratch("rebuild-expired");
+    let registry = registry().await;
+    let remote = Arc::new(PagedRemote::new(2));
+    let store = sync_store(&root);
+    let sync = sync_service(registry, remote.clone(), store.clone());
+    let alice = context_for("alice").await;
+    let a = source_hrn_a();
+    let prior = vec![up(1, "HDB-1", "v1"), up(2, "HDB-2", "v1")];
+    remote.set_stream(&a, prior.clone());
+    sync.fetch_all(&alice, &a, REF, 2_000)
+        .await
+        .expect("seed prior replica");
+
+    remote.expire_at(&a, 0, 7);
+    let refused = sync.rebuild(&alice, &a, REF, 2_100).await;
+    assert!(
+        matches!(
+            refused,
+            Err(FederationError::CursorExpired {
+                earliest_available: 7
+            })
+        ),
+        "single-page rebuild must propagate expiry typed: {refused:?}"
+    );
+    assert_eq!(
+        store.staged_events(&key_for(&a)).await.expect("staged"),
+        prior,
+        "prior replica must survive the refused rebuild"
+    );
+    let cursor = store
+        .load_cursor(&key_for(&a))
+        .await
+        .expect("cursor")
+        .expect("cursor");
+    assert_eq!(cursor.sequence(), 2, "expiry must not move the cursor");
+    assert!(
+        cursor.needs_rebuild(),
+        "expiry on the rebuild route must mark the cursor"
     );
 }
 
