@@ -63,6 +63,17 @@
 //!   from client literals) and enforce the exact claim/session
 //!   binding through the core session-aware checks; the legacy
 //!   entry points stay for unbound records and tokens.
+//! - Quotas (HDB-410): a configured [`ClaimQuotaPolicy`] bounds how
+//!   many live claims one verified user or agent may hold. The
+//!   check runs in acquisition before anything is persisted, over
+//!   the joint journal-reconciled view of every instance sharing
+//!   this store in the process (the same process serial that
+//!   already serializes claimants here), and a release returns
+//!   its slot exactly once. The store exposes no lease-enumeration
+//!   API yet, so the joint limit across *processes* is NOT_RUN:
+//!   each process enforces its policy over the leases it can
+//!   reconcile, while per-scope exclusivity stays CAS-enforced
+//!   across processes as before. The default policy is unlimited.
 //! - Recoverable journey (HDB-78 / DIST-CLA2): reserving from two
 //!   machines composes the journal primitives of DIST-SYN2 instead
 //!   of minting a second operation identity. The caller's operation
@@ -129,9 +140,9 @@ use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::task::Task;
 use hodei_boards_core::{
     authorize_operation, check_confirmation_with_session, verify_delegation, ClaimError,
-    ClaimRecord, ClaimToken, DelegationAuditRecord, DelegationGrant, OperationAuthorization,
-    VerifiedPrincipal as ClaimPrincipal, WorkSession, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER,
-    PROVIDER_HOSTED_SQL,
+    ClaimQuotaPolicy, ClaimRecord, ClaimToken, DelegationAuditRecord, DelegationGrant,
+    OperationAuthorization, VerifiedPrincipal as ClaimPrincipal, WorkSession,
+    PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_HOSTED_SQL,
 };
 use hodei_boards_store::{
     OpStoreError, OperationRecord, OperationStore, PrepareOperation, SourceProfile,
@@ -427,6 +438,9 @@ pub struct HostedClaimService {
     /// every acquisition, renewal and authorized confirmation, so
     /// a revocation refuses operations from that moment on.
     revoked_grants: Mutex<HashSet<String>>,
+    /// Per-user / per-agent live-claim quotas (HDB-410). Unlimited
+    /// unless configured with [`Self::with_quota_policy`].
+    quota_policy: ClaimQuotaPolicy,
 }
 
 impl HostedClaimService {
@@ -441,7 +455,26 @@ impl HostedClaimService {
             provisional: Mutex::new(BTreeMap::new()),
             claim_lock: Mutex::new(()),
             revoked_grants: Mutex::new(HashSet::new()),
+            quota_policy: ClaimQuotaPolicy::unlimited(),
         }
+    }
+
+    /// Configures the per-user / per-agent live-claim quotas
+    /// (HDB-410) enforced at acquisition. An invalid policy (a
+    /// zero or absurd limit) refuses every new claim slot with
+    /// the typed quota error input instead of being ignored.
+    /// Instances sharing one store should carry the same policy
+    /// for the joint limit to mean the same thing everywhere.
+    #[must_use]
+    pub fn with_quota_policy(mut self, policy: ClaimQuotaPolicy) -> Self {
+        self.quota_policy = policy;
+        self
+    }
+
+    /// The configured quota policy (HDB-410).
+    #[must_use]
+    pub const fn quota_policy(&self) -> ClaimQuotaPolicy {
+        self.quota_policy
     }
 
     /// Attaches the compatible file store of the same backlog so a

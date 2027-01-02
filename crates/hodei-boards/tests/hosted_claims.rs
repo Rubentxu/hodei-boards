@@ -602,6 +602,8 @@ mod authority;
 mod contention;
 #[path = "hosted_claims/delegation.rs"]
 mod delegation;
+#[path = "hosted_claims/quota.rs"]
+mod quota;
 #[path = "hosted_claims/recovery.rs"]
 mod recovery;
 #[path = "hosted_claims/why.rs"]
