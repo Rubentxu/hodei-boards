@@ -80,11 +80,22 @@ const updated = await remote.editTask(
   `REMOTE_CREDENTIAL_REQUIRED` con el remedio, nunca un formato
   paralelo. La verificación TLS está siempre activa; `caCert`
   (PEM) fija el ancla para servidores loopback autofirmados.
+- Descubrimiento versionado (HDB-387): `fetchRemoteDiscovery`
+  consulta `GET /.well-known/hodei-boards`; sin token no envía
+  credencial alguna y el documento no enumera espacios, y con
+  token solo nombra los espacios autorizados para esa identidad.
+  Un servidor anterior sin descubrimiento se reporta como
+  `{ kind: "legacy" }` y conserva el login explícito por sonda;
+  `RemoteBoardsClient.discover()` es la variante autenticada.
+  Un documento no autenticado que enumere espacios, o con
+  versión de esquema/protocolo no soportada, se rechaza tipado
+  sin confiar en su lista.
 - Errores tipados: los mismos `REMOTE_*` del CLI
   (`REMOTE_UNAUTHENTICATED`, `REMOTE_FORBIDDEN`,
   `REMOTE_NOT_FOUND`, `REMOTE_CONFLICT`, `REMOTE_SERVER_ERROR`,
   `REMOTE_NETWORK`, `REMOTE_TLS`,
-  `REMOTE_PROTOCOL_INCOMPATIBLE`, `REMOTE_NO_PROFILE`,
+  `REMOTE_PROTOCOL_INCOMPATIBLE`, `REMOTE_DESTINATION_MISMATCH`,
+  `REMOTE_NO_PROFILE`,
   `REMOTE_INVALID_PROFILE`, `REMOTE_INVALID_INPUT`,
   `REMOTE_CREDENTIAL_REQUIRED`), con `httpStatus` y el texto del
   servidor redactado (el token nunca llega al mensaje).
