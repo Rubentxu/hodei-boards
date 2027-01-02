@@ -273,9 +273,7 @@ fn hosted_error_response(error: HostedError) -> Response {
             (StatusCode::BAD_REQUEST, "bad request").into_response()
         }
         HostedError::StaleRevision => (StatusCode::CONFLICT, "stale revision").into_response(),
-        HostedError::CursorExpired => {
-            (StatusCode::GONE, "cursor expired").into_response()
-        }
+        HostedError::CursorExpired => (StatusCode::GONE, "cursor expired").into_response(),
         HostedError::InvalidBundle | HostedError::Storage => {
             (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
         }
@@ -691,13 +689,43 @@ fn federation_error_response(error: crate::federation::FederationError) -> Respo
         ),
         FederationError::Provider(failure) => {
             use hodei_boards_core::ProviderFailure;
-            let status = match failure {
-                ProviderFailure::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-                ProviderFailure::PermissionDenied => StatusCode::FORBIDDEN,
-                ProviderFailure::LimitExhausted => StatusCode::TOO_MANY_REQUESTS,
-            };
-            json_response(status, json!({"error": failure.as_str()}))
+            match failure {
+                ProviderFailure::CursorExpired { earliest_available } => json_response(
+                    StatusCode::CONFLICT,
+                    json!({
+                        "error": "journal-cursor-expired",
+                        "earliestAvailable": earliest_available,
+                    }),
+                ),
+                other => {
+                    let status = match other {
+                        ProviderFailure::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+                        ProviderFailure::PermissionDenied => StatusCode::FORBIDDEN,
+                        ProviderFailure::LimitExhausted => StatusCode::TOO_MANY_REQUESTS,
+                        ProviderFailure::CursorExpired { .. } => StatusCode::CONFLICT,
+                    };
+                    json_response(status, json!({"error": other.as_str()}))
+                }
+            }
         }
+        FederationError::CursorExpired { earliest_available } => json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": "journal-cursor-expired",
+                "earliestAvailable": earliest_available,
+            }),
+        ),
+        FederationError::IncompleteSnapshot {
+            earliest_available,
+            expected_next,
+        } => json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": "snapshot-incomplete",
+                "earliestAvailable": earliest_available,
+                "expectedNext": expected_next,
+            }),
+        ),
         FederationError::Model(_) => {
             json_response(StatusCode::BAD_REQUEST, json!({"error": "invalid_input"}))
         }

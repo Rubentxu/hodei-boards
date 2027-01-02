@@ -4,14 +4,18 @@ use std::sync::Arc;
 
 use hodei_authz::VerifiedContext;
 use hodei_boards_core::{
-    build_status_view, decide_fetch, BacklogSource, CoverageStatus, FetchDecision, SourceRevision,
-    SyncCursorKey, SyncInvocation, SyncMode, SyncPolicy, SyncStatusView,
+    build_status_view, decide_fetch, BacklogSource, CoverageStatus, FetchDecision, ProviderFailure,
+    RemoteEvent, SourceRevision, SyncCursorKey, SyncInvocation, SyncMode, SyncPolicy,
+    SyncStatusView,
 };
 use hodei_boards_store::{OpStoreError, SyncStore};
 use hodei_hrn::Hrn;
 
 use super::wire::{fetch_report_json, sync_fetch_advance_json, sync_status_json};
-use super::{FederationError, FetchReport, FetchSourceAdapter, SyncFetchAdvance, SyncService};
+use super::{
+    FederationError, FetchReport, FetchSourceAdapter, InitialCopyOutcome, SyncFetchAdvance,
+    SyncService,
+};
 use crate::hosted::{HostedAuthorizer, TrustedScope};
 use crate::registry::RegistryService;
 
@@ -25,6 +29,26 @@ fn sync_store_error(error: OpStoreError) -> FederationError {
         }
         _ => FederationError::Storage,
     }
+}
+
+/// One downloaded page applied against the persisted cursor: the
+/// unit [`SyncService::fetch`] reports directly and
+/// [`SyncService::fetch_all`] loops by cursor until a page brings
+/// nothing fresh. `up_to_date` and `gap` are the loop terminals: an
+/// up-to-date page ends the download complete, a gap ends it with
+/// the rebuild flag set, and any other page must have advanced the
+/// cursor past its starting sequence.
+struct PageStep {
+    applied: usize,
+    tombstones_applied: usize,
+    duplicates_skipped: usize,
+    cursor_before: u64,
+    cursor_after: u64,
+    revision: Option<SourceRevision>,
+    coverage: CoverageStatus,
+    needs_rebuild: bool,
+    up_to_date: bool,
+    gap: bool,
 }
 
 impl SyncService {
@@ -83,27 +107,98 @@ impl SyncService {
         Ok((source, key))
     }
 
-    /// Downloads novelties after the persisted cursor into the staged
-    /// replica without integrating them or moving any HEAD.
-    pub async fn fetch(
+    /// Marks the persisted cursor for rebuild without moving its
+    /// sequence: the observation is rewritten with the flag set
+    /// and the store keeps the sequence (see
+    /// `record_observation`).
+    ///
+    /// A persisted cursor without a known revision cannot be
+    /// rewritten, because recording an observation requires a
+    /// revision; every staging writer (`record_observation`,
+    /// `persist_fetch`, `rebuild_staged`) persists a non-null
+    /// revision, so a revision-less persisted cursor cannot arise
+    /// through the store API today. When no cursor exists yet and
+    /// `fallback` names an observed revision, the marker is
+    /// recorded at sequence zero instead of being lost.
+    async fn mark_needs_rebuild(
         &self,
-        context: &VerifiedContext,
-        source_hrn: &Hrn,
-        ref_name: &str,
+        key: &SyncCursorKey,
         now_unix: i64,
-    ) -> Result<FetchReport, FederationError> {
-        let (source, key) = self.authorized(context, source_hrn, ref_name).await?;
+        fallback: Option<(&SourceRevision, Option<&str>)>,
+    ) -> Result<(), FederationError> {
         let cursor = self
             .store
-            .load_cursor(&key)
+            .load_cursor(key)
+            .await
+            .map_err(sync_store_error)?;
+        match cursor {
+            Some(cursor) => {
+                if let Some(revision) = cursor.revision() {
+                    let revision = revision.clone();
+                    self.store
+                        .record_observation(
+                            key,
+                            &revision,
+                            cursor.content_digest(),
+                            now_unix,
+                            false,
+                            true,
+                        )
+                        .await
+                        .map_err(sync_store_error)?;
+                }
+                Ok(())
+            }
+            None => {
+                if let Some((revision, content_digest)) = fallback {
+                    self.store
+                        .record_observation(key, revision, content_digest, now_unix, false, true)
+                        .await
+                        .map_err(sync_store_error)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Marks the persisted cursor for rebuild after the remote
+    /// reported it expired, without moving its sequence.
+    async fn mark_cursor_expired(
+        &self,
+        key: &SyncCursorKey,
+        now_unix: i64,
+    ) -> Result<(), FederationError> {
+        self.mark_needs_rebuild(key, now_unix, None).await
+    }
+
+    /// Downloads and persists exactly one page after the persisted
+    /// cursor. This is the step [`SyncService::fetch`] reports and
+    /// [`SyncService::fetch_all`] loops; authorization stays with
+    /// the public entry points.
+    async fn fetch_step(
+        &self,
+        source: &BacklogSource,
+        key: &SyncCursorKey,
+        now_unix: i64,
+    ) -> Result<PageStep, FederationError> {
+        let cursor = self
+            .store
+            .load_cursor(key)
             .await
             .map_err(sync_store_error)?;
         let cursor_before = cursor.as_ref().map_or(0, |cursor| cursor.sequence());
-        let page = self
+        let page = match self
             .adapter
-            .fetch_events(&source, ref_name, cursor_before)
+            .fetch_events(source, key.ref_name(), cursor_before)
             .await
-            .map_err(FederationError::Provider)?;
+        {
+            Ok(page) => page,
+            Err(ProviderFailure::CursorExpired { earliest_available }) => {
+                self.mark_cursor_expired(key, now_unix).await?;
+                return Err(FederationError::CursorExpired { earliest_available });
+            }
+            Err(failure) => return Err(FederationError::Provider(failure)),
+        };
         match decide_fetch(cursor.as_ref(), &page)? {
             FetchDecision::UpToDate {
                 duplicates_skipped, ..
@@ -115,7 +210,7 @@ impl SyncService {
                 let recorded = self
                     .store
                     .record_observation(
-                        &key,
+                        key,
                         page.revision(),
                         page.content_digest(),
                         now_unix,
@@ -124,22 +219,22 @@ impl SyncService {
                     )
                     .await
                     .map_err(sync_store_error)?;
-                Ok(self.report(
-                    &key,
-                    true,
-                    0,
-                    0,
+                Ok(PageStep {
+                    applied: 0,
+                    tombstones_applied: 0,
                     duplicates_skipped,
                     cursor_before,
-                    recorded.sequence(),
-                    Some(page.revision().clone()),
-                    if page.complete() && !recorded.needs_rebuild() {
+                    cursor_after: recorded.sequence(),
+                    revision: Some(page.revision().clone()),
+                    coverage: if page.complete() && !recorded.needs_rebuild() {
                         CoverageStatus::Complete
                     } else {
                         CoverageStatus::Partial
                     },
-                    recorded.needs_rebuild(),
-                ))
+                    needs_rebuild: recorded.needs_rebuild(),
+                    up_to_date: true,
+                    gap: false,
+                })
             }
             FetchDecision::Apply {
                 events,
@@ -153,7 +248,7 @@ impl SyncService {
                 let outcome = self
                     .store
                     .persist_fetch(
-                        &key,
+                        key,
                         &events,
                         page.revision(),
                         page.content_digest(),
@@ -163,22 +258,22 @@ impl SyncService {
                     )
                     .await
                     .map_err(sync_store_error)?;
-                Ok(self.report(
-                    &key,
-                    false,
+                Ok(PageStep {
                     applied,
                     tombstones_applied,
-                    duplicates_skipped + outcome.duplicates,
+                    duplicates_skipped: duplicates_skipped + outcome.duplicates,
                     cursor_before,
-                    outcome.cursor.sequence(),
-                    Some(page.revision().clone()),
-                    if page.complete() {
+                    cursor_after: outcome.cursor.sequence(),
+                    revision: Some(page.revision().clone()),
+                    coverage: if page.complete() {
                         CoverageStatus::Complete
                     } else {
                         CoverageStatus::Partial
                     },
-                    false,
-                ))
+                    needs_rebuild: false,
+                    up_to_date: false,
+                    gap: false,
+                })
             }
             FetchDecision::Gap {
                 prefix,
@@ -193,7 +288,7 @@ impl SyncService {
                 let cursor_after = if prefix.is_empty() {
                     self.store
                         .record_observation(
-                            &key,
+                            key,
                             page.revision(),
                             page.content_digest(),
                             now_unix,
@@ -206,7 +301,7 @@ impl SyncService {
                 } else {
                     self.store
                         .persist_fetch(
-                            &key,
+                            key,
                             &prefix,
                             page.revision(),
                             page.content_digest(),
@@ -219,26 +314,285 @@ impl SyncService {
                         .cursor
                         .sequence()
                 };
-                Ok(self.report(
-                    &key,
-                    false,
+                Ok(PageStep {
                     applied,
                     tombstones_applied,
                     duplicates_skipped,
                     cursor_before,
                     cursor_after,
-                    Some(page.revision().clone()),
-                    CoverageStatus::Partial,
-                    true,
-                ))
+                    revision: Some(page.revision().clone()),
+                    coverage: CoverageStatus::Partial,
+                    needs_rebuild: true,
+                    up_to_date: false,
+                    gap: true,
+                })
             }
         }
+    }
+
+    /// Downloads novelties after the persisted cursor into the staged
+    /// replica without integrating them or moving any HEAD.
+    ///
+    /// Exactly one adapter page is downloaded, as before; use
+    /// [`SyncService::fetch_all`] to keep paging by cursor until the
+    /// remote has nothing fresh left.
+    pub async fn fetch(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<FetchReport, FederationError> {
+        let (source, key) = self.authorized(context, source_hrn, ref_name).await?;
+        let step = self.fetch_step(&source, &key, now_unix).await?;
+        Ok(self.report(
+            &key,
+            step.up_to_date,
+            step.applied,
+            step.tombstones_applied,
+            step.duplicates_skipped,
+            step.cursor_before,
+            step.cursor_after,
+            step.revision,
+            step.coverage,
+            step.needs_rebuild,
+        ))
+    }
+
+    /// Pages the download by cursor until the remote has nothing
+    /// fresh left (HDB-389 initial-copy and delta catch-up).
+    ///
+    /// Every page persists in its own transaction with the cursor
+    /// advance, so an interrupted run keeps every page completed so
+    /// far and repeating the call resumes at the persisted cursor:
+    /// the staged replica is always a gapless prefix of the remote
+    /// journal, including tombstones, and publishes landing during
+    /// the copy simply extend that prefix for the next delta run.
+    /// A corrupt or failed page is discarded whole (its cursor
+    /// never moves); a cursor the remote reports expired stops the
+    /// loop with the typed `CursorExpired` error after marking the
+    /// persisted cursor for rebuild without advancing it, distinct
+    /// from an unreachable provider.
+    pub async fn fetch_all(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<FetchReport, FederationError> {
+        let (source, key) = self.authorized(context, source_hrn, ref_name).await?;
+        let mut applied = 0usize;
+        let mut tombstones_applied = 0usize;
+        let mut duplicates_skipped = 0usize;
+        let mut cursor_before: Option<u64> = None;
+        let mut cursor_after: u64;
+        let mut revision: Option<SourceRevision> = None;
+        let mut coverage: CoverageStatus;
+        let mut needs_rebuild = false;
+        let mut first_up_to_date = false;
+        loop {
+            let step = self.fetch_step(&source, &key, now_unix).await?;
+            let terminal = step.up_to_date || step.gap;
+            let progressed = step.cursor_after > step.cursor_before;
+            if cursor_before.is_none() {
+                cursor_before = Some(step.cursor_before);
+                first_up_to_date = step.up_to_date;
+            }
+            applied += step.applied;
+            tombstones_applied += step.tombstones_applied;
+            duplicates_skipped += step.duplicates_skipped;
+            cursor_after = step.cursor_after;
+            needs_rebuild |= step.needs_rebuild;
+            coverage = step.coverage;
+            if step.revision.is_some() {
+                revision = step.revision;
+            }
+            if terminal || !progressed {
+                break;
+            }
+        }
+        Ok(self.report(
+            &key,
+            first_up_to_date,
+            applied,
+            tombstones_applied,
+            duplicates_skipped,
+            cursor_before.unwrap_or(0),
+            cursor_after,
+            revision,
+            if needs_rebuild {
+                CoverageStatus::Partial
+            } else {
+                coverage
+            },
+            needs_rebuild,
+        ))
+    }
+
+    /// Runs the paged download over several streams in order
+    /// (HDB-389). Each stream is independent: a completed stream
+    /// keeps its staged rows and cursor even when a later stream
+    /// fails, and the failure is reported on its own outcome as
+    /// pending instead of discarding the batch.
+    pub async fn fetch_all_many(
+        &self,
+        context: &VerifiedContext,
+        targets: &[(Hrn, String)],
+        now_unix: i64,
+    ) -> Vec<InitialCopyOutcome> {
+        let mut outcomes = Vec::with_capacity(targets.len());
+        for (source_hrn, ref_name) in targets {
+            let result = self
+                .fetch_all(context, source_hrn, ref_name, now_unix)
+                .await;
+            outcomes.push(InitialCopyOutcome {
+                source_hrn: source_hrn.clone(),
+                ref_name: ref_name.clone(),
+                result,
+            });
+        }
+        outcomes
+    }
+
+    /// Rebuilds the staged replica from a full snapshot downloaded
+    /// page by page (HDB-389): pages accumulate by cursor until an
+    /// empty page ends the snapshot, and only then does the atomic
+    /// replace run. Interrupting the download therefore leaves the
+    /// previously staged replica and cursor untouched, exactly as
+    /// one failed page leaves a [`SyncService::fetch_all`] run at
+    /// its last completed page.
+    ///
+    /// Completeness is certified before the replace, never
+    /// assumed from the last page: the first page must report a
+    /// retained window starting at sequence 1, and every event
+    /// must continue the accumulated prefix at exactly the next
+    /// sequence (within and across pages). A truncated window or
+    /// a jump keeps the previous replica, marks the cursor for
+    /// rebuild and returns the typed `IncompleteSnapshot` error,
+    /// distinct from an unreachable provider.
+    pub async fn rebuild_all(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<FetchReport, FederationError> {
+        let (source, key) = self.authorized(context, source_hrn, ref_name).await?;
+        let cursor_before = self
+            .store
+            .load_cursor(&key)
+            .await
+            .map_err(sync_store_error)?
+            .map_or(0, |cursor| cursor.sequence());
+        let mut events: Vec<RemoteEvent> = Vec::new();
+        let mut after = 0u64;
+        let mut complete: bool;
+        let mut revision: Option<SourceRevision>;
+        let mut content_digest: Option<String>;
+        let mut first_page = true;
+        loop {
+            let page = match self
+                .adapter
+                .fetch_events(&source, key.ref_name(), after)
+                .await
+            {
+                Ok(page) => page,
+                Err(ProviderFailure::CursorExpired { earliest_available }) => {
+                    self.mark_cursor_expired(&key, now_unix).await?;
+                    return Err(FederationError::CursorExpired { earliest_available });
+                }
+                Err(failure) => return Err(FederationError::Provider(failure)),
+            };
+            page.validate()?;
+            if first_page && page.earliest_available() > 1 {
+                self.mark_needs_rebuild(
+                    &key,
+                    now_unix,
+                    Some((page.revision(), page.content_digest())),
+                )
+                .await?;
+                return Err(FederationError::IncompleteSnapshot {
+                    earliest_available: page.earliest_available(),
+                    expected_next: after + 1,
+                });
+            }
+            first_page = false;
+            // Strict contiguity: every event must continue the
+            // accumulated prefix at exactly the next sequence,
+            // within the page and across pages. `decide_fetch`
+            // cannot certify this: against a zero cursor it
+            // deliberately adopts the retained window as its
+            // base, which is exactly the truncation a full
+            // snapshot rebuild must refuse.
+            let mut expected_next = after + 1;
+            for event in page.events() {
+                if event.sequence() != expected_next {
+                    self.mark_needs_rebuild(
+                        &key,
+                        now_unix,
+                        Some((page.revision(), page.content_digest())),
+                    )
+                    .await?;
+                    return Err(FederationError::IncompleteSnapshot {
+                        earliest_available: page.earliest_available(),
+                        expected_next,
+                    });
+                }
+                expected_next = expected_next.saturating_add(1);
+            }
+            complete = page.complete();
+            revision = Some(page.revision().clone());
+            content_digest = page.content_digest().map(str::to_string);
+            if page.events().is_empty() {
+                break;
+            }
+            after = page.events().last().expect("non-empty page").sequence();
+            events.extend(page.events().iter().cloned());
+        }
+        let revision = revision.expect("at least one snapshot page");
+        let tombstones_applied = events
+            .iter()
+            .filter(|event| event.kind().is_tombstone())
+            .count();
+        let applied = events.len();
+        let cursor = self
+            .store
+            .rebuild_staged(
+                &key,
+                &events,
+                &revision,
+                content_digest.as_deref(),
+                now_unix,
+                complete,
+            )
+            .await
+            .map_err(sync_store_error)?;
+        Ok(self.report(
+            &key,
+            false,
+            applied,
+            tombstones_applied,
+            0,
+            cursor_before,
+            cursor.sequence(),
+            Some(revision),
+            if complete && !cursor.needs_rebuild() {
+                CoverageStatus::Complete
+            } else {
+                CoverageStatus::Partial
+            },
+            cursor.needs_rebuild(),
+        ))
     }
 
     /// Authorized rebuild of the staged replica from a full remote
     /// snapshot (after a cursor gap or a stale observation). Replaces
     /// only staged rows; local work and every HEAD stay untouched.
     /// Refused (with purge) when the principal can no longer read.
+    /// Downloads exactly one adapter page; for remotes larger than
+    /// one page use [`SyncService::rebuild_all`]. A cursor the
+    /// remote reports expired is marked for rebuild and propagated
+    /// typed, exactly as on the paged paths.
     pub async fn rebuild(
         &self,
         context: &VerifiedContext,
@@ -253,11 +607,14 @@ impl SyncService {
             .await
             .map_err(sync_store_error)?
             .map_or(0, |cursor| cursor.sequence());
-        let page = self
-            .adapter
-            .fetch_events(&source, ref_name, 0)
-            .await
-            .map_err(FederationError::Provider)?;
+        let page = match self.adapter.fetch_events(&source, ref_name, 0).await {
+            Ok(page) => page,
+            Err(ProviderFailure::CursorExpired { earliest_available }) => {
+                self.mark_cursor_expired(&key, now_unix).await?;
+                return Err(FederationError::CursorExpired { earliest_available });
+            }
+            Err(failure) => return Err(FederationError::Provider(failure)),
+        };
         page.validate()?;
         let tombstones_applied = page
             .events()

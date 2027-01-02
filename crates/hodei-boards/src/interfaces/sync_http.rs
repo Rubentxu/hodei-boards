@@ -207,13 +207,16 @@ async fn sync_page_handler(
         "provider": "hodei-boards",
         "value": format!("seq-{head}"),
     });
+    // A page filled to the limit may have more behind it; only a
+    // short page certifies that the download reached the head.
+    let complete = page.events.len() < limit;
     json_response(
         StatusCode::OK,
         json!({
             "refName": ref_name,
             "afterSequence": after,
             "earliestAvailable": page.earliest_available,
-            "complete": true,
+            "complete": complete,
             "observedAtUnix": now_unix(),
             "revision": revision_value,
             "events": page.events.iter().map(|event| match event.kind() {

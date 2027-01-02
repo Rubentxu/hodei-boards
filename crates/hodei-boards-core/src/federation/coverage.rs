@@ -69,6 +69,10 @@ impl ProviderStatus {
             ProviderFailure::Unavailable => Self::Unavailable,
             ProviderFailure::PermissionDenied => Self::PermissionDenied,
             ProviderFailure::LimitExhausted => Self::LimitExhausted,
+            // The coarse query status has no expired variant; the
+            // read did not succeed. Sync paths keep the typed
+            // `CursorExpired` failure instead of this mapping.
+            ProviderFailure::CursorExpired { .. } => Self::Unavailable,
         }
     }
 
@@ -94,6 +98,14 @@ pub enum ProviderFailure {
     PermissionDenied,
     /// Provider or tenant limit exhausted.
     LimitExhausted,
+    /// The caller's sequence cursor fell out of the retained window
+    /// the remote still holds. Distinct from `Unavailable`: the
+    /// remote answered, and the only honest continuation is a full
+    /// snapshot rebuild, never a blind retry from the stale cursor.
+    CursorExpired {
+        /// First sequence the remote still holds.
+        earliest_available: u64,
+    },
 }
 
 impl ProviderFailure {
@@ -104,13 +116,22 @@ impl ProviderFailure {
             Self::Unavailable => "unavailable",
             Self::PermissionDenied => "permission-denied",
             Self::LimitExhausted => "limit-exhausted",
+            Self::CursorExpired { .. } => "cursor-expired",
         }
     }
 }
 
 impl fmt::Display for ProviderFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+        match self {
+            Self::CursorExpired { earliest_available } => {
+                write!(
+                    f,
+                    "cursor-expired (earliest available {earliest_available})"
+                )
+            }
+            other => f.write_str(other.as_str()),
+        }
     }
 }
 
