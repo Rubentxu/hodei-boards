@@ -616,3 +616,110 @@ fn corrupt_replica_cache_fails_through_general_diagnosis() {
     let check = find_check(&report, "replica.corrupt").expect("corrupt replica check");
     assert_eq!(check.get("status").and_then(Value::as_str), Some("fail"));
 }
+
+/// A project outside the temporary HOME whose tasks directory
+/// has no write bit, with the configured port busy: the
+/// inherited environment texts must reach neither text nor
+/// JSON with the absolute path or the server address, while
+/// the stable codes and next steps are preserved.
+#[cfg(unix)]
+#[test]
+fn readonly_tasks_outside_home_and_busy_port_are_redacted_in_text_and_json() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let base = temporary("redact");
+    let root = project(&base.join("elsewhere").join("proj"), "DoctorProj");
+    let home = base.join("home");
+    std::fs::create_dir_all(&home).expect("home");
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind busy port");
+    let port = listener.local_addr().expect("local addr").port();
+    let config_path = root.join("backlog/config.yml");
+    let mut config_text = std::fs::read_to_string(&config_path).expect("read config");
+    config_text.push_str(&format!("default_port: {port}\n"));
+    std::fs::write(&config_path, config_text).expect("rewrite config with busy port");
+
+    let tasks = root.join("backlog/tasks");
+    std::fs::set_permissions(&tasks, std::fs::Permissions::from_mode(0o555))
+        .expect("make tasks read-only");
+    let config = base.join("client.json");
+    client_config(&config, &root, json!(null));
+    let profiles = base.join("no-profiles.json");
+    let common = [
+        "--config",
+        config.to_str().expect("path"),
+        "--profiles",
+        profiles.to_str().expect("path"),
+        "--cwd",
+        root.to_str().expect("path"),
+    ];
+    let mut json_args = common.to_vec();
+    json_args.push("--json");
+    let json_output = doctor(&root, &home, &json_args, &[]);
+    let text_output = doctor(&root, &home, &common, &[]);
+    std::fs::set_permissions(&tasks, std::fs::Permissions::from_mode(0o755))
+        .expect("restore tasks permissions");
+
+    assert_eq!(json_output.status.code(), Some(1));
+    let report = parse_report(&json_output);
+    let readonly = find_check(&report, "permissions.readonly")
+        .expect("readonly tasks check")
+        .clone();
+    assert_eq!(readonly.get("status").and_then(Value::as_str), Some("fail"));
+    assert_eq!(
+        readonly.get("cause").and_then(Value::as_str),
+        Some("tasks directory <project>/backlog/tasks has no write permission bit")
+    );
+    assert_eq!(
+        readonly.get("action").and_then(Value::as_str),
+        Some("grant write permission on <project>/backlog/tasks")
+    );
+    let busy = find_check(&report, "port.in_use")
+        .expect("busy port check")
+        .clone();
+    assert_eq!(busy.get("status").and_then(Value::as_str), Some("warn"));
+    assert_eq!(
+        busy.get("cause").and_then(Value::as_str),
+        Some("<server> is already in use by another process")
+    );
+    assert_eq!(
+        busy.get("action").and_then(Value::as_str),
+        Some("stop the process using the port or change default_port in the project configuration")
+    );
+
+    let combined = format!(
+        "{}{}{}",
+        stdout_text(&json_output),
+        stderr_text(&json_output),
+        stdout_text(&text_output)
+    );
+    assert!(
+        !combined.contains(&root.display().to_string()),
+        "project path leaked: {combined}"
+    );
+    assert!(
+        !combined.contains(&tasks.display().to_string()),
+        "tasks path leaked: {combined}"
+    );
+    assert!(
+        !combined.contains(&format!("127.0.0.1:{port}")),
+        "server address leaked: {combined}"
+    );
+    assert!(
+        !combined.contains("127.0.0.1:"),
+        "server address leaked: {combined}"
+    );
+
+    let text = stdout_text(&text_output);
+    assert_eq!(text_output.status.code(), Some(1));
+    for needle in [
+        "permissions.readonly",
+        "port.in_use",
+        "tasks directory <project>/backlog/tasks has no write permission bit",
+        "grant write permission on <project>/backlog/tasks",
+        "<server> is already in use by another process",
+        "stop the process using the port or change default_port in the project configuration",
+    ] {
+        assert!(text.contains(needle), "text missing {needle:?}: {text}");
+    }
+}
