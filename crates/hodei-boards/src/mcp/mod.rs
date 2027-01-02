@@ -18,6 +18,7 @@
 //! HDB-145).
 
 pub(crate) mod config;
+pub(crate) mod doctor;
 mod protocol;
 mod resources;
 pub(crate) mod schemas;
@@ -414,6 +415,9 @@ pub(crate) fn serve(server: &mut Server, transport: &mut Transport) -> ExitCode 
 
 /// Starts the MCP server for the launch directory.
 pub(crate) fn run(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) == Some("doctor") {
+        return doctor::run(&args[1..]);
+    }
     if args.first().map(String::as_str) == Some("config") {
         return config::run(&args[1..]);
     }

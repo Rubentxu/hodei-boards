@@ -39,7 +39,7 @@ pub(crate) enum ClientKind {
 }
 
 impl ClientKind {
-    fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "generic" | "claude" | "claude-code" | "claude-desktop" | "cursor" | "windsurf"
             | "zed" | "qwen" | "qwen-code" => Some(Self::Generic),
@@ -51,7 +51,7 @@ impl ClientKind {
 
     /// Top-level JSON key the server entry lives under. Unused for
     /// the TOML dialect beyond naming its document section.
-    fn wrapper_key(self) -> &'static str {
+    pub(crate) fn wrapper_key(self) -> &'static str {
         match self {
             Self::Generic => "mcpServers",
             Self::VsCode => "servers",
@@ -394,11 +394,11 @@ fn validate_server_name(value: &str) -> Result<String, String> {
 /// lives under the user's home or an explicit client config-home
 /// environment variable, never inside a project repository, and
 /// detection reports existence and path only, never file contents.
-struct ProfileCandidate {
-    client: &'static str,
-    path: Option<PathBuf>,
-    dialect: &'static str,
-    support: &'static str,
+pub(crate) struct ProfileCandidate {
+    pub(crate) client: &'static str,
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) dialect: &'static str,
+    pub(crate) support: &'static str,
 }
 
 /// The personal home directory from the environment, if usable.
@@ -411,7 +411,7 @@ fn personal_home() -> Option<PathBuf> {
 /// Lists the personal profile candidates this build knows. VS Code
 /// user settings have an OS-specific location, so that profile is
 /// reported without a path and stays explicit-path only.
-fn detect_profiles() -> Vec<ProfileCandidate> {
+pub(crate) fn detect_profiles() -> Vec<ProfileCandidate> {
     let home = personal_home();
     let join = |base: &Path, rest: &str| base.join(rest);
     let from_home = |rest: &str| home.as_ref().map(|dir| join(dir, rest));

@@ -96,7 +96,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
             "verify-pushes",
         ],
         ["worktree"] => &["cleanup", "inspect", "start"],
-        ["mcp"] => &["config", "start"],
+        ["mcp"] => &["config", "doctor", "start"],
         ["milestone"] => &["add", "archive", "list", "remove", "rename"],
         ["task"] => &[
             "answer",
@@ -223,6 +223,15 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--debug",
             "--workspace-file",
             "--workspace-project",
+        ]),
+        ["mcp", "doctor"] => out.extend([
+            "--client",
+            "--config",
+            "--cwd",
+            "--json",
+            "--name",
+            "--profiles",
+            "--remote-profile",
         ]),
         ["mcp", "config"] => out.extend([
             "--binary",
