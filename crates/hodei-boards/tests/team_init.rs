@@ -221,7 +221,10 @@ fn reset_store_step_state(fixture: &Fixture) {
     state["ready"] = json!(false);
     std::fs::write(
         &path,
-        format!("{}\n", serde_json::to_string_pretty(&state).expect("state json")),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&state).expect("state json")
+        ),
     )
     .expect("rewrite state");
 }
@@ -240,7 +243,10 @@ fn write_lock_owner(fixture: &Fixture, pid: u32, token: &str) {
     });
     std::fs::write(
         dir.join("owner.json"),
-        format!("{}\n", serde_json::to_string_pretty(&owner).expect("owner json")),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&owner).expect("owner json")
+        ),
     )
     .expect("write lock owner");
 }
@@ -266,27 +272,49 @@ fn initial_identity_json(fixture: &Fixture) -> Value {
 fn plan_writes_nothing_and_init_creates_space_project_without_git() {
     let fixture = new_fixture("empty-init");
     std::fs::create_dir_all(&fixture.data_dir).expect("empty data dir");
-    assert!(std::fs::read_dir(&fixture.data_dir).unwrap().next().is_none());
+    assert!(std::fs::read_dir(&fixture.data_dir)
+        .unwrap()
+        .next()
+        .is_none());
 
     let plan_out = run_bin(&fixture.init_args("--plan"));
     let plan_text = String::from_utf8_lossy(&plan_out.stdout);
-    assert!(plan_out.status.success(), "plan on empty dir: {plan_text} {}", String::from_utf8_lossy(&plan_out.stderr));
+    assert!(
+        plan_out.status.success(),
+        "plan on empty dir: {plan_text} {}",
+        String::from_utf8_lossy(&plan_out.stderr)
+    );
     let plan_json: Value = serde_json::from_str(&plan_text).expect("plan json");
     assert_eq!(plan_json["state"], "empty");
     assert_eq!(plan_json["ready"], true);
     assert_eq!(plan_json["recoveryRequired"], false);
     assert!(
-        std::fs::read_dir(&fixture.data_dir).unwrap().next().is_none(),
+        std::fs::read_dir(&fixture.data_dir)
+            .unwrap()
+            .next()
+            .is_none(),
         "plan must not write a byte"
     );
 
     let out = init_bin(&fixture);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "init failed: stdout={stdout} stderr={stderr}");
-    assert!(!stdout.contains(INITIAL_SECRET), "init must never emit the initial secret: {stdout}");
-    assert!(!stdout.contains(ADMIN_SECRET), "init must never emit the admin secret: {stdout}");
-    assert!(!stderr.contains(INITIAL_SECRET), "init stderr leaks no secret: {stderr}");
+    assert!(
+        out.status.success(),
+        "init failed: stdout={stdout} stderr={stderr}"
+    );
+    assert!(
+        !stdout.contains(INITIAL_SECRET),
+        "init must never emit the initial secret: {stdout}"
+    );
+    assert!(
+        !stdout.contains(ADMIN_SECRET),
+        "init must never emit the admin secret: {stdout}"
+    );
+    assert!(
+        !stderr.contains(INITIAL_SECRET),
+        "init stderr leaks no secret: {stderr}"
+    );
     let report: Value = serde_json::from_str(&stdout).expect("init report json");
     assert_eq!(report["state"], "initialized");
     assert_eq!(report["ready"], true);
@@ -294,7 +322,10 @@ fn plan_writes_nothing_and_init_creates_space_project_without_git() {
     // First project corpus exists and Git was never required.
     let config = fixture.data_dir.join("backlog/config.yml");
     assert!(config.is_file(), "backlog/config.yml written");
-    assert!(!fixture.data_dir.join(".git").exists(), "no Git repository created");
+    assert!(
+        !fixture.data_dir.join(".git").exists(),
+        "no Git repository created"
+    );
 
     // One workspace, one source and one project recorded.
     let registry = registry_json(&fixture);
@@ -303,7 +334,10 @@ fn plan_writes_nothing_and_init_creates_space_project_without_git() {
     assert_eq!(registry["source"]["id"], "src-main");
     assert_eq!(registry["projects"].as_array().unwrap().len(), 1);
     assert_eq!(registry["projects"][0]["id"], "primary");
-    assert_eq!(registry["projects"][0]["workspaceHrn"], registry["workspace"]["hrn"]);
+    assert_eq!(
+        registry["projects"][0]["workspaceHrn"],
+        registry["workspace"]["hrn"]
+    );
     assert_eq!(registry["projects"][0]["ownerSource"], "src-main");
 
     // Digests only; the one-use initial secret is separate metadata
@@ -311,11 +345,17 @@ fn plan_writes_nothing_and_init_creates_space_project_without_git() {
     let identities = std::fs::read_to_string(fixture.data_dir.join(".hodei-boards/identities.tsv"))
         .expect("identities");
     assert_eq!(
-        identities.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).count(),
+        identities
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.is_empty())
+            .count(),
         1,
         "durable identities hold only the admin row: {identities}"
     );
-    assert!(!identities.contains(&digest(INITIAL_SECRET)), "initial digest is not durable: {identities}");
+    assert!(
+        !identities.contains(&digest(INITIAL_SECRET)),
+        "initial digest is not durable: {identities}"
+    );
     assert!(identities.contains(&digest(ADMIN_SECRET)));
     assert!(!identities.contains(INITIAL_SECRET));
     assert!(!identities.contains(ADMIN_SECRET));
@@ -370,9 +410,19 @@ fn two_concurrent_starts_create_single_identity_and_single_source() {
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .collect();
-    assert_eq!(rows.len(), 1, "exactly one durable admin row; initial is one-use metadata: {rows:?}");
-    assert_eq!(rows.iter().filter(|row| row.contains("\tadmin\t")).count(), 1);
-    assert_eq!(rows.iter().filter(|row| row.contains("\tuser\t")).count(), 0);
+    assert_eq!(
+        rows.len(),
+        1,
+        "exactly one durable admin row; initial is one-use metadata: {rows:?}"
+    );
+    assert_eq!(
+        rows.iter().filter(|row| row.contains("\tadmin\t")).count(),
+        1
+    );
+    assert_eq!(
+        rows.iter().filter(|row| row.contains("\tuser\t")).count(),
+        0
+    );
     assert!(!identities.contains(&digest(INITIAL_SECRET)));
     let state = state_json(&fixture);
     assert_eq!(state["ready"], true);
@@ -380,7 +430,10 @@ fn two_concurrent_starts_create_single_identity_and_single_source() {
     assert_eq!(steps.len(), 4);
     let mut unique = std::collections::BTreeSet::new();
     for step in steps {
-        assert!(unique.insert(step.as_str().unwrap().to_string()), "duplicate step {step}");
+        assert!(
+            unique.insert(step.as_str().unwrap().to_string()),
+            "duplicate step {step}"
+        );
     }
 }
 
@@ -397,14 +450,19 @@ fn interrupt_after_each_step_resumes_without_reemitting_credentials() {
             let report = execute_until(&config, Some(halt)).expect("first pass");
             assert_eq!(report.state, "interrupted", "halt after {halt}");
             assert!(!report.ready);
-            assert!(!fixture.data_dir.join(".hodei-boards/identities.tsv").exists());
+            assert!(!fixture
+                .data_dir
+                .join(".hodei-boards/identities.tsv")
+                .exists());
             (report, None)
         } else {
             let report = execute_until(&config, Some(halt)).expect("first pass");
             assert_eq!(report.state, "interrupted", "halt after {halt}");
             assert!(!report.ready);
-            let identities = std::fs::read(fixture.data_dir.join(".hodei-boards/identities.tsv")).ok();
-            let initial = std::fs::read(fixture.data_dir.join(".hodei-boards/initial-identity.json")).ok();
+            let identities =
+                std::fs::read(fixture.data_dir.join(".hodei-boards/identities.tsv")).ok();
+            let initial =
+                std::fs::read(fixture.data_dir.join(".hodei-boards/initial-identity.json")).ok();
             (report, Some((identities, initial)))
         };
         assert!(!first.ready);
@@ -412,9 +470,16 @@ fn interrupt_after_each_step_resumes_without_reemitting_credentials() {
         let second = execute_until(&config, None).expect("resume pass");
         assert_eq!(second.state, "initialized", "resume after {halt}");
         assert!(second.ready);
-        assert!(second.steps.iter().all(|step| step.outcome == "already-done" || step.outcome == "executed"));
+        assert!(second
+            .steps
+            .iter()
+            .all(|step| step.outcome == "already-done" || step.outcome == "executed"));
         for step in second.steps.iter().filter(|step| step.id <= halt) {
-            assert_eq!(step.outcome, "already-done", "step {} must not rerun: {step:?}", step.id);
+            assert_eq!(
+                step.outcome, "already-done",
+                "step {} must not rerun: {step:?}",
+                step.id
+            );
         }
         if let Some((identities, initial)) = artifacts_before {
             if let Some(identities) = identities {
@@ -426,7 +491,8 @@ fn interrupt_after_each_step_resumes_without_reemitting_credentials() {
             }
             if let Some(initial) = initial {
                 assert_eq!(
-                    std::fs::read(fixture.data_dir.join(".hodei-boards/initial-identity.json")).ok(),
+                    std::fs::read(fixture.data_dir.join(".hodei-boards/initial-identity.json"))
+                        .ok(),
                     Some(initial),
                     "resume must not re-issue one-use metadata after {halt}"
                 );
@@ -442,7 +508,10 @@ fn interrupt_after_each_step_resumes_without_reemitting_credentials() {
             ".hodei-boards/initial-identity.json",
         ] {
             let text = std::fs::read_to_string(fixture.data_dir.join(path)).expect(path);
-            assert!(!text.contains(INITIAL_SECRET), "{path} leaks initial secret");
+            assert!(
+                !text.contains(INITIAL_SECRET),
+                "{path} leaks initial secret"
+            );
             assert!(!text.contains(ADMIN_SECRET), "{path} leaks admin secret");
         }
     }
@@ -469,20 +538,32 @@ fn unknown_or_foreign_partial_volume_requires_explicit_recovery() {
     let out = init_bin(&foreign);
     assert!(!out.status.success(), "foreign backlog must refuse");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("recovery"), "names explicit recovery: {stderr}");
+    assert!(
+        stderr.contains("recovery"),
+        "names explicit recovery: {stderr}"
+    );
     assert_eq!(
         std::fs::read_to_string(foreign.data_dir.join("backlog/sentinel.txt")).unwrap(),
         "keep me\n"
     );
-    assert!(!foreign.data_dir.join(".hodei-boards").exists(), "no state written");
+    assert!(
+        !foreign.data_dir.join(".hodei-boards").exists(),
+        "no state written"
+    );
 
     // Unknown managed state directory.
     let unknown = new_fixture("unknown-state");
-    write_text(&unknown.data_dir.join(".hodei-boards/foreign.txt"), "foreign\n");
+    write_text(
+        &unknown.data_dir.join(".hodei-boards/foreign.txt"),
+        "foreign\n",
+    );
     let out = init_bin(&unknown);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("recovery"), "unknown state names recovery: {stderr}");
+    assert!(
+        stderr.contains("recovery"),
+        "unknown state names recovery: {stderr}"
+    );
     assert_eq!(
         std::fs::read_to_string(unknown.data_dir.join(".hodei-boards/foreign.txt")).unwrap(),
         "foreign\n"
@@ -502,13 +583,17 @@ fn unknown_or_foreign_partial_volume_requires_explicit_recovery() {
     let error = execute_until(&config, None).expect_err("changed secret must refuse");
     assert!(error.recovery_required(), "typed recovery: {error}");
     assert!(error.to_string().contains("recovery"));
-    assert!(!changed.data_dir.join(".hodei-boards/identities.tsv").exists());
+    assert!(!changed
+        .data_dir
+        .join(".hodei-boards/identities.tsv")
+        .exists());
 
     // Different account/source on the same volume: refuses untouched.
     let mismatch = new_fixture("mismatch-source");
     let mut config = mismatch.config();
     execute_until(&config, None).expect("init");
-    let registry_before = std::fs::read(mismatch.data_dir.join(".hodei-boards/registry.json")).unwrap();
+    let registry_before =
+        std::fs::read(mismatch.data_dir.join(".hodei-boards/registry.json")).unwrap();
     config.source = "other-source".to_string();
     let error = execute_until(&config, None).expect_err("different source must refuse");
     assert!(error.recovery_required());
@@ -561,7 +646,11 @@ fn start_server(
         "--admin-port".to_string(),
         admin_port.to_string(),
         "--audit-file".to_string(),
-        fixture.root.join("audit.jsonl").to_string_lossy().into_owned(),
+        fixture
+            .root
+            .join("audit.jsonl")
+            .to_string_lossy()
+            .into_owned(),
     ];
     for (flag, value) in extra {
         args.push(flag.to_string());
@@ -598,7 +687,11 @@ fn start_explicit_server(
         "--admin-port".to_string(),
         admin_port.to_string(),
         "--audit-file".to_string(),
-        fixture.root.join("audit-explicit.jsonl").to_string_lossy().into_owned(),
+        fixture
+            .root
+            .join("audit-explicit.jsonl")
+            .to_string_lossy()
+            .into_owned(),
     ]);
     for (flag, value) in extra {
         args.push(flag.to_string());
@@ -627,12 +720,7 @@ async fn connect_retry(addr: SocketAddr) -> tokio::net::TcpStream {
     panic!("listener {addr} never accepted");
 }
 
-async fn https_get(
-    addr: SocketAddr,
-    cert_pem: &str,
-    path: &str,
-    token: Option<&str>,
-) -> String {
+async fn https_get(addr: SocketAddr, cert_pem: &str, path: &str, token: Option<&str>) -> String {
     let mut roots = rustls::RootCertStore::empty();
     let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::Cursor::new(cert_pem.as_bytes()))
         .collect::<Result<Vec<_>, _>>()
@@ -652,7 +740,9 @@ async fn https_get(
         request.push_str(&format!("authorization: Bearer {token}\r\n"));
     }
     request.push_str("\r\n");
-    tls.write_all(request.as_bytes()).await.expect("write request");
+    tls.write_all(request.as_bytes())
+        .await
+        .expect("write request");
     let mut response = String::new();
     let _ = tls.read_to_string(&mut response).await;
     response
@@ -665,14 +755,19 @@ async fn http_get(addr: SocketAddr, path: &str, token: Option<&str>) -> String {
         request.push_str(&format!("authorization: Bearer {token}\r\n"));
     }
     request.push_str("\r\n");
-    stream.write_all(request.as_bytes()).await.expect("write request");
+    stream
+        .write_all(request.as_bytes())
+        .await
+        .expect("write request");
     let mut response = Vec::new();
     let _ = stream.read_to_end(&mut response).await;
     String::from_utf8_lossy(&response).to_string()
 }
 
 async fn plain_http_against(addr: SocketAddr) -> String {
-    let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect tls port");
+    let mut stream = tokio::net::TcpStream::connect(addr)
+        .await
+        .expect("connect tls port");
     let request = "GET /healthz HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n\r\n";
     let _ = stream.write_all(request.as_bytes()).await;
     let mut response = Vec::new();
@@ -684,7 +779,11 @@ async fn plain_http_against(addr: SocketAddr) -> String {
 async fn managed_server_enforces_tls_local_admin_default_deny_and_one_use_secret() {
     let fixture = new_fixture("managed-serve");
     let out = init_bin(&fixture);
-    assert!(out.status.success(), "init failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let cert_pem = std::fs::read_to_string(&fixture.cert).expect("cert pem");
 
     // Non-loopback administration is refused before serving.
@@ -718,17 +817,26 @@ async fn managed_server_enforces_tls_local_admin_default_deny_and_one_use_secret
     let health = https_get(public_addr, &cert_pem, "/healthz", None).await;
     assert!(health.starts_with("HTTP/1.1 200"), "TLS healthz: {health}");
     let plain = plain_http_against(public_addr).await;
-    assert!(!plain.starts_with("HTTP/1.1 200"), "plain HTTP must not answer: {plain}");
+    assert!(
+        !plain.starts_with("HTTP/1.1 200"),
+        "plain HTTP must not answer: {plain}"
+    );
 
     // First use of the one-use initial secret succeeds and is consumed.
     let first = https_get(public_addr, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
-    assert!(first.starts_with("HTTP/1.1 200"), "first initial use: {first}");
+    assert!(
+        first.starts_with("HTTP/1.1 200"),
+        "first initial use: {first}"
+    );
     let used = initial_identity_json(&fixture);
     assert!(used["usedAtUnix"].is_u64(), "consumption persisted: {used}");
 
     // Second use is refused.
     let second = https_get(public_addr, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
-    assert!(second.starts_with("HTTP/1.1 401"), "second initial use refused: {second}");
+    assert!(
+        second.starts_with("HTTP/1.1 401"),
+        "second initial use refused: {second}"
+    );
     // Admin token is not a public user credential.
     let admin_public = https_get(public_addr, &cert_pem, "/api/tasks", Some(ADMIN_SECRET)).await;
     assert!(
@@ -738,19 +846,34 @@ async fn managed_server_enforces_tls_local_admin_default_deny_and_one_use_secret
     // Local administration lives on loopback only and its
     // credential-gated diagnostics answers only to the admin digest.
     let admin_probe = http_get(admin_addr, "/admin/healthz", None).await;
-    assert!(admin_probe.starts_with("HTTP/1.1 200"), "loopback admin probe: {admin_probe}");
+    assert!(
+        admin_probe.starts_with("HTTP/1.1 200"),
+        "loopback admin probe: {admin_probe}"
+    );
     let admin_ok = http_get(admin_addr, "/admin/diagnostics", Some(ADMIN_SECRET)).await;
-    assert!(admin_ok.starts_with("HTTP/1.1 200"), "admin diagnostics: {admin_ok}");
+    assert!(
+        admin_ok.starts_with("HTTP/1.1 200"),
+        "admin diagnostics: {admin_ok}"
+    );
     let admin_anonymous = http_get(admin_addr, "/admin/diagnostics", None).await;
-    assert!(admin_anonymous.starts_with("HTTP/1.1 401"), "admin anonymous: {admin_anonymous}");
+    assert!(
+        admin_anonymous.starts_with("HTTP/1.1 401"),
+        "admin anonymous: {admin_anonymous}"
+    );
     let admin_user = http_get(admin_addr, "/admin/diagnostics", Some(INITIAL_SECRET)).await;
-    assert!(admin_user.starts_with("HTTP/1.1 401"), "user token is not admin: {admin_user}");
+    assert!(
+        admin_user.starts_with("HTTP/1.1 401"),
+        "user token is not admin: {admin_user}"
+    );
 
     // Restart: consumption persists across processes.
     drop(guard);
     let (guard2, public2, _admin2) = start_server(&fixture, &[]);
     let health2 = https_get(public2, &cert_pem, "/healthz", None).await;
-    assert!(health2.starts_with("HTTP/1.1 200"), "restarted healthz: {health2}");
+    assert!(
+        health2.starts_with("HTTP/1.1 200"),
+        "restarted healthz: {health2}"
+    );
     let after_restart = https_get(public2, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
     assert!(
         after_restart.starts_with("HTTP/1.1 401"),
@@ -761,11 +884,18 @@ async fn managed_server_enforces_tls_local_admin_default_deny_and_one_use_secret
     // Repeating the install does not reopen the consumed access.
     let used_before = initial_identity_json(&fixture)["usedAtUnix"].clone();
     let resume = init_bin(&fixture);
-    assert!(resume.status.success(), "idempotent reinstall failed: {}", String::from_utf8_lossy(&resume.stderr));
+    assert!(
+        resume.status.success(),
+        "idempotent reinstall failed: {}",
+        String::from_utf8_lossy(&resume.stderr)
+    );
     assert_eq!(initial_identity_json(&fixture)["usedAtUnix"], used_before);
     let (guard3, public3, _admin3) = start_server(&fixture, &[]);
     let health3 = https_get(public3, &cert_pem, "/healthz", None).await;
-    assert!(health3.starts_with("HTTP/1.1 200"), "third healthz: {health3}");
+    assert!(
+        health3.starts_with("HTTP/1.1 200"),
+        "third healthz: {health3}"
+    );
     let reopened = https_get(public3, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
     assert!(
         reopened.starts_with("HTTP/1.1 401"),
@@ -810,7 +940,10 @@ async fn minimal_policy_denies_principals_other_than_the_initial_owner() {
     );
     // The permitted initial owner still reads once.
     let owner = https_get(public_addr, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
-    assert!(owner.starts_with("HTTP/1.1 200"), "initial owner permitted: {owner}");
+    assert!(
+        owner.starts_with("HTTP/1.1 200"),
+        "initial owner permitted: {owner}"
+    );
     drop(guard);
 }
 
@@ -847,9 +980,15 @@ async fn explicit_mode_enforces_one_use_initial_secret_and_keeps_durable_users()
     let cert_pem = std::fs::read_to_string(&fixture.cert).expect("cert pem");
     let (guard, public_addr, _admin) = start_explicit_server(&fixture, &[]);
     let health = https_get(public_addr, &cert_pem, "/healthz", None).await;
-    assert!(health.starts_with("HTTP/1.1 200"), "explicit healthz: {health}");
+    assert!(
+        health.starts_with("HTTP/1.1 200"),
+        "explicit healthz: {health}"
+    );
     let first = https_get(public_addr, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
-    assert!(first.starts_with("HTTP/1.1 200"), "explicit first initial use: {first}");
+    assert!(
+        first.starts_with("HTTP/1.1 200"),
+        "explicit first initial use: {first}"
+    );
     let second = https_get(public_addr, &cert_pem, "/api/tasks", Some(INITIAL_SECRET)).await;
     assert!(
         second.starts_with("HTTP/1.1 401"),
@@ -870,9 +1009,21 @@ async fn explicit_mode_enforces_one_use_initial_secret_and_keeps_durable_users()
     let consumed_cert = std::fs::read_to_string(&consumed.cert).expect("cert pem");
     let (guard, public_addr, _admin) = start_server(&consumed, &[]);
     let health = https_get(public_addr, &consumed_cert, "/healthz", None).await;
-    assert!(health.starts_with("HTTP/1.1 200"), "managed healthz: {health}");
-    let first = https_get(public_addr, &consumed_cert, "/api/tasks", Some(INITIAL_SECRET)).await;
-    assert!(first.starts_with("HTTP/1.1 200"), "managed first initial use: {first}");
+    assert!(
+        health.starts_with("HTTP/1.1 200"),
+        "managed healthz: {health}"
+    );
+    let first = https_get(
+        public_addr,
+        &consumed_cert,
+        "/api/tasks",
+        Some(INITIAL_SECRET),
+    )
+    .await;
+    assert!(
+        first.starts_with("HTTP/1.1 200"),
+        "managed first initial use: {first}"
+    );
     assert!(
         initial_identity_json(&consumed)["usedAtUnix"].is_u64(),
         "managed use persists consumption"
@@ -884,12 +1035,24 @@ async fn explicit_mode_enforces_one_use_initial_secret_and_keeps_durable_users()
         health.starts_with("HTTP/1.1 200"),
         "explicit healthz over consumed volume: {health}"
     );
-    let rejected = https_get(public_addr, &consumed_cert, "/api/tasks", Some(INITIAL_SECRET)).await;
+    let rejected = https_get(
+        public_addr,
+        &consumed_cert,
+        "/api/tasks",
+        Some(INITIAL_SECRET),
+    )
+    .await;
     assert!(
         rejected.starts_with("HTTP/1.1 401"),
         "explicit mode over consumed managed volume must reject initial secret: {rejected}"
     );
-    let durable = https_get(public_addr, &consumed_cert, "/api/tasks", Some(DURABLE_SECRET)).await;
+    let durable = https_get(
+        public_addr,
+        &consumed_cert,
+        "/api/tasks",
+        Some(DURABLE_SECRET),
+    )
+    .await;
     assert!(
         durable.starts_with("HTTP/1.1 200"),
         "durable credential works on explicit mode: {durable}"
@@ -906,13 +1069,28 @@ async fn explicit_mode_enforces_one_use_initial_secret_and_keeps_durable_users()
     let expired_cert = std::fs::read_to_string(&expired.cert).expect("cert pem");
     let (guard, public_addr, _admin) = start_explicit_server(&expired, &[]);
     let health = https_get(public_addr, &expired_cert, "/healthz", None).await;
-    assert!(health.starts_with("HTTP/1.1 200"), "expired explicit healthz: {health}");
-    let rejected = https_get(public_addr, &expired_cert, "/api/tasks", Some(INITIAL_SECRET)).await;
+    assert!(
+        health.starts_with("HTTP/1.1 200"),
+        "expired explicit healthz: {health}"
+    );
+    let rejected = https_get(
+        public_addr,
+        &expired_cert,
+        "/api/tasks",
+        Some(INITIAL_SECRET),
+    )
+    .await;
     assert!(
         rejected.starts_with("HTTP/1.1 401"),
         "explicit mode must reject an expired initial secret: {rejected}"
     );
-    let durable = https_get(public_addr, &expired_cert, "/api/tasks", Some(DURABLE_SECRET)).await;
+    let durable = https_get(
+        public_addr,
+        &expired_cert,
+        "/api/tasks",
+        Some(DURABLE_SECRET),
+    )
+    .await;
     assert!(
         durable.starts_with("HTTP/1.1 200"),
         "durable credential works when initial expired: {durable}"
@@ -943,8 +1121,8 @@ async fn explicit_mode_enforces_one_use_initial_secret_and_keeps_durable_users()
             revision.to_string(),
         ]
     };
-    let error = parse_args(&managed_args("other-rev"))
-        .expect_err("conflicting policy revision must fail");
+    let error =
+        parse_args(&managed_args("other-rev")).expect_err("conflicting policy revision must fail");
     assert!(
         error.contains("--policy-revision 'other-rev' conflicts with managed state 'team-1'"),
         "conflict error: {error}"
@@ -1017,7 +1195,9 @@ async fn mcp_explicit_mode_enforces_initial_one_use_and_expiry() {
         "second MCP use of the initial secret must be 401: {body}"
     );
     assert!(
-        receipts.iter().any(|entry| entry["outcome"] == "credential_used"),
+        receipts
+            .iter()
+            .any(|entry| entry["outcome"] == "credential_used"),
         "MCP receipt records credential_used: {receipts:?}"
     );
     let (status, body, _receipts) = mcp_post_initialize(&fixture, DURABLE_SECRET, "durable").await;
@@ -1040,10 +1220,13 @@ async fn mcp_explicit_mode_enforces_initial_one_use_and_expiry() {
         "expired initial secret on MCP must be 401: {body}"
     );
     assert!(
-        receipts.iter().any(|entry| entry["outcome"] == "credential_expired"),
+        receipts
+            .iter()
+            .any(|entry| entry["outcome"] == "credential_expired"),
         "MCP receipt records credential_expired: {receipts:?}"
     );
-    let (status, body, _receipts) = mcp_post_initialize(&expired, DURABLE_SECRET, "durable-expired").await;
+    let (status, body, _receipts) =
+        mcp_post_initialize(&expired, DURABLE_SECRET, "durable-expired").await;
     assert_eq!(
         status,
         StatusCode::OK,
@@ -1101,10 +1284,9 @@ fn live_foreign_lock_is_not_removed_and_recovers_when_owner_dies() {
         init.try_wait().expect("poll init").is_none(),
         "init must wait for a live foreign lock"
     );
-    let owner_text = std::fs::read_to_string(
-        fixture.data_dir.join(".hodei-boards-init.lock/owner.json"),
-    )
-    .expect("foreign lock owner still present");
+    let owner_text =
+        std::fs::read_to_string(fixture.data_dir.join(".hodei-boards-init.lock/owner.json"))
+            .expect("foreign lock owner still present");
     let owner: Value = serde_json::from_str(&owner_text).expect("owner json");
     assert_eq!(
         owner["token"], "foreign-live-token",
@@ -1142,7 +1324,10 @@ fn resumes_cut_inside_store_step_when_owned_and_rejects_foreign_partial() {
     let resumed = execute_until(&config, None).expect("resume empty partial backlog");
     assert!(resumed.ready);
     assert!(backlog.join("config.yml").is_file());
-    assert!(empty_partial.data_dir.join(".hodei-boards/registry.json").is_file());
+    assert!(empty_partial
+        .data_dir
+        .join(".hodei-boards/registry.json")
+        .is_file());
 
     // Valid backlog corpus without registry manifest.
     let missing_registry = new_fixture("store-missing-registry");
@@ -1150,25 +1335,49 @@ fn resumes_cut_inside_store_step_when_owned_and_rejects_foreign_partial() {
     let first = execute_until(&config, Some(InitStep::Store)).expect("halt after store");
     assert_eq!(first.state, "interrupted");
     reset_store_step_state(&missing_registry);
-    std::fs::remove_file(missing_registry.data_dir.join(".hodei-boards/registry.json"))
-        .expect("remove registry");
+    std::fs::remove_file(
+        missing_registry
+            .data_dir
+            .join(".hodei-boards/registry.json"),
+    )
+    .expect("remove registry");
     let resumed = execute_until(&config, None).expect("resume missing registry");
     assert!(resumed.ready);
-    assert!(missing_registry.data_dir.join(".hodei-boards/registry.json").is_file());
-    let identities_before = std::fs::read(missing_registry.data_dir.join(".hodei-boards/identities.tsv"))
-        .expect("identities");
-    let initial_before = std::fs::read(missing_registry.data_dir.join(".hodei-boards/initial-identity.json"))
-        .expect("initial metadata");
+    assert!(missing_registry
+        .data_dir
+        .join(".hodei-boards/registry.json")
+        .is_file());
+    let identities_before = std::fs::read(
+        missing_registry
+            .data_dir
+            .join(".hodei-boards/identities.tsv"),
+    )
+    .expect("identities");
+    let initial_before = std::fs::read(
+        missing_registry
+            .data_dir
+            .join(".hodei-boards/initial-identity.json"),
+    )
+    .expect("initial metadata");
     let again = execute_until(&config, None).expect("idempotent resume");
     assert!(again.ready);
     assert_eq!(
-        std::fs::read(missing_registry.data_dir.join(".hodei-boards/identities.tsv")).expect("identities"),
+        std::fs::read(
+            missing_registry
+                .data_dir
+                .join(".hodei-boards/identities.tsv")
+        )
+        .expect("identities"),
         identities_before,
         "resume must not rewrite durable identities"
     );
     assert_eq!(
-        std::fs::read(missing_registry.data_dir.join(".hodei-boards/initial-identity.json"))
-            .expect("initial metadata"),
+        std::fs::read(
+            missing_registry
+                .data_dir
+                .join(".hodei-boards/initial-identity.json")
+        )
+        .expect("initial metadata"),
         initial_before,
         "resume must not reissue one-use metadata"
     );

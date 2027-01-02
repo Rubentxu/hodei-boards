@@ -74,7 +74,7 @@ use serde::{Deserialize, Serialize};
 
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::project::{initialize_project, InitOptions, ProjectContext};
-use hodei_boards_core::{HRN_BACKLOG_SOURCE_TYPE, HRN_SERVICE, SourceId};
+use hodei_boards_core::{SourceId, HRN_BACKLOG_SOURCE_TYPE, HRN_SERVICE};
 use hodei_hrn::Hrn;
 
 use crate::authz::{DEFAULT_PARTITION, DEFAULT_REGION};
@@ -365,8 +365,12 @@ pub struct InitialIdentityGate {
 impl InitialIdentityGate {
     /// Loads and validates the runtime metadata file.
     pub fn load(path: &Path) -> Result<Self, String> {
-        let text = fs::read_to_string(path)
-            .map_err(|error| format!("cannot read initial identity state {}: {error}", path.display()))?;
+        let text = fs::read_to_string(path).map_err(|error| {
+            format!(
+                "cannot read initial identity state {}: {error}",
+                path.display()
+            )
+        })?;
         let state: InitialIdentityState = serde_json::from_str(&text)
             .map_err(|_| "initial identity state is malformed".to_string())?;
         validate_initial_state(&state)?;
@@ -415,7 +419,9 @@ impl InitialIdentityGate {
     /// failure fails closed.
     pub fn check_and_consume(&self, digest: &str, now_unix: u64) -> InitialGateOutcome {
         let Ok(mut state) = self.state.lock() else {
-            return InitialGateOutcome::Unavailable("initial identity gate lock poisoned".to_string());
+            return InitialGateOutcome::Unavailable(
+                "initial identity gate lock poisoned".to_string(),
+            );
         };
         if !constant_time_eq(state.token_digest.as_bytes(), digest.as_bytes()) {
             return InitialGateOutcome::NotInitial;
@@ -600,7 +606,9 @@ fn initial_subject(account: &str) -> Result<String, InitError> {
         "owner",
     )
     .map(|hrn| hrn.canonical())
-    .map_err(|error| InitError::InvalidConfig(format!("invalid account for initial subject: {error}")))
+    .map_err(|error| {
+        InitError::InvalidConfig(format!("invalid account for initial subject: {error}"))
+    })
 }
 
 fn admin_subject(account: &str) -> Result<String, InitError> {
@@ -613,7 +621,9 @@ fn admin_subject(account: &str) -> Result<String, InitError> {
         "admin",
     )
     .map(|hrn| hrn.canonical())
-    .map_err(|error| InitError::InvalidConfig(format!("invalid account for admin subject: {error}")))
+    .map_err(|error| {
+        InitError::InvalidConfig(format!("invalid account for admin subject: {error}"))
+    })
 }
 
 fn workspace_and_project_records(
@@ -660,7 +670,9 @@ fn workspace_and_project_records(
     )
     .map_err(|error| InitError::InvalidConfig(format!("invalid project: {error}")))?
     .with_workspace(&workspace)
-    .map_err(|error| InitError::InvalidConfig(format!("cannot attach project to workspace: {error}")))?;
+    .map_err(|error| {
+        InitError::InvalidConfig(format!("cannot attach project to workspace: {error}"))
+    })?;
     let workspace_record = WorkspaceRecord {
         slug: config.workspace.clone(),
         name: config.workspace_name.clone(),
@@ -741,7 +753,10 @@ const KNOWN_STATE_FILES: [&str; 5] = [
     INITIAL_IDENTITY_FILE_NAME,
 ];
 
-fn expected_state(config: &InitConfig, material: &IdentityMaterial) -> Result<InitState, InitError> {
+fn expected_state(
+    config: &InitConfig,
+    material: &IdentityMaterial,
+) -> Result<InitState, InitError> {
     let (workspace, source, project) = workspace_and_project_records(config)?;
     Ok(InitState {
         schema_version: INIT_SCHEMA_VERSION,
@@ -800,7 +815,8 @@ fn inspect_layout(data_dir: &Path, expected: &InitState) -> Layout {
     for entry in entries {
         let Ok(entry) = entry else {
             return Layout::Blocked {
-                detail: "cannot inspect data directory entries; explicit recovery required".to_string(),
+                detail: "cannot inspect data directory entries; explicit recovery required"
+                    .to_string(),
             };
         };
         let name = entry.file_name().to_string_lossy().to_string();
@@ -883,7 +899,8 @@ fn inspect_layout(data_dir: &Path, expected: &InitState) -> Layout {
         .all(|step| state.completed_steps.contains(step));
     if state.ready != complete {
         return Layout::Blocked {
-            detail: "managed state has inconsistent readiness; explicit recovery required".to_string(),
+            detail: "managed state has inconsistent readiness; explicit recovery required"
+                .to_string(),
         };
     }
     if complete {
@@ -895,8 +912,7 @@ fn inspect_layout(data_dir: &Path, expected: &InitState) -> Layout {
 
 fn expected_policy(state: &InitState) -> String {
     use crate::hosted::{
-        ACTION_READ_DECISION, ACTION_READ_DOCUMENT, ACTION_WRITE_DECISION,
-        ACTION_WRITE_DOCUMENT,
+        ACTION_READ_DECISION, ACTION_READ_DOCUMENT, ACTION_WRITE_DECISION, ACTION_WRITE_DOCUMENT,
     };
     let actions = [
         crate::authz::ACTION_READ_SOURCE,
@@ -960,9 +976,9 @@ fn serialize_json<T: Serialize>(value: &T, what: &str) -> Result<String, InitErr
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), InitError> {
-    let parent = path.parent().ok_or_else(|| {
-        InitError::Io(format!("path {} has no parent directory", path.display()))
-    })?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| InitError::Io(format!("path {} has no parent directory", path.display())))?;
     fs::create_dir_all(parent)
         .map_err(|error| InitError::Io(format!("cannot create {}: {error}", parent.display())))?;
     let name = path
@@ -970,10 +986,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), InitError> {
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| "file".to_string());
     let suffix = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let temp = parent.join(format!(
-        ".{name}.tmp.{}.{suffix}",
-        std::process::id()
-    ));
+    let temp = parent.join(format!(".{name}.tmp.{}.{suffix}", std::process::id()));
     {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
@@ -1057,12 +1070,7 @@ fn process_is_alive(pid: u32) -> bool {
 }
 
 fn path_age(path: &Path) -> Option<Duration> {
-    fs::metadata(path)
-        .ok()?
-        .modified()
-        .ok()?
-        .elapsed()
-        .ok()
+    fs::metadata(path).ok()?.modified().ok()?.elapsed().ok()
 }
 
 fn lock_is_stale(path: &Path) -> bool {
@@ -1122,7 +1130,8 @@ fn try_reap_stale(data_dir: &Path, lock_path: &Path) -> bool {
             removed
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            if path_age(&reaper).is_some_and(|age| age > Duration::from_millis(LOCK_REAPER_STALE_MS))
+            if path_age(&reaper)
+                .is_some_and(|age| age > Duration::from_millis(LOCK_REAPER_STALE_MS))
             {
                 let _ = fs::remove_dir_all(&reaper);
             }
@@ -1273,7 +1282,14 @@ fn backlog_directory_is_pristine_partial(dir: &Path) -> bool {
     }
     check(
         dir,
-        &["archive", "decisions", "docs", "drafts", "milestones", "tasks"],
+        &[
+            "archive",
+            "decisions",
+            "docs",
+            "drafts",
+            "milestones",
+            "tasks",
+        ],
     )
 }
 
@@ -1321,13 +1337,11 @@ fn ensure_store(
         // Re-running the idempotent layout initializer over a pristine
         // partial tree is safe: it only creates missing directories and
         // writes the configuration file.
-        initialize_project(&config.data_dir, &init_project_options(state)).map_err(|error| {
-            InitError::Io(format!("cannot initialize project corpus: {error}"))
-        })?;
+        initialize_project(&config.data_dir, &init_project_options(state))
+            .map_err(|error| InitError::Io(format!("cannot initialize project corpus: {error}")))?;
     } else if execute {
-        initialize_project(&config.data_dir, &init_project_options(state)).map_err(|error| {
-            InitError::Io(format!("cannot initialize project corpus: {error}"))
-        })?;
+        initialize_project(&config.data_dir, &init_project_options(state))
+            .map_err(|error| InitError::Io(format!("cannot initialize project corpus: {error}")))?;
     } else {
         return Err(InitError::RecoveryRequired(
             "managed project corpus is missing; explicit recovery required".to_string(),
@@ -1540,7 +1554,6 @@ fn load_state_file(data_dir: &Path) -> Result<InitState, InitError> {
 pub fn plan(config: &InitConfig) -> PlanReport {
     let mut checks = Vec::new();
     let mut steps = Vec::new();
-    let mut recovery_required = false;
 
     let records = workspace_and_project_records(config);
     match &records {
@@ -1609,7 +1622,6 @@ pub fn plan(config: &InitConfig) -> PlanReport {
 
     match inspect_layout(&config.data_dir, &expected) {
         Layout::Blocked { detail } => {
-            recovery_required = true;
             checks.push(CheckReport {
                 id: "layout".to_string(),
                 status: "blocked".to_string(),
@@ -1894,7 +1906,7 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 .cloned()
                 .ok_or_else(|| format!("option '{flag}' requires a value"))
         };
-        let mut required_value = |take: &mut dyn FnMut() -> Result<String, String>| match take() {
+        let required_value = |take: &mut dyn FnMut() -> Result<String, String>| match take() {
             Ok(value) => Ok(value),
             Err(message) => Err(init_usage_error(&message)),
         };
@@ -2038,11 +2050,17 @@ fn render_plan(report: &PlanReport) -> String {
     out.push_str(&format!("recoveryRequired: {}\n", report.recovery_required));
     out.push_str("checks:\n");
     for check in &report.checks {
-        out.push_str(&format!("  - {}: {} ({})\n", check.id, check.status, check.detail));
+        out.push_str(&format!(
+            "  - {}: {} ({})\n",
+            check.id, check.status, check.detail
+        ));
     }
     out.push_str("steps:\n");
     for step in &report.steps {
-        out.push_str(&format!("  - {}: {} ({})\n", step.id, step.status, step.detail));
+        out.push_str(&format!(
+            "  - {}: {} ({})\n",
+            step.id, step.status, step.detail
+        ));
     }
     out
 }
@@ -2053,7 +2071,10 @@ fn render_report(report: &InitReport) -> String {
     out.push_str(&format!("ready: {}\n", report.ready));
     out.push_str("steps:\n");
     for step in &report.steps {
-        out.push_str(&format!("  - {}: {} ({})\n", step.id, step.outcome, step.detail));
+        out.push_str(&format!(
+            "  - {}: {} ({})\n",
+            step.id, step.outcome, step.detail
+        ));
     }
     out
 }
@@ -2108,4 +2129,3 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 }
-
