@@ -264,11 +264,10 @@ async fn handle_request(shared: &Arc<Shared>, request: &Value) -> (Value, bool) 
             // state from disk; keep that blocking work off the
             // async workers (HDB-369).
             let request = request.clone();
-            let response = tokio::task::spawn_blocking(move || {
-                super::wake::wake_response(&request)
-            })
-            .await
-            .unwrap_or_else(|_| err_json("BACKEND", "wake task failed"));
+            let response =
+                tokio::task::spawn_blocking(move || super::wake::wake_response(&request))
+                    .await
+                    .unwrap_or_else(|_| err_json("BACKEND", "wake task failed"));
             (response, false)
         }
         _ => (err_json("UNKNOWN_OP", format!("unknown op {op}")), false),

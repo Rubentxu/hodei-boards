@@ -64,9 +64,7 @@ fn wake_params(params: &HashMap<String, String>) -> Result<(String, u64), WakeRe
     let actor = params
         .get("actor")
         .filter(|actor| !actor.is_empty())
-        .ok_or_else(|| {
-            WakeRejection::BadRequest("actor query parameter is required".to_string())
-        })?
+        .ok_or_else(|| WakeRejection::BadRequest("actor query parameter is required".to_string()))?
         .clone();
     if actor.len() > MAX_WAKE_ACTOR_LEN || actor.chars().any(char::is_control) {
         return Err(WakeRejection::BadRequest("invalid actor".to_string()));
@@ -80,17 +78,12 @@ fn wake_params(params: &HashMap<String, String>) -> Result<(String, u64), WakeRe
     Ok((actor, cursor))
 }
 
-fn poll(
-    state: &LocalApiState,
-    actor: &str,
-    cursor: u64,
-) -> Result<WakePollOutcome, WakeRejection> {
+fn poll(state: &LocalApiState, actor: &str, cursor: u64) -> Result<WakePollOutcome, WakeRejection> {
     if state.hosted.is_some() {
         return Err(WakeRejection::Hosted);
     }
     let project = state.project.read().expect("project lock").clone();
-    poll_project(&project, actor, cursor)
-        .map_err(|error| WakeRejection::Backend(error.to_string()))
+    poll_project(&project, actor, cursor).map_err(|error| WakeRejection::Backend(error.to_string()))
 }
 
 /// The one-fetch document of `GET /api/wake`.
@@ -171,44 +164,49 @@ impl WakeEventStream {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
             match poll(&self.state, &self.actor, self.cursor) {
-                Ok(outcome) => match outcome.poll {
-                    WakePoll::Ready(events) => {
-                        self.cursor = outcome.latest_sequence.max(self.cursor);
-                        self.pending = events
-                            .iter()
-                            .map(crate::watch::WakeEvent::to_json)
-                            .collect();
+                Ok(outcome) => {
+                    match outcome.poll {
+                        WakePoll::Ready(events) => {
+                            self.cursor = outcome.latest_sequence.max(self.cursor);
+                            self.pending = events
+                                .iter()
+                                .map(crate::watch::WakeEvent::to_json)
+                                .collect();
+                        }
+                        WakePoll::UpToDate { .. } => {
+                            self.cursor = outcome.latest_sequence.max(self.cursor);
+                        }
+                        WakePoll::Gap {
+                            expected_next,
+                            earliest_available,
+                        } => {
+                            self.cursor = earliest_available.saturating_sub(1);
+                            return Some(
+                                SseEvent::default().data(
+                                    json!({
+                                        "kind": "coverage-gap",
+                                        "expectedNext": expected_next,
+                                        "earliestAvailable": earliest_available,
+                                        "coverageComplete": false,
+                                    })
+                                    .to_string(),
+                                ),
+                            );
+                        }
+                        WakePoll::Revoked { actor } => {
+                            self.finished = true;
+                            return Some(SseEvent::default().data(
+                                json!({"kind": "access-revoked", "actor": actor}).to_string(),
+                            ));
+                        }
                     }
-                    WakePoll::UpToDate { .. } => {
-                        self.cursor = outcome.latest_sequence.max(self.cursor);
-                    }
-                    WakePoll::Gap {
-                        expected_next,
-                        earliest_available,
-                    } => {
-                        self.cursor = earliest_available.saturating_sub(1);
-                        return Some(SseEvent::default().data(
-                            json!({
-                                "kind": "coverage-gap",
-                                "expectedNext": expected_next,
-                                "earliestAvailable": earliest_available,
-                                "coverageComplete": false,
-                            })
-                            .to_string(),
-                        ));
-                    }
-                    WakePoll::Revoked { actor } => {
-                        self.finished = true;
-                        return Some(SseEvent::default().data(
-                            json!({"kind": "access-revoked", "actor": actor}).to_string(),
-                        ));
-                    }
-                },
+                }
                 Err(WakeRejection::Backend(message)) => {
                     self.finished = true;
-                    return Some(SseEvent::default().data(
-                        json!({"kind": "wake-error", "message": message}).to_string(),
-                    ));
+                    return Some(
+                        SseEvent::default()
+                            .data(json!({"kind": "wake-error", "message": message}).to_string()),
+                    );
                 }
                 Err(WakeRejection::BadRequest(_)) => {
                     self.finished = true;
@@ -312,8 +310,7 @@ async fn handle_wake_socket(
                         cursor = earliest_available.saturating_sub(1);
                     }
                     WakePoll::Revoked { actor } => {
-                        documents
-                            .push(json!({"kind": "access-revoked", "actor": actor}));
+                        documents.push(json!({"kind": "access-revoked", "actor": actor}));
                         stop = true;
                     }
                 }

@@ -4955,7 +4955,9 @@ fn run_watch(args: &[String]) -> ExitCode {
         index += 1;
     }
     let Some(actor) = actor else {
-        return fail("error: watch requires --actor <name>. Try 'hodei-boards watch --help' for options.");
+        return fail(
+            "error: watch requires --actor <name>. Try 'hodei-boards watch --help' for options.",
+        );
     };
     if !json {
         return fail("error: watch requires --json (the wake feed is NDJSON). Try 'hodei-boards watch --help' for options.");

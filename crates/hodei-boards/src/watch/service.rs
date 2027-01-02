@@ -70,8 +70,8 @@ use hodei_boards_backlog::task::Task;
 use serde_json::{json, Value};
 
 use super::{
-    reservation_snapshot, review_statuses_from_config, ReservationSnapshot, WakeAccess, WakeDraft,
-    WakeEvent, WakeFeed, WakeLog, WakePoll, WakeConsumer,
+    reservation_snapshot, review_statuses_from_config, ReservationSnapshot, WakeAccess,
+    WakeConsumer, WakeDraft, WakeEvent, WakeFeed, WakeLog, WakePoll,
 };
 
 /// Maximum retained wake events before the oldest window is
@@ -200,10 +200,8 @@ impl WakeService {
             for task_id in previous.difference(visible) {
                 self.access.revoke_task(actor, task_id);
             }
-            self.access
-                .grant(actor, visible.iter().cloned().map(String::from));
-            self.granted
-                .insert(actor.clone(), visible.clone());
+            self.access.grant(actor, visible.iter().cloned());
+            self.granted.insert(actor.clone(), visible.clone());
         }
     }
 
@@ -243,11 +241,8 @@ impl WakeService {
     /// Returns whether anything was dropped.
     fn apply_retention(&mut self) -> bool {
         let latest = self.log.latest_sequence();
-        if latest >= MAX_RETAINED_WAKE_EVENTS
-            && self.log.len() as u64 > MAX_RETAINED_WAKE_EVENTS
-        {
-            self.log
-                .retain_from(latest + 1 - MAX_RETAINED_WAKE_EVENTS);
+        if latest >= MAX_RETAINED_WAKE_EVENTS && self.log.len() as u64 > MAX_RETAINED_WAKE_EVENTS {
+            self.log.retain_from(latest + 1 - MAX_RETAINED_WAKE_EVENTS);
             return true;
         }
         false
@@ -356,7 +351,9 @@ impl WakeService {
             .unwrap_or_else(|| latest.saturating_add(1));
         let log = WakeLog::restore(
             events,
-            log_document.get("earliestRetained").and_then(Value::as_u64)?,
+            log_document
+                .get("earliestRetained")
+                .and_then(Value::as_u64)?,
             next_sequence,
         );
         let feed_document = document.get("feed")?;
@@ -423,15 +420,13 @@ impl WakeService {
 }
 
 fn string_array(value: &Value) -> Option<Vec<String>> {
-    value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
+    value.as_array().map(|items| {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    })
 }
 
 fn u64_map(value: &Value) -> Option<HashMap<String, u64>> {
@@ -463,9 +458,10 @@ pub fn local_visible_task_ids(
             .iter()
             .any(|candidate| hodei_boards_core::normalize_principal(candidate) == wanted);
         let held = reservation_of(&task.id).is_some_and(|snapshot| {
-            snapshot.holder_subject.as_deref().is_some_and(|holder| {
-                hodei_boards_core::normalize_principal(holder) == wanted
-            })
+            snapshot
+                .holder_subject
+                .as_deref()
+                .is_some_and(|holder| hodei_boards_core::normalize_principal(holder) == wanted)
         });
         if assigned || held {
             visible.insert(task.id.clone());
@@ -497,17 +493,10 @@ pub fn poll_project(
             .map_err(|error| WakeServiceError::Backend(error.to_string()))?;
         reservations.insert(task.id.clone(), snapshot);
     }
-    let reservation_of = |task_id: &str| {
-        reservations
-            .get(task_id)
-            .cloned()
-            .unwrap_or_default()
-    };
+    let reservation_of = |task_id: &str| reservations.get(task_id).cloned().unwrap_or_default();
     let path = WakeService::path_for(&project.backlog_path);
-    let mut service = WakeService::load_or_new(
-        &path,
-        review_statuses_from_config(&project.config),
-    )?;
+    let mut service =
+        WakeService::load_or_new(&path, review_statuses_from_config(&project.config))?;
     let mut grants = BTreeMap::new();
     grants.insert(
         actor.to_string(),
@@ -624,7 +613,10 @@ mod tests {
         assert_eq!(alice_poll.events().len(), 1, "{alice_poll:?}");
         assert_eq!(alice_poll.events()[0].kind.task_id(), "TASK-1");
         let payload = alice_poll.events()[0].to_json().to_string();
-        assert!(!payload.contains("TASK-2"), "foreign payload leaked: {payload}");
+        assert!(
+            !payload.contains("TASK-2"),
+            "foreign payload leaked: {payload}"
+        );
 
         let bob_poll = service.fetch("bob", 0);
         assert_eq!(bob_poll.events().len(), 1, "{bob_poll:?}");
@@ -650,9 +642,7 @@ mod tests {
             generation: Some(1),
             lease_expires_at_unix: Some(4_102_444_800),
         };
-        let reservation_of = |task_id: &str| {
-            (task_id == "TASK-2").then(|| held.clone())
-        };
+        let reservation_of = |task_id: &str| (task_id == "TASK-2").then(|| held.clone());
         let resolved = vec![
             task("TASK-1", "Done", &[], &[]),
             task("TASK-2", "To Do", &["TASK-1"], &[]),
@@ -695,7 +685,10 @@ mod tests {
         ];
         let mut first = WakeService::new(review_statuses_from_config(&config));
         let appended = first.observe(&blocked, &config, &no_reservations);
-        assert!(appended.is_empty(), "cold feed reports no clearing: {appended:?}");
+        assert!(
+            appended.is_empty(),
+            "cold feed reports no clearing: {appended:?}"
+        );
         first.save(&path).expect("save");
 
         let resolved = vec![
@@ -703,17 +696,15 @@ mod tests {
             task("TASK-2", "To Do", &["TASK-1"], &["alice"]),
         ];
         let mut second =
-            WakeService::load_or_new(&path, review_statuses_from_config(&config))
-                .expect("reload");
+            WakeService::load_or_new(&path, review_statuses_from_config(&config)).expect("reload");
         let appended = second.observe(&resolved, &config, &no_reservations);
         assert_eq!(appended.len(), 1, "{appended:?}");
         assert_eq!(appended[0].kind.as_str(), "dependency-resolved");
         assert_eq!(appended[0].sequence, 1);
         second.save(&path).expect("save again");
 
-        let mut third =
-            WakeService::load_or_new(&path, review_statuses_from_config(&config))
-                .expect("reload again");
+        let mut third = WakeService::load_or_new(&path, review_statuses_from_config(&config))
+            .expect("reload again");
         let replay = third.observe(&resolved, &config, &no_reservations);
         assert!(replay.is_empty(), "replay must not duplicate: {replay:?}");
         grant_actor(&mut third, "alice", &resolved, &no_reservations);

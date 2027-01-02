@@ -586,9 +586,7 @@ impl WakeEvent {
                     .and_then(Value::as_str)
                     .map(str::to_string),
                 generation: document.get("generation").and_then(Value::as_u64),
-                lease_expires_at_unix: document
-                    .get("leaseExpiresAtUnix")
-                    .and_then(Value::as_i64),
+                lease_expires_at_unix: document.get("leaseExpiresAtUnix").and_then(Value::as_i64),
             },
             _ => return None,
         };

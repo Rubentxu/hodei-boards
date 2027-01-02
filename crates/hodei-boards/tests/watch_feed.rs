@@ -34,7 +34,14 @@ fn fixture_root() -> PathBuf {
             .unwrap_or_default()
     ));
     let backlog = root.join("backlog");
-    for dir in ["tasks", "drafts", "docs", "decisions", "milestones", "archive/tasks"] {
+    for dir in [
+        "tasks",
+        "drafts",
+        "docs",
+        "decisions",
+        "milestones",
+        "archive/tasks",
+    ] {
         std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
     }
     std::fs::write(backlog.join("config.yml"), FIXTURE).expect("config");
@@ -154,18 +161,18 @@ fn watch_cli_emits_filtered_ndjson_and_resumes_by_cursor() {
     assert_eq!(events[0]["sequence"], 1);
     assert_eq!(events[0]["suggestionDoesNotReserve"], true);
     assert_eq!(events[0]["questionIndex"], 1);
-    let task2_before = std::fs::read_to_string(
-        root.join("backlog/tasks/task-2 - Beta.md"),
-    )
-    .expect("task2 file");
+    let task2_before =
+        std::fs::read_to_string(root.join("backlog/tasks/task-2 - Beta.md")).expect("task2 file");
 
-    let (ok, stdout, stderr) =
-        run_watch(&root, &["--actor", "alice", "--json", "--cursor", "1"]);
+    let (ok, stdout, stderr) = run_watch(&root, &["--actor", "alice", "--json", "--cursor", "1"]);
     assert!(ok, "cursor watch failed: {stderr}");
-    assert_eq!(ndjson(&stdout).len(), 0, "cursor repeat duplicated: {stdout}");
+    assert_eq!(
+        ndjson(&stdout).len(),
+        0,
+        "cursor repeat duplicated: {stdout}"
+    );
 
-    let (ok, stdout, stderr) =
-        run_watch(&root, &["--actor", "bob", "--json", "--cursor", "0"]);
+    let (ok, stdout, stderr) = run_watch(&root, &["--actor", "bob", "--json", "--cursor", "0"]);
     assert!(ok, "bob watch failed: {stderr}");
     let bob_events = ndjson(&stdout);
     assert_eq!(bob_events.len(), 1, "{stdout}");
@@ -177,26 +184,30 @@ fn watch_cli_emits_filtered_ndjson_and_resumes_by_cursor() {
         task_file("TASK-1", "Alpha", "Done", "alice", &[]),
     )
     .expect("mark dependency done");
-    let (ok, stdout, stderr) =
-        run_watch(&root, &["--actor", "alice", "--json", "--cursor", "1"]);
+    let (ok, stdout, stderr) = run_watch(&root, &["--actor", "alice", "--json", "--cursor", "1"]);
     assert!(ok, "transition watch failed: {stderr}");
     let events = ndjson(&stdout);
     assert_eq!(events.len(), 1, "{stdout}");
     assert_eq!(events[0]["kind"], "dependency-resolved");
     assert_eq!(events[0]["taskId"], "TASK-2");
     assert_eq!(events[0]["sequence"], 3);
-    assert_eq!(events[0]["resolvedDependencies"], serde_json::json!(["TASK-1"]));
+    assert_eq!(
+        events[0]["resolvedDependencies"],
+        serde_json::json!(["TASK-1"])
+    );
 
-    let (ok, stdout, stderr) =
-        run_watch(&root, &["--actor", "bob", "--json", "--cursor", "0"]);
+    let (ok, stdout, stderr) = run_watch(&root, &["--actor", "bob", "--json", "--cursor", "0"]);
     assert!(ok, "bob replay failed: {stderr}");
     let bob_events = ndjson(&stdout);
-    assert_eq!(bob_events.len(), 1, "bob must not see alice transition: {stdout}");
+    assert_eq!(
+        bob_events.len(),
+        1,
+        "bob must not see alice transition: {stdout}"
+    );
     assert_eq!(bob_events[0]["taskId"], "TASK-3");
 
-    let task2_after =
-        std::fs::read_to_string(root.join("backlog/tasks/task-2 - Beta.md"))
-            .expect("task2 file after");
+    let task2_after = std::fs::read_to_string(root.join("backlog/tasks/task-2 - Beta.md"))
+        .expect("task2 file after");
     assert_eq!(task2_before, task2_after, "watch must not rewrite tasks");
     assert!(
         claim_records(&root.join("backlog")).is_empty(),
@@ -298,13 +309,13 @@ async fn start_server(state: LocalApiState) -> SocketAddr {
 
 fn http_get(address: SocketAddr, path: &str) -> (u16, String) {
     let mut stream = std::net::TcpStream::connect(address).expect("connect");
-    let request = format!(
-        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
-    );
+    let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).expect("write");
     let mut response = String::new();
     stream.read_to_string(&mut response).expect("read");
-    let (head, body) = response.split_once("\r\n\r\n").unwrap_or((response.as_str(), ""));
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .unwrap_or((response.as_str(), ""));
     let status = head
         .lines()
         .next()
@@ -368,7 +379,11 @@ async fn wake_api_fetch_sse_and_ws_filter_by_actor() {
     let (status, body) = http_get(address, "/api/wake?actor=alice&cursor=2");
     assert_eq!(status, 200, "{body}");
     let document: Value = serde_json::from_str(&body).expect("caught-up document");
-    assert_eq!(document["events"].as_array().expect("events").len(), 0, "{body}");
+    assert_eq!(
+        document["events"].as_array().expect("events").len(),
+        0,
+        "{body}"
+    );
 
     let mut stream = std::net::TcpStream::connect(address).expect("sse connect");
     stream
@@ -460,8 +475,7 @@ async fn daemon_wake_op_delivers_and_recovers_after_restart() {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|delta| delta.as_secs())
         .unwrap_or_default();
-    let daemon_base =
-        PathBuf::from(format!("/tmp/hdb369-wake-{}-{stamp}", std::process::id()));
+    let daemon_base = PathBuf::from(format!("/tmp/hdb369-wake-{}-{stamp}", std::process::id()));
     let _ = std::fs::remove_dir_all(&daemon_base);
     let socket = daemon_base.join("s.sock");
     let state = daemon_base.join("daemon.db");
@@ -512,4 +526,3 @@ async fn daemon_wake_op_delivers_and_recovers_after_restart() {
     let _ = std::fs::remove_dir_all(&daemon_base);
     let _ = std::fs::remove_dir_all(&root);
 }
-
