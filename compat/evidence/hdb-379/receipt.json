@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "task": "HDB-379",
+  "date": "2027-01-02",
+  "binary": "hodei-boards 0.1.0 (revision 6907080c970f, profile debug)",
+  "revision": "6907080c970f",
+  "runner_head": "b28591c98384",
+  "external_links_not_fetched": [
+    "https://github.com/Rubentxu/hodei-boards-home"
+  ],
+  "checks": [
+    {
+      "id": "version",
+      "result": "PASS",
+      "detail": "hodei-boards 0.1.0 (revision 6907080c970f, profile debug)"
+    },
+    {
+      "id": "help_surfaces",
+      "result": "PASS",
+      "detail": "missing=[]"
+    },
+    {
+      "id": "readme_no_stale_tui",
+      "result": "PASS",
+      "detail": "stale absence claim removed from README"
+    },
+    {
+      "id": "readme_revision_section",
+      "result": "PASS",
+      "detail": "revision 6907080c970f cited in Estado revisado"
+    },
+    {
+      "id": "readme_relative_links",
+      "result": "PASS",
+      "detail": "broken=[]"
+    },
+    {
+      "id": "channels",
+      "result": "PASS",
+      "detail": "channels={'local': 'candidate', 'private': 'candidate', 'team': 'dev'}"
+    },
+    {
+      "id": "tmp_init_no_git",
+      "result": "PASS",
+      "detail": [
+        "Initialized backlog project: Demo"
+      ]
+    },
+    {
+      "id": "tmp_task_create",
+      "result": "PASS",
+      "detail": "Created task TASK-1\nFile: /tmp/muse-811dc235fc1b/hdb379-btip02u4/demo/backlog/tasks/task-1 - Primera-tarea-temporal.md"
+    },
+    {
+      "id": "tmp_task_list",
+      "result": "PASS",
+      "detail": "created task visible in task list"
+    },
+    {
+      "id": "capabilities_cross",
+      "result": "PASS",
+      "detail": "count=67 revision=6907080c970f"
+    },
+    {
+      "id": "group_optional",
+      "result": "PASS",
+      "detail": "total=0 partial=False"
+    },
+    {
+      "id": "remote_profiles_mechanism",
+      "result": "PASS",
+      "detail": "no remote profiles configured"
+    },
+    {
+      "id": "doctor_support",
+      "result": "PASS",
+      "detail": "redacted support bundle carries the same revision"
+    },
+    {
+      "id": "board_pipe_help",
+      "result": "PASS",
+      "detail": "Usage: hodei-boards board [options]\n\nDisplay tasks in a Kanban board. On a terminal this opens the unified\ntask list/boa"
+    },
+    {
+      "id": "overview_pipe",
+      "result": "PASS",
+      "detail": "plain-text overview on a pipe"
+    },
+    {
+      "id": "workspace_browse_needs_tty",
+      "result": "PASS",
+      "detail": "exit=1 (honest refusal without TTY)"
+    },
+    {
+      "id": "open_no_open",
+      "result": "PASS",
+      "detail": "port=44023 ready={'ready': True, 'initialized': True, 'store': 'ok', 'version': '0.1.0', 'revision': '6907080c970f'} stop_exit=0"
+    },
+    {
+      "id": "personal_storage",
+      "result": "PASS",
+      "detail": "store=True catalog=True launch_empty=True"
+    }
+  ],
+  "not_run": [
+    "desktop icon launch (no graphical session; terminal --no-open only)",
+    "two live remote clients against serve-team (TLS fixture not run)",
+    "interactive TTY rendering of board/workspace browse (pipe/help only)",
+    "external link fetching (offline runner; relative links checked)",
+    "public Release/npm download channel (does not exist; none promised)"
+  ]
+}
