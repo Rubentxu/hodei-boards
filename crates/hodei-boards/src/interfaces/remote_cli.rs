@@ -1847,7 +1847,16 @@ restore-previous       Recover the profile superseded by the last replacement\n 
 logout [--profile <n>] Forget the stored credential and clear the selection\n  \
 task create --title <t> [--description <d>] [--profile <n>] [--json]\n  \
 task view <id> [--profile <n>] [--json]   Re-read a task, revision included\n  \
-task list [--profile <n>] [--json]        List visible tasks of the source\n\n\
+task list [--profile <n>] [--json]        List visible tasks of the source\n  \
+Personal remotes and copies without Git (separate registry; run\n  \
+'hodei-boards remote add --help' for the full personal help):\n  \
+add <name> <url>      Register a named personal remote (no secrets stored)\n  \
+list                  List personal remotes\n  \
+clone <remote>/<space> Create or resume a local copy; preview catalogue associations\n  \
+status|fetch|pull|push|sync <remote>  Offline status, paged fetch, merge pull,\n  \
+                        receipt-only push and chained sync (also as top-level\n  \
+                        clone/fetch/pull/push verbs); exit 2 on invalid input\n  \
+or explicit offline, exit 1 on operational failures\n\n\
 Options:\n  \
 --server <url>         https://host[:port] (http only for loopback)\n  \
 --ca-cert <pem>        PEM CA bundle pinning the server certificate\n  \
@@ -1902,6 +1911,15 @@ fn runtime_block<F: std::future::Future>(future: F) -> Result<F::Output, RemoteE
 /// `REMOTE_*` error on stderr with exit 1; there is no local
 /// fallback path in this module.
 pub fn run_cli(args: &[String]) -> ExitCode {
+    // Personal remotes (HDB-365) share the `remote` noun but have
+    // their own registry, commands and typed exit codes; they
+    // never touch the team profiles file handled below.
+    if matches!(
+        args.first().map(String::as_str),
+        Some("add" | "list" | "clone" | "status" | "fetch" | "pull" | "push" | "sync")
+    ) {
+        return crate::interfaces::personal_remotes::run(args);
+    }
     if args.iter().any(|arg| arg == "-h" || arg == "--help") || args.is_empty() {
         print!("{REMOTE_HELP}");
         return ExitCode::SUCCESS;
