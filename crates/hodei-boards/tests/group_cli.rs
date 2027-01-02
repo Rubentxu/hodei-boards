@@ -239,3 +239,148 @@ fn group_commands_manage_groups_and_query_projects_scoped() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn group_projects_unknown_alias_is_partial_and_ambiguous_name_fails() {
+    // Goldfish F1 (HDB-404): an unknown HRN already yields a
+    // partial page; an unknown non-HRN reference (alias/slug)
+    // must do the same instead of failing before the query,
+    // while a visible name shared by 2+ projects stays a typed
+    // failure and never resolves silently.
+    let base = std::env::temp_dir().join(format!(
+        "hdb404-group-cli-f1-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("create temp base");
+    let dirs = hermetic_dirs(&base);
+    let catalog_path = dirs.catalog_file().expect("catalog path");
+    std::fs::create_dir_all(catalog_path.parent().expect("catalog parent"))
+        .expect("create catalog dir");
+    std::fs::write(
+        &catalog_path,
+        format!(
+            "version = 1\n\
+             workspace = \"{WS_A}|alpha\"\n\
+             workspace = \"{WS_B}|beta\"\n\
+             project = \"{PROJ_A}|{WS_A}||core-a|missing\"\n\
+             project = \"{PROJ_B}|{WS_A}||core-b|missing\"\n\
+             project = \"{PROJ_C}|{WS_B}||core-c|missing\"\n"
+        ),
+    )
+    .expect("seed catalog");
+
+    // Unknown alias next to a valid slug: the rest is returned,
+    // the unknown source is reported, bulk writes stay off.
+    let partial = run_json(
+        &base,
+        &[
+            "group",
+            "projects",
+            "--project",
+            "core-a",
+            "--project",
+            "nope",
+            "--json",
+        ],
+    );
+    assert_eq!(project_hrns(&partial), vec![PROJ_A]);
+    assert_eq!(partial["total"], 1);
+    assert_eq!(partial["partial"], true);
+    assert_eq!(partial["allowsBulkWrite"], false);
+    assert_eq!(
+        partial["missingSources"],
+        serde_json::json!(["project:nope"])
+    );
+
+    // Unknown alias alone: empty partial result, not every
+    // catalogued project and not a hard failure.
+    let alone = run_json(&base, &["group", "projects", "--project", "nope", "--json"]);
+    assert!(project_hrns(&alone).is_empty());
+    assert_eq!(alone["total"], 0);
+    assert_eq!(alone["partial"], true);
+    assert_eq!(alone["allowsBulkWrite"], false);
+    assert_eq!(alone["missingSources"], serde_json::json!(["project:nope"]));
+
+    // Unknown group/workspace aliases take the same partial path.
+    let by_space = run_json(
+        &base,
+        &[
+            "group",
+            "projects",
+            "--project",
+            "core-a",
+            "--workspace",
+            "nope-ws",
+            "--json",
+        ],
+    );
+    assert_eq!(project_hrns(&by_space), vec![PROJ_A]);
+    assert_eq!(
+        by_space["missingSources"],
+        serde_json::json!(["workspace:nope-ws"])
+    );
+    let by_group = run_json(
+        &base,
+        &[
+            "group",
+            "projects",
+            "--project",
+            "core-a",
+            "--group",
+            "nope-group",
+            "--json",
+        ],
+    );
+    assert_eq!(project_hrns(&by_group), vec![PROJ_A]);
+    assert_eq!(
+        by_group["missingSources"],
+        serde_json::json!(["group:nope-group"])
+    );
+
+    // Unknown HRN keeps its established partial semantics.
+    let ghost = "hrn:hodei:boards:global:acme:Project/ghost";
+    let by_hrn = run_json(
+        &base,
+        &[
+            "group",
+            "projects",
+            "--project",
+            "core-a",
+            "--project",
+            ghost,
+            "--json",
+        ],
+    );
+    assert_eq!(project_hrns(&by_hrn), vec![PROJ_A]);
+    assert_eq!(
+        by_hrn["missingSources"],
+        serde_json::json!([format!("project:{ghost}")])
+    );
+
+    // "Core" is the visible-name base shared by core-a/core-b/
+    // core-c: ambiguous, so the command fails typed (exit 1)
+    // instead of resolving or degrading to a partial page.
+    let (ok, _stdout, stderr) = run_with(&base, &["group", "projects", "--project", "Core"]);
+    assert!(!ok, "ambiguous visible name must fail");
+    assert!(stderr.contains("ambiguous"), "{stderr}");
+    let (ok, _stdout, stderr) = run_with(
+        &base,
+        &[
+            "group",
+            "projects",
+            "--project",
+            "core-a",
+            "--project",
+            "Core",
+        ],
+    );
+    assert!(!ok, "ambiguous reference fails the whole query");
+    assert!(stderr.contains("ambiguous"), "{stderr}");
+
+    let _ = std::fs::remove_dir_all(&base);
+}

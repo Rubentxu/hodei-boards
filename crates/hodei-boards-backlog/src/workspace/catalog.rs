@@ -1232,6 +1232,39 @@ impl LocalCatalog {
             })
     }
 
+    /// Projects whose visible name matches `name` only through
+    /// the slug derived from it, in canonical-HRN order.
+    ///
+    /// A project's slug is assigned once from its visible name
+    /// ([`slugify_name`], with a `-2`, `-3`, … suffix when another
+    /// project already took the base), so projects sharing one
+    /// visible name carry slugs under that same base (`core`,
+    /// `core-2`, …). A reference that slugifies to such a base —
+    /// or to the slugified local alias — therefore names a
+    /// visible name, never an identity: zero candidates means the
+    /// reference names nothing catalogued, and two or more means
+    /// it is ambiguous and only an exact HRN, alias or slug can
+    /// resolve it. This helper never resolves a reference by
+    /// itself; callers compare its count against
+    /// [`LocalCatalog::resolve_project`] (HDB-404, goldfish F1).
+    #[must_use]
+    pub fn project_name_candidates(&self, name: &str) -> Vec<ProjectEntry> {
+        let base = slugify_name(name);
+        let prefixed = format!("{base}-");
+        self.projects
+            .values()
+            .filter(|entry| {
+                entry.slug == base
+                    || entry.slug.starts_with(&prefixed)
+                    || entry
+                        .alias
+                        .as_deref()
+                        .is_some_and(|alias| slugify_name(alias) == base)
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Resolves a workspace by exact canonical HRN first, then by
     /// local alias.
     #[must_use]
@@ -1448,7 +1481,13 @@ impl LocalCatalog {
     /// the whole query; any missing source makes the page partial
     /// and disables bulk writes on it. Results are sorted by
     /// canonical project HRN, so two projects sharing a visible
-    /// name remain distinct entries and paging is stable.
+    /// name remain distinct entries and paging is stable within
+    /// one loaded catalog snapshot. There is no snapshot token
+    /// between invocations: a catalog change between two paged
+    /// calls (for example two CLI runs) can duplicate or omit
+    /// entries across the pages, so callers must not treat
+    /// offset paging across processes as a consistent snapshot
+    /// (HDB-404, goldfish F3).
     pub fn query_projects_scoped(
         &self,
         query: &ScopedProjectQuery,
@@ -2889,6 +2928,62 @@ mod tests {
         assert!(
             matches!(bad_page, CatalogError::InvalidPagination { .. }),
             "{bad_page}"
+        );
+        cleanup(&dirs);
+    }
+
+    #[test]
+    fn project_name_candidates_distinguish_unknown_from_shared_visible_name() {
+        // Goldfish F1 (HDB-404): a reference that names no
+        // catalogued project (0 candidates) is unknown and must be
+        // reportable as a missing source, while a visible name
+        // shared by 2+ projects is ambiguous and must never
+        // resolve silently. Exact HRN/alias/slug resolution keeps
+        // its documented precedence (see resolve_project).
+        let dirs = temp_dirs("name-candidates");
+        let ws_a = make_workspace("ws-a", "Alpha");
+        let ws_b = make_workspace("ws-b", "Beta");
+        let proj_a = make_project("core-a", "Core", "src-a", Some(&ws_a));
+        let proj_b = make_project("core-b", "Core", "src-b", Some(&ws_b));
+        let proj_c = make_project("solo", "Solo", "src-c", Some(&ws_a));
+        let mut catalog = LocalCatalog::new();
+        for project in [&proj_a, &proj_b, &proj_c] {
+            catalog
+                .record_project(&dirs, project, ReassignmentPolicy::Refuse)
+                .expect("record project");
+        }
+        // The shared visible name derives slug bases core/core-2.
+        let slugs: Vec<String> = catalog
+            .projects()
+            .iter()
+            .map(|entry| entry.slug.clone())
+            .collect();
+        assert!(slugs.contains(&"core".to_string()), "{slugs:?}");
+        assert!(slugs.contains(&"core-2".to_string()), "{slugs:?}");
+
+        let shared = catalog.project_name_candidates("Core");
+        assert_eq!(
+            shared
+                .iter()
+                .map(|entry| entry.hrn.canonical())
+                .collect::<Vec<_>>(),
+            vec![proj_a.hrn().canonical(), proj_b.hrn().canonical()],
+            "the shared visible name has two candidates"
+        );
+        assert_eq!(catalog.project_name_candidates("Solo").len(), 1);
+        assert!(
+            catalog.project_name_candidates("nope-alias").is_empty(),
+            "an unknown alias has zero candidates"
+        );
+        // The helper never resolves: the visible name itself still
+        // does not resolve, the exact slug still does.
+        assert!(catalog.resolve_project("Core").is_none());
+        assert_eq!(
+            catalog
+                .resolve_project("core")
+                .expect("exact slug resolves")
+                .hrn,
+            proj_a.hrn().clone()
         );
         cleanup(&dirs);
     }

@@ -10461,7 +10461,7 @@ fn active_request(
     request
 }
 
-const GROUP_HELP: &str = "Usage: hodei-boards group <command> [options]\n\nManage project groups in the personal catalog and query projects by project, group or space (HDB-404). Groups relate projects of one workspace; they own no tasks and grant no permission.\n\nCommands:\n  create --workspace <hrn|alias> --name <name> [--json]\n  list [--workspace <hrn|alias>] [--json]\n  add --group <hrn> --project <hrn|alias|slug> [--json]\n  remove --group <hrn> --project <hrn|alias|slug> [--json]\n  delete --group <hrn> [--json]\n  projects [--project <hrn|alias|slug>] [--group <hrn>] [--workspace <hrn|alias>] [--offset <n>] [--limit <n>] [--json]\n\nOptions:\n  --json        Versioned JSON result\n  -h, --help    Display this help\n\nThe projects query intersects every filter with the catalogued projects (local owner mode) in one paginated pass and reports missing sources; a partial result never enables bulk writes. Operating without a group needs no filter: `group projects` lists every catalogued project.\n";
+const GROUP_HELP: &str = "Usage: hodei-boards group <command> [options]\n\nManage project groups in the personal catalog and query projects by project, group or space (HDB-404). Groups relate projects of one workspace; they own no tasks and grant no permission.\n\nCommands:\n  create --workspace <hrn|alias> --name <name> [--json]\n  list [--workspace <hrn|alias>] [--json]\n  add --group <hrn> --project <hrn|alias|slug> [--json]\n  remove --group <hrn> --project <hrn|alias|slug> [--json]\n  delete --group <hrn> [--json]\n  projects [--project <hrn|alias|slug>] [--group <hrn>] [--workspace <hrn|alias>] [--offset <n>] [--limit <n>] [--json]\n\nOptions:\n  --json        Versioned JSON result\n  -h, --help    Display this help\n\nThe projects query intersects every filter with the catalogued projects (local owner mode) in one paginated pass and reports missing sources; a partial result never enables bulk writes. Operating without a group needs no filter: `group projects` lists every catalogued project. Paging is by offset over the catalog loaded by each invocation, with no snapshot token between invocations: a catalog change between pages can duplicate or omit entries.\n";
 
 struct GroupOptions {
     json: bool,
@@ -10736,14 +10736,36 @@ fn run_group(args: &[String]) -> ExitCode {
             }
         }
         "projects" => {
+            // Goldfish F1 (HDB-404): a reference with HRN shape
+            // already entered the core query, where an unknown
+            // HRN is a missing source in a partial result. A
+            // non-HRN reference that resolves to nothing (0
+            // visible-name candidates) must take the same path:
+            // a missing source with the rest returned, never a
+            // hard failure hiding it. A visible name shared by
+            // 2+ projects is ambiguous, not unknown, and keeps
+            // failing typed: it never resolves silently.
             let mut query = ScopedProjectQuery::default();
+            let mut unresolved: Vec<String> = Vec::new();
             for value in options.all("--project") {
                 match catalog.resolve_project(value) {
                     Some(entry) => query.project_hrns.push(entry.hrn),
                     None => match hodei_hrn::Hrn::parse(value) {
                         Ok(hrn) => query.project_hrns.push(hrn),
                         Err(_) => {
-                            return fail(&format!("error: no catalogued project {value:?}"));
+                            let candidates = catalog.project_name_candidates(value);
+                            if candidates.len() >= 2 {
+                                let named = candidates
+                                    .iter()
+                                    .map(|entry| entry.hrn.canonical())
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                return fail(&format!(
+                                    "error: project reference {value:?} is ambiguous: it is the visible name of {} catalogued projects ({named}); use an exact HRN, alias or slug",
+                                    candidates.len()
+                                ));
+                            }
+                            unresolved.push(format!("project:{value}"));
                         }
                     },
                 }
@@ -10753,9 +10775,7 @@ fn run_group(args: &[String]) -> ExitCode {
                     Some(entry) => query.group_hrns.push(entry.hrn),
                     None => match hodei_hrn::Hrn::parse(value) {
                         Ok(hrn) => query.group_hrns.push(hrn),
-                        Err(_) => {
-                            return fail(&format!("error: no catalogued group {value:?}"));
-                        }
+                        Err(_) => unresolved.push(format!("group:{value}")),
                     },
                 }
             }
@@ -10764,9 +10784,7 @@ fn run_group(args: &[String]) -> ExitCode {
                     Some(entry) => query.workspace_hrns.push(entry.hrn),
                     None => match hodei_hrn::Hrn::parse(value) {
                         Ok(hrn) => query.workspace_hrns.push(hrn),
-                        Err(_) => {
-                            return fail(&format!("error: no catalogued workspace {value:?}"));
-                        }
+                        Err(_) => unresolved.push(format!("workspace:{value}")),
                     },
                 }
             }
@@ -10783,10 +10801,27 @@ fn run_group(args: &[String]) -> ExitCode {
                 .iter()
                 .map(|entry| entry.hrn.clone())
                 .collect();
-            let page = match catalog.query_projects_scoped(&query, &authorized, offset, limit) {
+            let mut page = match catalog.query_projects_scoped(&query, &authorized, offset, limit) {
                 Ok(page) => page,
                 Err(error) => return fail(&error.to_string()),
             };
+            if !unresolved.is_empty() {
+                let query_empty = query.project_hrns.is_empty()
+                    && query.group_hrns.is_empty()
+                    && query.workspace_hrns.is_empty();
+                if query_empty {
+                    // Every supplied filter was an unresolved
+                    // non-HRN reference: the core empty query
+                    // would otherwise list every project. The
+                    // honest result is empty and partial.
+                    page.projects.clear();
+                    page.total = 0;
+                }
+                let mut missing: std::collections::BTreeSet<String> =
+                    page.missing_sources.iter().cloned().collect();
+                missing.extend(unresolved);
+                page.missing_sources = missing.into_iter().collect();
+            }
             let partial = page.is_partial();
             let allows_bulk_write = page.allows_bulk_write();
             if options.json {
