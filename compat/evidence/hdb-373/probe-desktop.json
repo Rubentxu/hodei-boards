@@ -1,6 +1,6 @@
 {
   "probe": "hdb373",
-  "url": "http://127.0.0.1:54769/board",
+  "url": "http://127.0.0.1:47025/board",
   "browser": "161.0.8219.4",
   "budgets": {
     "jsInitialDecodedBytesMax": 2097152,
@@ -11,18 +11,18 @@
     "inpWithinBudget": null
   },
   "viewport": "desktop",
-  "wallMs": 7284,
+  "wallMs": 7626,
   "taskCards": 6,
-  "jsInitialTransferBytes": 7919239,
-  "jsInitialDecodedBytes": 7918639,
-  "lcpMs": 812,
+  "jsInitialTransferBytes": 7919953,
+  "jsInitialDecodedBytes": 7919353,
+  "lcpMs": 872,
   "inpApproxMs": null,
   "bareApiRequests": [],
   "serviceWorker": {
     "registrations": 1,
     "active": 1,
     "caches": [
-      "hodei-boards-shell-v1"
+      "hodei-boards-shell-b7864fe70995543d"
     ]
   },
   "offline": {
@@ -31,7 +31,7 @@
     "dbNames": [
       "hodei-boards-replica"
     ],
-    "replicaTaskRows": 1
+    "replicaTaskRows": 0
   },
   "resources": [
     {
@@ -44,9 +44,9 @@
     {
       "path": "/chunk-sv6qq5ky.js",
       "initiatorType": "script",
-      "transferSize": 7896358,
-      "encodedBodySize": 7896058,
-      "decodedBodySize": 7896058
+      "transferSize": 7897072,
+      "encodedBodySize": 7896772,
+      "decodedBodySize": 7896772
     },
     {
       "path": "/webmcp-shim.js",
@@ -72,9 +72,9 @@
     {
       "path": "/api/status",
       "initiatorType": "fetch",
-      "transferSize": 658,
-      "encodedBodySize": 358,
-      "decodedBodySize": 358
+      "transferSize": 502,
+      "encodedBodySize": 202,
+      "decodedBodySize": 202
     },
     {
       "path": "/api/version",
@@ -86,16 +86,16 @@
     {
       "path": "/api/board/summary",
       "initiatorType": "fetch",
-      "transferSize": 994,
-      "encodedBodySize": 694,
-      "decodedBodySize": 694
+      "transferSize": 1027,
+      "encodedBodySize": 727,
+      "decodedBodySize": 727
     },
     {
       "path": "/api/board/summary",
       "initiatorType": "fetch",
-      "transferSize": 994,
-      "encodedBodySize": 694,
-      "decodedBodySize": 694
+      "transferSize": 1027,
+      "encodedBodySize": 727,
+      "decodedBodySize": 727
     },
     {
       "path": "/api/tasks/changes?actor=local",
@@ -114,9 +114,9 @@
     {
       "path": "/api/config",
       "initiatorType": "fetch",
-      "transferSize": 746,
-      "encodedBodySize": 446,
-      "decodedBodySize": 446
+      "transferSize": 756,
+      "encodedBodySize": 456,
+      "decodedBodySize": 456
     },
     {
       "path": "/api/milestones",
@@ -135,16 +135,16 @@
     {
       "path": "/api/board/summary",
       "initiatorType": "fetch",
-      "transferSize": 994,
-      "encodedBodySize": 694,
-      "decodedBodySize": 694
+      "transferSize": 1027,
+      "encodedBodySize": 727,
+      "decodedBodySize": 727
     },
     {
       "path": "/api/board/cards?statusId=To+Do&limit=20",
       "initiatorType": "fetch",
-      "transferSize": 2965,
-      "encodedBodySize": 2665,
-      "decodedBodySize": 2665
+      "transferSize": 2507,
+      "encodedBodySize": 2207,
+      "decodedBodySize": 2207
     },
     {
       "path": "/api/board/cards?statusId=In+Progress&limit=20",
@@ -163,30 +163,30 @@
     {
       "path": "/api/search?includeReadiness=true",
       "initiatorType": "fetch",
-      "transferSize": 7081,
-      "encodedBodySize": 6781,
-      "decodedBodySize": 6781
+      "transferSize": 6983,
+      "encodedBodySize": 6683,
+      "decodedBodySize": 6683
     },
     {
       "path": "/api/board/summary",
       "initiatorType": "fetch",
-      "transferSize": 994,
-      "encodedBodySize": 694,
-      "decodedBodySize": 694
+      "transferSize": 1027,
+      "encodedBodySize": 727,
+      "decodedBodySize": 727
     },
     {
       "path": "/api/task/TASK-1",
       "initiatorType": "fetch",
-      "transferSize": 1414,
-      "encodedBodySize": 1114,
-      "decodedBodySize": 1114
+      "transferSize": 1403,
+      "encodedBodySize": 1103,
+      "decodedBodySize": 1103
     },
     {
       "path": "/api/board/cards?statusId=To+Do&limit=20",
       "initiatorType": "fetch",
-      "transferSize": 2965,
-      "encodedBodySize": 2665,
-      "decodedBodySize": 2665
+      "transferSize": 2507,
+      "encodedBodySize": 2207,
+      "decodedBodySize": 2207
     },
     {
       "path": "/api/board/cards?statusId=In+Progress&limit=20",
@@ -205,9 +205,9 @@
     {
       "path": "/api/task/TASK-1",
       "initiatorType": "fetch",
-      "transferSize": 1414,
-      "encodedBodySize": 1114,
-      "decodedBodySize": 1114
+      "transferSize": 1403,
+      "encodedBodySize": 1103,
+      "decodedBodySize": 1103
     },
     {
       "path": "/api/docs",
