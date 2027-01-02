@@ -96,7 +96,7 @@ impl<'de> Deserialize<'de> for SourceId {
 /// The value is stored verbatim; callers supply an already canonical
 /// location (for example `git+https://host/org/repo.git#backlog`). It cannot
 /// be empty, contain whitespace or control characters, or exceed 1024 bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct CanonicalLocation(String);
 
 /// Marker substituted for URL userinfo in every portable export.
@@ -111,7 +111,13 @@ impl CanonicalLocation {
     ///
     /// A URL whose authority carries the redacted-export placeholder
     /// ([`REDACTED_USERINFO_TOKEN`]) is refused: rehydrating an export
-    /// must never turn the placeholder into a literal username.
+    /// must never turn the placeholder into a literal username. A
+    /// scheme-less value carrying credential userinfo (`user:password@host`)
+    /// is refused as well, because [`Self::redacted`] only inspects the
+    /// authority after `://`; accepting it would publish the password
+    /// verbatim in every export and rehydrate it unchanged. Scheme-less
+    /// values without a password (for example the scp-like
+    /// `git@host:org/repo.git`) stay accepted.
     pub fn new(value: impl Into<String>) -> Result<Self, RegistryError> {
         let value = value.into();
         if value.is_empty()
@@ -119,6 +125,7 @@ impl CanonicalLocation {
             || value.chars().any(|c| c.is_control() || c.is_whitespace())
             || url_userinfo(&value)
                 .is_some_and(|userinfo| userinfo.contains(REDACTED_USERINFO_TOKEN))
+            || has_scheme_less_credential_userinfo(&value)
         {
             return Err(RegistryError::InvalidLocation);
         }
@@ -136,10 +143,28 @@ impl CanonicalLocation {
     ///
     /// Only the authority before the first `/` after `://` is
     /// inspected; locations without a scheme or without userinfo are
-    /// returned unchanged.
+    /// returned unchanged. Scheme-less credential userinfo cannot hide
+    /// here: [`Self::new`] refuses it at construction.
     #[must_use]
     pub fn redacted(&self) -> String {
         redact_url_userinfo(&self.0)
+    }
+}
+
+/// Whether a scheme-less value carries credential userinfo in its
+/// first segment (`user:password@host`, or the redacted placeholder).
+/// The colon must precede the `@`, so scp-like `git@host:path` values
+/// (colon after the host) are not credentials and stay accepted.
+fn has_scheme_less_credential_userinfo(raw: &str) -> bool {
+    if raw.contains("://") {
+        return false;
+    }
+    let head = raw.split('/').next().unwrap_or(raw);
+    match head.rsplit_once('@') {
+        Some((userinfo, _host)) => {
+            userinfo.contains(':') || userinfo.contains(REDACTED_USERINFO_TOKEN)
+        }
+        None => false,
     }
 }
 
@@ -170,6 +195,16 @@ fn redact_url_userinfo(raw: &str) -> String {
         REDACTED_USERINFO,
         &raw[prefix_len + 1..]
     )
+}
+
+impl fmt::Debug for CanonicalLocation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Same redaction as Serialize/Display: Debug output lands in
+        // logs and error reports, so it must never print userinfo.
+        f.debug_tuple("CanonicalLocation")
+            .field(&self.redacted())
+            .finish()
+    }
 }
 
 impl fmt::Display for CanonicalLocation {
@@ -432,7 +467,7 @@ impl<'de> Deserialize<'de> for RepositorySubdirectory {
 /// of this type or of its serialized form.
 ///
 /// The binding is not a task authority: it never owns or duplicates tasks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct RepositoryBinding {
     hrn: Hrn,
     canonical_url: CanonicalLocation,
@@ -503,6 +538,19 @@ impl RepositoryBinding {
     }
 }
 
+impl fmt::Debug for RepositoryBinding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The canonical URL field delegates to CanonicalLocation's
+        // manual Debug, so userinfo is redacted exactly as in
+        // Serialize/Display.
+        f.debug_struct("RepositoryBinding")
+            .field("hrn", &self.hrn)
+            .field("canonical_url", &self.canonical_url)
+            .field("subdirectory", &self.subdirectory)
+            .finish()
+    }
+}
+
 impl<'de> Deserialize<'de> for RepositoryBinding {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -544,10 +592,21 @@ impl<'de> Deserialize<'de> for RepositoryBinding {
 /// serializable on purpose: portable exports carry
 /// [`RepositoryBinding`] only, so a local path from one machine never
 /// travels to another.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CheckoutBinding {
     binding_hrn: Hrn,
     checkout_root: PathBuf,
+}
+
+impl fmt::Debug for CheckoutBinding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The local checkout root is machine-specific and must never
+        // appear in Debug output; only the portable HRN is shown.
+        f.debug_struct("CheckoutBinding")
+            .field("binding_hrn", &self.binding_hrn)
+            .field("checkout_root", &"<local>")
+            .finish()
+    }
 }
 
 impl CheckoutBinding {
@@ -597,9 +656,15 @@ impl CheckoutBinding {
     /// Resolves the repository root or subdirectory beneath this
     /// checkout root.
     ///
-    /// The result always stays under [`Self::checkout_root`]: a
-    /// subdirectory that would escape it is refused with
-    /// [`RegistryError::InvalidPath`].
+    /// Containment here is lexical only: core is pure and performs no
+    /// filesystem access, so a symlinked segment inside the checkout
+    /// can still point outside the root on disk. The subdirectory
+    /// itself is validated relative (see [`RepositorySubdirectory`]),
+    /// and a lexical escape is refused with
+    /// [`RegistryError::InvalidPath`]. On-disk validation, including
+    /// rejecting symlinks that escape the checkout, lives in the
+    /// backlog/filesystem layer, which revalidates every root
+    /// resolved here before use.
     pub fn resolve_root(
         &self,
         subdirectory: Option<&RepositorySubdirectory>,
@@ -641,10 +706,21 @@ impl CheckoutBinding {
 }
 
 /// Resolved local root of one repository binding of a project.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ResolvedRepositoryRoot {
     binding_hrn: Hrn,
     path: PathBuf,
+}
+
+impl fmt::Debug for ResolvedRepositoryRoot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The resolved path is a local absolute path; Debug shows only
+        // the portable binding HRN plus a non-identifying marker.
+        f.debug_struct("ResolvedRepositoryRoot")
+            .field("binding_hrn", &self.binding_hrn)
+            .field("path", &"<local>")
+            .finish()
+    }
 }
 
 impl ResolvedRepositoryRoot {
@@ -705,6 +781,12 @@ impl ProjectCodeResolution {
 /// is reported as unbound (never guessed from directory names), and a
 /// project with no repository bindings resolves complete with no
 /// roots.
+///
+/// Resolution is lexical (pure path joining in core): the filesystem
+/// is not inspected, so a symlink segment inside a checkout that
+/// points outside it is not detected here. Callers using the resolved
+/// paths against a real checkout must revalidate them on disk in the
+/// filesystem layer; the backlog adapter does.
 pub fn resolve_project_code_roots(
     project: &Project,
     checkouts: &[CheckoutBinding],

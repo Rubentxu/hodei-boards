@@ -1,6 +1,7 @@
 //! The logical repository registry file: records, rendering,
 //! parsing and load/save of `repositories.toml`.
 
+use std::fmt;
 use std::fs;
 use std::path::Path;
 
@@ -23,7 +24,7 @@ use super::{io_error, RepoRegistryError};
 /// root within the repository. `local_path` is the legacy checkout
 /// path hint when the adapter knows one; identity never depends on it,
 /// and the portable export omits both the local path and credentials.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RepositoryRecord {
     /// Canonical HRN of the project the binding belongs to.
     pub project_hrn: String,
@@ -35,6 +36,25 @@ pub struct RepositoryRecord {
     pub local_path: Option<String>,
     /// Portable project root within the repository, when not the root.
     pub subdirectory: Option<RepositorySubdirectory>,
+}
+
+impl fmt::Debug for RepositoryRecord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Debug output must never publish the local checkout path or
+        // URL userinfo: the URL is shown redacted exactly as in the
+        // portable export, and a present local path collapses to a
+        // non-identifying marker. A malformed URL is not echoed raw.
+        let redacted_url = CanonicalLocation::new(self.canonical_url.clone())
+            .map(|location| location.redacted())
+            .unwrap_or_else(|_| "<redacted>".to_string());
+        f.debug_struct("RepositoryRecord")
+            .field("project_hrn", &self.project_hrn)
+            .field("binding_hrn", &self.binding_hrn)
+            .field("canonical_url", &redacted_url)
+            .field("local_path", &self.local_path.as_ref().map(|_| "<local>"))
+            .field("subdirectory", &self.subdirectory)
+            .finish()
+    }
 }
 
 /// Parsed local repository registry file for one account.
@@ -268,7 +288,17 @@ fn binding_from_record(record: &RepositoryRecord) -> Result<RepositoryBinding, R
 
 pub(crate) fn has_credential_userinfo(url: &str) -> bool {
     let Some((_scheme, rest)) = url.split_once("://") else {
-        return false;
+        // Scheme-less values can still carry credential userinfo in
+        // their first segment (`user:password@host`); the colon must
+        // precede the `@`, so scp-like `git@host:path` is not flagged.
+        // CanonicalLocation::new refuses the same form in core.
+        let head = url.split('/').next().unwrap_or(url);
+        return match head.rsplit_once('@') {
+            Some((userinfo, _host)) => {
+                userinfo.contains(':') || userinfo.contains(REDACTED_USERINFO_TOKEN)
+            }
+            None => false,
+        };
     };
     let authority = match rest.split_once('/') {
         Some((authority, _path)) => authority,

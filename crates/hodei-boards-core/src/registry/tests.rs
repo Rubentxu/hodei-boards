@@ -1009,7 +1009,99 @@ fn export_redacts_url_credentials_and_never_serializes_local_paths() {
     let checkout =
         CheckoutBinding::new(binding.hrn().clone(), "/machines/a/private").expect("checkout");
     let checkout_debug = format!("{checkout:?}");
-    assert!(checkout_debug.contains("/machines/a/private"));
+    assert!(
+        !checkout_debug.contains("/machines/a/private"),
+        "local path leaked in Debug: {checkout_debug}"
+    );
+    assert!(
+        !checkout_debug.contains("machines/a"),
+        "local path leaked in Debug: {checkout_debug}"
+    );
+}
+
+#[test]
+fn debug_output_redacts_credentials_and_local_paths() {
+    // Debug lands in logs and error reports: no derived/manual Debug
+    // of the portable or local binding types may print the password,
+    // the userinfo, or an absolute local checkout path.
+    let private_root = "/machines/a/private-clone";
+    let location =
+        CanonicalLocation::new("https://user:s3cret@host.invalid/repo.git").expect("url");
+    let location_debug = format!("{location:?}");
+    assert!(!location_debug.contains("s3cret"), "{location_debug}");
+    assert!(!location_debug.contains("user:"), "{location_debug}");
+    assert!(
+        location_debug.contains("<redacted>@host.invalid"),
+        "{location_debug}"
+    );
+
+    let binding = RepositoryBinding::new("hodei", "global", "acme", "repo", location)
+        .expect("binding")
+        .with_subdirectory(Some(
+            RepositorySubdirectory::new("apps/api").expect("subdir"),
+        ));
+    let binding_debug = format!("{binding:?}");
+    assert!(!binding_debug.contains("s3cret"), "{binding_debug}");
+    assert!(!binding_debug.contains("user:"), "{binding_debug}");
+    assert!(
+        binding_debug.contains("<redacted>@host.invalid"),
+        "{binding_debug}"
+    );
+    assert!(binding_debug.contains("apps/api"), "{binding_debug}");
+
+    let checkout = CheckoutBinding::new(binding.hrn().clone(), private_root).expect("checkout");
+    let checkout_debug = format!("{checkout:?}");
+    assert!(!checkout_debug.contains("s3cret"), "{checkout_debug}");
+    assert!(!checkout_debug.contains(private_root), "{checkout_debug}");
+    assert!(!checkout_debug.contains("machines/a"), "{checkout_debug}");
+
+    let project = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "P",
+        "Project",
+        SourceId::new("src").expect("source"),
+        vec![binding],
+    )
+    .expect("project");
+    let resolution = resolve_project_code_roots(&project, &[checkout]).expect("resolve locally");
+    let root_debug = format!("{:?}", resolution.roots()[0]);
+    assert!(!root_debug.contains("s3cret"), "{root_debug}");
+    assert!(!root_debug.contains(private_root), "{root_debug}");
+    assert!(!root_debug.contains("machines/a"), "{root_debug}");
+    let resolution_debug = format!("{resolution:?}");
+    assert!(
+        !resolution_debug.contains(private_root),
+        "{resolution_debug}"
+    );
+    assert!(!resolution_debug.contains("s3cret"), "{resolution_debug}");
+}
+
+#[test]
+fn scheme_less_credential_userinfo_is_rejected_at_construction() {
+    // Without `://` the redactor cannot see an authority, so a
+    // credential-bearing scheme-less value is refused instead of
+    // being exported (and rehydrated) verbatim.
+    assert!(matches!(
+        CanonicalLocation::new("user:s3cret@host.invalid/repo.git"),
+        Err(RegistryError::InvalidLocation)
+    ));
+    assert!(matches!(
+        CanonicalLocation::new("<redacted>@host.invalid/repo.git"),
+        Err(RegistryError::InvalidLocation)
+    ));
+    assert!(
+        serde_json::from_str::<CanonicalLocation>("\"user:s3cret@host.invalid/repo.git\"").is_err(),
+        "a scheme-less credential URL must not rehydrate"
+    );
+    // Scp-like syntax has its colon after the host, not in userinfo:
+    // it carries no password and stays accepted, unchanged.
+    let scp = CanonicalLocation::new("git@host.invalid:org/repo.git").expect("scp-like");
+    assert_eq!(scp.as_str(), "git@host.invalid:org/repo.git");
+    assert_eq!(scp.redacted(), "git@host.invalid:org/repo.git");
+    let email_like = CanonicalLocation::new("user@host.invalid").expect("no password");
+    assert_eq!(email_like.as_str(), "user@host.invalid");
 }
 
 #[test]

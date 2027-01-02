@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards_backlog::repo_registry::{
-    attach_repository, detach_repository, load_repositories,
+    attach_repository, detach_repository, load_repositories, RepositoryRecord,
 };
 use hodei_boards_backlog::workspace::{
     bind_checkout, export_portable_bindings, load_checkout_bindings, render_portable_bindings_json,
@@ -127,7 +127,7 @@ fn ac1_monorepo_two_projects_and_two_repository_project_resolve_on_two_machines(
     bind_checkout(&machine_b, INSTANCE, TENANT, &alpha_binding, &roots_b[0]).expect("bind b alpha");
     bind_checkout(&machine_b, INSTANCE, TENANT, &beta_binding, &roots_b[0]).expect("bind b beta");
     bind_checkout(&machine_b, INSTANCE, TENANT, &backend_binding, &roots_b[1]).expect("bind b be");
-    bind_checkout(&machine_b, INSTANCE, TENANT, &frontend_binding, &roots_b[1]).expect("bind b fe");
+    bind_checkout(&machine_b, INSTANCE, TENANT, &frontend_binding, &roots_b[2]).expect("bind b fe");
 
     // Both machines persisted their local bindings separately.
     assert_eq!(
@@ -184,7 +184,7 @@ fn ac1_monorepo_two_projects_and_two_repository_project_resolve_on_two_machines(
             .iter()
             .map(|root| root.path().to_path_buf())
             .collect::<Vec<_>>(),
-        vec![roots_b[1].clone(), roots_b[1].join("web")]
+        vec![roots_b[1].clone(), roots_b[2].join("web")]
     );
     assert_ne!(full_a.roots()[0].path(), full_b.roots()[0].path());
     assert_ne!(full_a.roots()[1].path(), full_b.roots()[1].path());
@@ -541,6 +541,39 @@ fn ac2_export_redacts_paths_and_credentials_and_unbind_preserves_clone() {
         .expect("reload repositories")
         .records()
         .is_empty());
+
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn ac2_debug_of_repository_record_hides_local_path_and_credentials() {
+    // RepositoryRecord has public fields and lands in logs through
+    // Debug: neither the absolute local path nor URL userinfo may
+    // appear, in either the `://` or the scheme-less spelling.
+    let base = scratch("debug-record");
+    let local = base.join("private/clone");
+    let record = RepositoryRecord {
+        project_hrn: "hrn:hodei:boards:global:acme:Project/service".to_string(),
+        binding_hrn: "hrn:hodei:boards:global:acme:Repository/private-repo".to_string(),
+        canonical_url: "https://user:s3cret@git.invalid/org/private.git".to_string(),
+        local_path: Some(local.display().to_string()),
+        subdirectory: Some(RepositorySubdirectory::new("services/api").expect("subdir")),
+    };
+    let debug = format!("{record:?}");
+    assert!(!debug.contains("s3cret"), "{debug}");
+    assert!(!debug.contains("user:"), "{debug}");
+    assert!(!debug.contains(&local.display().to_string()), "{debug}");
+    assert!(!debug.contains("private/clone"), "{debug}");
+    assert!(debug.contains("<redacted>@git.invalid"), "{debug}");
+    assert!(debug.contains("services/api"), "{debug}");
+
+    let scheme_less = RepositoryRecord {
+        canonical_url: "user:s3cret@git.invalid/org/private.git".to_string(),
+        ..record.clone()
+    };
+    let debug = format!("{scheme_less:?}");
+    assert!(!debug.contains("s3cret"), "{debug}");
+    assert!(!debug.contains("user:"), "{debug}");
 
     let _ = fs::remove_dir_all(&base);
 }
