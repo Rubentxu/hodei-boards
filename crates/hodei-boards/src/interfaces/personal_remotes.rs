@@ -430,7 +430,9 @@ fn validate_segment(value: &str, what: &str) -> Result<String, PersonalRemoteErr
 
 /// Adds (or idempotently re-adds) one personal remote. Repeating
 /// the identical definition converges on the same registry entry;
-/// redefining the name at a different destination is a conflict,
+/// filling still-empty space fields of an entry added without a
+/// space converges too. Changing the server, the ref, any already
+/// set space field or the stored token variable is a conflict,
 /// never a silent repoint.
 pub fn add_remote(
     file: &mut PersonalRemotesFile,
@@ -439,11 +441,19 @@ pub fn add_remote(
     validate_segment(&remote.name, "remote name")?;
     parse_server(&remote.server).map_err(PersonalRemoteError::from)?;
     if let Some(existing) = file.remotes.iter().find(|entry| entry.name == remote.name) {
+        // A space field still empty on the stored entry may be
+        // filled by this re-add; a field already set must repeat
+        // verbatim. Omitting a set field keeps the stored value.
+        let field_compatible =
+            |current: &Option<String>, incoming: &Option<String>| match (current, incoming) {
+                (Some(current), Some(incoming)) => current == incoming,
+                _ => true,
+            };
         let same_destination = existing.server == remote.server
-            && existing.account == remote.account
-            && existing.project == remote.project
-            && existing.source == remote.source
-            && existing.ref_name == remote.ref_name;
+            && existing.ref_name == remote.ref_name
+            && field_compatible(&existing.account, &remote.account)
+            && field_compatible(&existing.project, &remote.project)
+            && field_compatible(&existing.source, &remote.source);
         if !same_destination {
             return Err(PersonalRemoteError::Conflict(format!(
                 "remote '{}' already points at {} (space {}/{}/{}); refusing to repoint it silently",
@@ -454,14 +464,31 @@ pub fn add_remote(
                 existing.source.as_deref().unwrap_or("-")
             )));
         }
+        if let (Some(current), Some(incoming)) = (&existing.token_env, &remote.token_env) {
+            if current != incoming {
+                return Err(PersonalRemoteError::Conflict(format!(
+                    "remote '{}' already uses token variable {}; refusing to change it silently",
+                    existing.name, current
+                )));
+            }
+        }
         let index = file
             .remotes
             .iter()
             .position(|entry| entry.name == remote.name)
             .expect("existing remote located");
         // Fill only still-unknown optional fields; never rewrite
-        // a bound local path or a selected space from `add`.
+        // a bound local path or a space field already set.
         let entry = &mut file.remotes[index];
+        if entry.account.is_none() {
+            entry.account = remote.account;
+        }
+        if entry.project.is_none() {
+            entry.project = remote.project;
+        }
+        if entry.source.is_none() {
+            entry.source = remote.source;
+        }
         if entry.token_env.is_none() {
             entry.token_env = remote.token_env;
         }
@@ -967,6 +994,14 @@ pub struct PullOutcome {
     pub report: Option<Value>,
 }
 
+/// Whether a `pull_changes` item outcome converged. Only
+/// `converged` and `deleted` may promote or drop the agreed
+/// digest; every other outcome (`conflicted`, `delete-vs-edit`,
+/// `stale-remote`, `unparsed`, ...) keeps the item conflicted.
+fn pull_outcome_converged(outcome: &str) -> bool {
+    matches!(outcome, "converged" | "deleted")
+}
+
 /// Integrates staged events into the local project: items present
 /// on both sides go through preview + field merge (conflicts stay
 /// retained, never auto-resolved); staged-only items materialize
@@ -981,7 +1016,12 @@ pub struct PullOutcome {
 /// are recorded conflict-retained (local candidate in the tree,
 /// remote candidate in the staged replica), and clear on a later
 /// pull once the tree again matches the agreed base or the
-/// staged content.
+/// staged content. A local file with no agreed digest facing a
+/// remote tombstone is retained the same way: the absence of a
+/// baseline is not agreement with the deletion. Items that do
+/// reach the merge keep every outcome other than `converged` or
+/// `deleted` conflict-retained as well, so no digest is ever
+/// promoted for an item the merge did not converge.
 pub fn integrate_pull(
     project: &ProjectContext,
     actor: &str,
@@ -1006,8 +1046,14 @@ pub fn integrate_pull(
             .kind()
             .content()
             .map(|content| content_digest(content));
+        // A tombstone staged against a never-agreed local file
+        // diverges too: with no agreed digest both digests are
+        // `None`, but a remote deletion facing an unpublished
+        // local creation is a conflict, not agreement.
+        let staged_diverged = staged_digest.as_deref() != agreed_digest.map(String::as_str)
+            || (agreed_digest.is_none() && latest[id].kind().is_tombstone());
         let both_diverged = agreed_digest.map(String::as_str) != Some(local_digest.as_str())
-            && staged_digest.as_deref() != agreed_digest.map(String::as_str)
+            && staged_diverged
             && Some(local_digest.as_str()) != staged_digest.as_deref();
         if both_diverged {
             state.conflicted.insert(id.clone());
@@ -1045,11 +1091,11 @@ pub fn integrate_pull(
                 let Some(task_id) = item["taskId"].as_str() else {
                     continue;
                 };
-                if item["outcome"] == "conflicted" {
+                if pull_outcome_converged(item["outcome"].as_str().unwrap_or_default()) {
+                    outcome.converged.push(task_id.to_string());
+                } else {
                     state.conflicted.insert(task_id.to_string());
                     outcome.conflicted.push(task_id.to_string());
-                } else {
-                    outcome.converged.push(task_id.to_string());
                 }
             }
         }
@@ -1286,11 +1332,12 @@ pub async fn status_json(
     };
     // Presentation projection: ahead items would publish on the
     // next push (`publish` disposition), behind/agreed items are
-    // prepared, conflicts are retained; agreed items also carry a
-    // confirmed receipt for the content both sides hold, which is
-    // the last staged-or-pushed confirmation recorded locally.
+    // prepared, conflicts are retained. Agreed stays a local
+    // observation (the `agreed` list above: local, staged and
+    // agreed digests coincide); status opens no network and
+    // presents no server receipt, so agreed items never claim
+    // `confirmed_by_receipt` here.
     let mut items = Vec::new();
-    let mut receipt_items = Vec::new();
     for id in &all_ids {
         let (outcome, disposition) = if conflicted.contains(id) {
             ("conflicted", "conflict-retained")
@@ -1304,22 +1351,9 @@ pub async fn status_json(
             "outcome": outcome,
             "disposition": disposition,
         }));
-        if agreed.contains(id) {
-            if let Some(digest) = state.digests.get(id) {
-                let receipt = hodei_boards_core::ItemReceipt::confirmed(
-                    &format!("personal-status:{id}"),
-                    id,
-                    None,
-                    digest,
-                    false,
-                );
-                receipt_items.push(serde_json::to_value(receipt).unwrap_or(Value::Null));
-            }
-        }
     }
     let report = json!({
         "items": items,
-        "remoteReceipt": { "items": receipt_items },
     });
     let presentation = present_sync_report(&report);
     Ok(json!({
@@ -1499,6 +1533,7 @@ Exit codes: 0 success; 1 operational failure (remote unreachable or refused,\n\
 credential required, local storage); 2 invalid input (unknown remote,\n\
 conflicting redefinition, explicit offline use of a network command).\n\
 With the remote down or in explicit offline mode, fetch/pull/push fail typed\n\
+(PERSONAL_REMOTE_UNAVAILABLE, or PERSONAL_REMOTE_OFFLINE for --offline)\n\
 without losing local state; repeating a command converges without duplicating\neffects.\n";
 
 /// Parsed command-line flags for the personal commands.
@@ -2169,6 +2204,47 @@ fn catalog_candidates(
     rows
 }
 
+/// Refuses to rebind an already-bound remote to another space or
+/// local path by clone. The per-remote sync state (agreed
+/// digests, retained conflicts, integrated sequence) is keyed by
+/// remote name, so silently rebinding the name to a second space
+/// would mix the first space's digests into the second. Binding
+/// still-empty fields and repeating the identical clone (same
+/// space, same path: the resume case) converge.
+fn ensure_clone_binding(
+    existing: &PersonalRemote,
+    account: &str,
+    project: &str,
+    source: &str,
+    target: &Path,
+) -> Result<(), PersonalRemoteError> {
+    let field_conflicts = |current: &Option<String>, incoming: &str| {
+        current.as_deref().is_some_and(|value| value != incoming)
+    };
+    if field_conflicts(&existing.account, account)
+        || field_conflicts(&existing.project, project)
+        || field_conflicts(&existing.source, source)
+    {
+        return Err(PersonalRemoteError::Conflict(format!(
+            "remote '{}' is already bound to space {}/{}/{}; refusing to rebind it to {account}/{project}/{source} by clone (register another remote name for the other space)",
+            existing.name,
+            existing.account.as_deref().unwrap_or("-"),
+            existing.project.as_deref().unwrap_or("-"),
+            existing.source.as_deref().unwrap_or("-")
+        )));
+    }
+    if let Some(bound) = &existing.local_path {
+        if Path::new(bound) != target {
+            return Err(PersonalRemoteError::Conflict(format!(
+                "remote '{}' is already bound to local project {bound}; refusing to rebind it to {} by clone (register another remote name or clone into the bound path)",
+                existing.name,
+                target.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn cmd_clone(args: &[String]) -> Result<(), PersonalRemoteError> {
     let flags = parse_flags(args, "clone")?;
     let [spec] = flags.positional.as_slice() else {
@@ -2257,23 +2333,6 @@ fn cmd_clone(args: &[String]) -> Result<(), PersonalRemoteError> {
         }
     };
     let (account, project, source) = triple;
-    // Bind the selected identity and, below, the local path in
-    // the registry before downloading, so an interrupted clone
-    // resumes against the same space instead of re-selecting.
-    {
-        let entry = loaded
-            .file
-            .remotes
-            .iter_mut()
-            .find(|entry| entry.name == remote_name)
-            .expect("remote located");
-        entry.account = Some(account.clone());
-        entry.project = Some(project.clone());
-        entry.source = Some(source.clone());
-    }
-    remote.account = Some(account.clone());
-    remote.project = Some(project.clone());
-    remote.source = Some(source.clone());
     let target: PathBuf = match &flags.into {
         Some(into) => PathBuf::from(into),
         None => {
@@ -2292,6 +2351,27 @@ fn cmd_clone(args: &[String]) -> Result<(), PersonalRemoteError> {
             })?
             .join(target)
     };
+    // Same repoint rule as `add`: a name already bound to another
+    // space or local path refuses before anything is rebound,
+    // created or saved; the identical repeat clone resumes.
+    ensure_clone_binding(&remote, &account, &project, &source, &target)?;
+    // Bind the selected identity and, below, the local path in
+    // the registry before downloading, so an interrupted clone
+    // resumes against the same space instead of re-selecting.
+    {
+        let entry = loaded
+            .file
+            .remotes
+            .iter_mut()
+            .find(|entry| entry.name == remote_name)
+            .expect("remote located");
+        entry.account = Some(account.clone());
+        entry.project = Some(project.clone());
+        entry.source = Some(source.clone());
+    }
+    remote.account = Some(account.clone());
+    remote.project = Some(project.clone());
+    remote.source = Some(source.clone());
     let created = !target.exists();
     if created {
         initialize_project(
@@ -2488,6 +2568,15 @@ fn cmd_sync(args: &[String]) -> Result<(), PersonalRemoteError> {
             }
         }
     }
+    if failure.is_none() && flags.dry_run {
+        // A dry run previews fetch and push only; the pull stage
+        // is skipped, never previewed, so say so instead of
+        // implying the whole chain was previewed.
+        stages["pull"] = json!({
+            "skipped": true,
+            "reason": "dry-run previews fetch and push only; pull integration is not previewed",
+        });
+    }
     if failure.is_none() {
         let state = loaded.state_mut(&remote.name);
         match runtime_block(push_pending(
@@ -2527,7 +2616,9 @@ fn cmd_sync(args: &[String]) -> Result<(), PersonalRemoteError> {
     });
     let stage_word = |stage: &str, stages: &Value| -> String {
         let entry = &stages[stage];
-        if entry.is_null() {
+        if entry["skipped"].as_bool() == Some(true) {
+            format!("{stage}=skipped(dry-run)")
+        } else if entry.is_null() {
             format!("{stage}=skipped")
         } else if let Some(error) = entry["error"].as_str() {
             format!("{stage}=failed({error})")
@@ -2659,6 +2750,125 @@ mod tests {
         };
         let error = add_remote(&mut file, bad_name).expect_err("bad name refused");
         assert_eq!(error.code(), "PERSONAL_REMOTE_INVALID_INPUT");
+    }
+
+    #[test]
+    fn add_fills_empty_space_fields_and_refuses_set_field_changes() {
+        let mut file = PersonalRemotesFile::default();
+        let mut bare = sample_remote("http://127.0.0.1:6420");
+        bare.account = None;
+        bare.project = None;
+        bare.source = None;
+        add_remote(&mut file, bare).expect("bare add");
+        // Filling the still-empty triple on re-add converges.
+        let filled = add_remote(&mut file, sample_remote("http://127.0.0.1:6420"))
+            .expect("fill triple on re-add")
+            .clone();
+        assert_eq!(filled.space(), Some(("acme", "proj", "src-a")));
+        // Changing an already set field still conflicts and
+        // leaves the stored entry untouched.
+        let mut other = sample_remote("http://127.0.0.1:6420");
+        other.account = Some("other".to_string());
+        let error = add_remote(&mut file, other).expect_err("set field change refused");
+        assert_eq!(error.code(), "PERSONAL_REMOTE_CONFLICT");
+        assert_eq!(error.exit_code(), 2);
+        // Omitting the triple on re-add keeps the bound space.
+        let mut sparse = sample_remote("http://127.0.0.1:6420");
+        sparse.account = None;
+        sparse.project = None;
+        sparse.source = None;
+        let again = add_remote(&mut file, sparse)
+            .expect("sparse re-add keeps bound space")
+            .clone();
+        assert_eq!(again.space(), Some(("acme", "proj", "src-a")));
+        // A different token variable once set conflicts instead
+        // of being silently ignored.
+        let mut retoken = sample_remote("http://127.0.0.1:6420");
+        retoken.token_env = Some("OTHER_TOKEN".to_string());
+        let error = add_remote(&mut file, retoken).expect_err("token var change refused");
+        assert_eq!(error.code(), "PERSONAL_REMOTE_CONFLICT");
+        assert_eq!(file.remotes.len(), 1);
+        assert_eq!(
+            file.remotes[0].space(),
+            Some(("acme", "proj", "src-a")),
+            "refused re-adds leave the stored entry intact"
+        );
+        assert_eq!(
+            file.remotes[0].token_env.as_deref(),
+            Some("HDB365_TEST_TOKEN")
+        );
+    }
+
+    #[test]
+    fn pull_outcomes_other_than_converged_or_deleted_stay_conflicted() {
+        assert!(pull_outcome_converged("converged"));
+        assert!(pull_outcome_converged("deleted"));
+        for outcome in [
+            "conflicted",
+            "delete-vs-edit",
+            "stale-remote",
+            "unparsed",
+            "",
+        ] {
+            assert!(
+                !pull_outcome_converged(outcome),
+                "{outcome:?} must stay conflict-retained"
+            );
+        }
+    }
+
+    #[test]
+    fn clone_binding_refuses_rebinding_to_another_space_or_path() {
+        let bound = PersonalRemote {
+            local_path: Some("/tmp/hdb365-bound-proj".to_string()),
+            ..sample_remote("http://127.0.0.1:6420")
+        };
+        // Identical repeat clone (same space, same path) resumes.
+        ensure_clone_binding(
+            &bound,
+            "acme",
+            "proj",
+            "src-a",
+            Path::new("/tmp/hdb365-bound-proj"),
+        )
+        .expect("identical resume binds");
+        // Another space under the same remote name conflicts.
+        let error = ensure_clone_binding(
+            &bound,
+            "acme",
+            "proj",
+            "src-b",
+            Path::new("/tmp/hdb365-bound-proj"),
+        )
+        .expect_err("other space refused");
+        assert_eq!(error.code(), "PERSONAL_REMOTE_CONFLICT");
+        assert_eq!(error.exit_code(), 2);
+        // Same space into another local path conflicts too.
+        let error = ensure_clone_binding(
+            &bound,
+            "acme",
+            "proj",
+            "src-a",
+            Path::new("/tmp/hdb365-elsewhere"),
+        )
+        .expect_err("other path refused");
+        assert_eq!(error.code(), "PERSONAL_REMOTE_CONFLICT");
+        // A remote added without space or path binds freely.
+        let unbound = PersonalRemote {
+            account: None,
+            project: None,
+            source: None,
+            local_path: None,
+            ..sample_remote("http://127.0.0.1:6420")
+        };
+        ensure_clone_binding(
+            &unbound,
+            "acme",
+            "proj",
+            "src-a",
+            Path::new("/tmp/hdb365-anywhere"),
+        )
+        .expect("first bind");
     }
 
     #[test]
@@ -2829,6 +3039,51 @@ mod tests {
         let _ = std::fs::remove_dir_all(root.parent().expect("temp parent"));
     }
 
+    #[test]
+    fn pull_without_agreed_digest_retains_remote_tombstone_as_conflict() {
+        let root = temp_project("pull-tombstone-no-agreed");
+        let project = open_project(&root).expect("open project");
+        // A local file created before the first pull has no agreed
+        // digest. A remote tombstone for the same id faces that
+        // never-agreed creation: it must stay conflict-retained,
+        // its file untouched, and its digest never promoted.
+        let mut seed = PersonalSyncState::default();
+        materialize_staged(
+            &project,
+            &[RemoteEvent::upsert(1, "TASK-1", TASK_CONTENT).expect("seed event")],
+            &mut seed,
+            &BTreeSet::new(),
+        )
+        .expect("seed local file");
+        let mut state = PersonalSyncState::default();
+        let local_before = scan_local_tasks(&project).expect("scan before")["TASK-1"]
+            .content
+            .clone();
+        let outcome = integrate_pull(
+            &project,
+            "alice",
+            "personal-pull-test-tombstone-no-agreed",
+            &[RemoteEvent::tombstone(1, "TASK-1").expect("tombstone")],
+            &mut state,
+            1_800_000_300,
+        )
+        .expect("pull tombstone without agreed digest");
+        assert_eq!(outcome.conflicted, vec!["TASK-1".to_string()]);
+        assert!(outcome.converged.is_empty(), "must not converge");
+        assert!(state.conflicted.contains("TASK-1"));
+        assert!(
+            !state.digests.contains_key("TASK-1"),
+            "never-agreed content must not be promoted to agreed"
+        );
+        let local_after = scan_local_tasks(&project).expect("scan after");
+        assert_eq!(local_after["TASK-1"].content, local_before);
+        assert!(
+            pending_push(&project, &state).expect("pending").is_empty(),
+            "the retained candidate must never be pushed"
+        );
+        let _ = std::fs::remove_dir_all(root.parent().expect("temp parent"));
+    }
+
     #[tokio::test]
     async fn status_is_a_local_observation_with_presentation_states() {
         let root = temp_project("status");
@@ -2883,6 +3138,62 @@ mod tests {
         let text = status_text(&value);
         assert!(text.contains("ahead=1"), "{text}");
         assert!(text.contains("state=pending_remote"), "{text}");
+        let _ = std::fs::remove_dir_all(root.parent().expect("temp parent"));
+    }
+
+    #[tokio::test]
+    async fn status_agreed_items_claim_no_receipt_confirmation() {
+        let root = temp_project("status-agreed");
+        let project = open_project(&root).expect("open project");
+        let remote = sample_remote("http://127.0.0.1:6420");
+        let mut state = PersonalSyncState::default();
+        materialize_staged(
+            &project,
+            &[RemoteEvent::upsert(1, "TASK-1", TASK_CONTENT).expect("event")],
+            &mut state,
+            &BTreeSet::new(),
+        )
+        .expect("materialize");
+        state.integrated_sequence = 1;
+        let store = Arc::new(SqliteOperationStore::in_memory().expect("store"));
+        let key = SyncCursorKey::new(
+            "acme",
+            source_hrn("acme", "src-a").expect("hrn"),
+            DEFAULT_REF,
+        )
+        .expect("key");
+        let revision = SourceRevision::git_sha(format!("{:064x}", 7u64), "HEAD").expect("revision");
+        store
+            .persist_fetch(
+                &key,
+                &[RemoteEvent::upsert(1, "TASK-1", TASK_CONTENT).expect("event")],
+                &revision,
+                None,
+                1_000,
+                true,
+                false,
+            )
+            .await
+            .expect("persist staged");
+        // No local edit: the item is agreed, but status presents
+        // no server receipt, so it must not claim confirmation.
+        let value = status_json(&*store, &remote, Some(&project), &state, 1_600)
+            .await
+            .expect("status");
+        assert_eq!(value["agreed"], json!(["TASK-1"]));
+        assert_eq!(
+            value["presentation"]["summary"]["confirmedByReceipt"],
+            json!(0)
+        );
+        assert_eq!(value["presentation"]["remoteReceiptPresent"], json!(false));
+        let items = value["presentation"]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["state"], json!("prepared"));
+        assert_eq!(items[0]["remoteReceiptConfirmed"], json!(false));
+        let text = status_text(&value);
+        assert!(text.contains("agreed=1"), "{text}");
+        assert!(text.contains("state=prepared"), "{text}");
+        assert!(!text.contains("confirmed_by_receipt"), "{text}");
         let _ = std::fs::remove_dir_all(root.parent().expect("temp parent"));
     }
 }
