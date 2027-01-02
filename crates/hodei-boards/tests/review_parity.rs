@@ -14,7 +14,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
 use hodei_boards_backlog::project::ProjectContext;
-use hodei_boards_core::{criterion_identity, verify_package, ReviewPackage};
+use hodei_boards_core::{criterion_identity, sha256_hex, verify_package, ReviewPackage};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -53,11 +53,14 @@ fn task_path(root: &Path) -> PathBuf {
     root.join("backlog/tasks/task-1 - Review Work.md")
 }
 
+/// Writes criteria ticked: together with verified evidence
+/// per criterion that leaves the sealed package without open
+/// blockers, the state the fresh-approval assertions exercise.
 fn write_task(root: &Path, criteria: &[&str]) -> PathBuf {
     let lines: Vec<String> = criteria
         .iter()
         .enumerate()
-        .map(|(index, text)| format!("- [ ] #{} {text}", index + 1))
+        .map(|(index, text)| format!("- [x] #{} {text}", index + 1))
         .collect();
     let content = format!(
         "---\nid: TASK-1\ntitle: Review Work\nstatus: To Do\nassignee:\n  - alice\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nBody.\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n{}\n<!-- AC:END -->\n",
@@ -92,7 +95,7 @@ fn parse_json(output: &Output) -> Value {
         .unwrap_or_else(|error| panic!("invalid JSON ({error}): {}", stdout(output)))
 }
 
-fn add_verified_evidence(root: &Path) -> Value {
+fn add_verified_evidence(root: &Path, criterion: &str) -> Value {
     let added = run(
         root,
         &[
@@ -101,7 +104,7 @@ fn add_verified_evidence(root: &Path) -> Value {
             "add",
             "TASK-1",
             "--criterion",
-            "1",
+            criterion,
             "--producer",
             "runner",
             "--method",
@@ -126,7 +129,8 @@ fn open_verdict_show_and_stale_after_criterion_edit() {
         &root,
         &["First criterion holds", "Second criterion renders"],
     );
-    let record = add_verified_evidence(&root);
+    let record = add_verified_evidence(&root, "1");
+    add_verified_evidence(&root, "2");
     let bytes_before = fs::read(&task_file).expect("task bytes");
 
     let opened = run(
@@ -273,6 +277,54 @@ fn open_verdict_show_and_stale_after_criterion_edit() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// Key-sorted canonical serialization, built independently
+/// of the production canonicalizer: what an external verifier
+/// hashing sorted JSON recomputes.
+fn canonical_string(value: &Value) -> String {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+            entries.sort_by(|left, right| left.0.cmp(right.0));
+            let parts: Vec<String> = entries
+                .iter()
+                .map(|(key, entry)| {
+                    format!(
+                        "{}:{}",
+                        serde_json::to_string(key).expect("key"),
+                        canonical_string(entry)
+                    )
+                })
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+        Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(canonical_string)
+                .collect::<Vec<String>>()
+                .join(",")
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// Same document with object keys in reverse order at every
+/// level (content unchanged, key order manipulated).
+fn reversed_keys(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut reversed = serde_json::Map::new();
+            for (key, entry) in map.iter().rev() {
+                reversed.insert(key.clone(), reversed_keys(entry));
+            }
+            Value::Object(reversed)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(reversed_keys).collect()),
+        other => other.clone(),
+    }
+}
+
 /// AC4: the sealed package exports portably as JSON and
 /// Markdown; the fingerprint verifies offline and tampering is
 /// detected. Exporting before any opening fails typed.
@@ -313,6 +365,41 @@ fn export_json_and_markdown_carry_verifiable_fingerprint() {
     tampered.criteria[0].text = "Tampered criterion".to_string();
     assert!(!verify_package(&tampered));
 
+    // Re-exporting the same package is byte-identical.
+    let json_path2 = root.join("package2.json");
+    let reshown = run(
+        &root,
+        &[
+            "review",
+            "show",
+            "TASK-1",
+            "--export",
+            json_path2.to_str().expect("path"),
+            "--json",
+        ],
+    );
+    assert!(reshown.status.success(), "{}", stderr(&reshown));
+    assert_eq!(
+        fs::read(&json_path).expect("first export"),
+        fs::read(&json_path2).expect("second export")
+    );
+
+    // The fingerprint is canonical: an external verifier
+    // hashing the key-sorted document (fingerprint cleared)
+    // recomputes the same digest, and reordering the exported
+    // keys (order only, not content) still verifies.
+    let exported_value: Value =
+        serde_json::from_str(&fs::read_to_string(&json_path).expect("export")).expect("value");
+    let mut cleared = exported_value.clone();
+    cleared["fingerprint"] = json!("");
+    assert_eq!(
+        exported.fingerprint,
+        sha256_hex(canonical_string(&cleared).as_bytes())
+    );
+    let reparsed: ReviewPackage =
+        serde_json::from_value(reversed_keys(&exported_value)).expect("reordered package");
+    assert!(verify_package(&reparsed));
+
     let md_path = root.join("package.md");
     let shown = run(
         &root,
@@ -333,6 +420,25 @@ fn export_json_and_markdown_carry_verifiable_fingerprint() {
         "{markdown}"
     );
     assert!(markdown.contains("First criterion holds"), "{markdown}");
+
+    // Manipulating a stored field breaks the sealed
+    // fingerprint: loading fails closed as store unavailable.
+    let store_path = root.join("backlog/.reviews/TASK-1.json");
+    let mut store: Value =
+        serde_json::from_str(&fs::read_to_string(&store_path).expect("store")).expect("store");
+    store["sessions"][0]["package"]["criteria"][0]["text"] = json!("Tampered criterion");
+    fs::write(
+        &store_path,
+        serde_json::to_string(&store).expect("store"),
+    )
+    .expect("write store");
+    let tampered_show = run(&root, &["review", "show", "TASK-1", "--json"]);
+    assert!(!tampered_show.status.success());
+    assert!(
+        stderr(&tampered_show).contains("REVIEW_STORE_UNAVAILABLE"),
+        "{}",
+        stderr(&tampered_show)
+    );
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -371,6 +477,8 @@ async fn api_review_open_verdict_show_share_codes() {
         &root,
         &["First criterion holds", "Second criterion renders"],
     );
+    add_verified_evidence(&root, "1");
+    add_verified_evidence(&root, "2");
     let project = ProjectContext::open(&root).expect("open project");
     let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]));
     let app = local_router(state);
