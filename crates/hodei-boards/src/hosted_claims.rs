@@ -1241,6 +1241,18 @@ impl HostedClaimService {
     /// without the caller re-deriving it. A retry with the
     /// same `operation_key_base` recovers the same reservation
     /// through the existing operation identity.
+    ///
+    /// Snapshot limit (TOCTOU): dependencies and task status are
+    /// evaluated only against the `visible_tasks` slice as read
+    /// for this call; a change landing after that read is not
+    /// detected here. What stays fresh at acquisition is claim
+    /// state (journal consult and lease fencing) and authority
+    /// (reverified in `claim_operation`), so a corpus flip can
+    /// only slip through between the slice read and acquisition,
+    /// never through a stale ranking or a stale reservation.
+    /// Direct authority only: verified delegation is not accepted
+    /// by this signature; it is wired at the surface that holds
+    /// the executor identity.
     #[allow(clippy::too_many_arguments)]
     pub async fn claim_next_authoritative(
         &self,
@@ -1275,8 +1287,17 @@ impl HostedClaimService {
             // `claim_operation`, which consults the operation
             // identity and adopts it. A fresh operation key
             // under the same holder quarantines there instead.
+            // Only the claim dimension is whitened, and only
+            // while every other dimension still passes
+            // (dependencies resolved, authorized, freshness not
+            // stale): a dependency blocked after the prepare
+            // must ride back as a fresh skip below instead of
+            // being adopted by identity downstream.
             let own_unresolved = report.claim_state == "quarantined"
-                && report.claim_holder_subject.as_deref() == Some(principal.subject.as_str());
+                && report.claim_holder_subject.as_deref() == Some(principal.subject.as_str())
+                && report.is_ready
+                && report.authorization != "denied"
+                && report.freshness != "stale";
             if own_unresolved {
                 report.eligible = true;
             }

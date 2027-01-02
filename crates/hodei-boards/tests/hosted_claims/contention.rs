@@ -913,3 +913,134 @@ async fn authoritative_next_refuses_when_dependency_recently_blocked() {
         "blocked candidate stays unreserved"
     );
 }
+
+/// Regression (HDB-407 goldfish Media): the caller's own
+/// prepared operation must not be adopted once a dependency has
+/// become blocked after the prepare. Recovery by identity
+/// (`recover::adopt_existing_operation`) never re-checks
+/// dependencies, so the fresh confirmation pass is the only
+/// gate: whitening the quarantined claim dimension may never
+/// override a now-blocked dependency.
+#[tokio::test]
+async fn authoritative_next_keeps_own_prepared_unadopted_when_dependency_blocks_after_prepare() {
+    let authorizer = generated_next_authorizer(&["alice"], &["HDB-1", "HDB-2"]);
+    let alice = context_for("alice").await;
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service = HostedClaimService::new(store.clone(), authorizer);
+
+    // Prepare under the exact derived key while the dependency
+    // is resolved: the first pass mints lease generation 1 and
+    // a prepared (not yet confirmed) operation.
+    let mut dependency_done = next_task("HDB-2", "high", &[]);
+    dependency_done.status = "Done".to_string();
+    let candidate = next_task("HDB-1", "high", &["HDB-2"]);
+    let ready_corpus = vec![candidate.clone(), dependency_done];
+    let first = service
+        .claim_next_authoritative(
+            &alice,
+            &scope(),
+            &ready_corpus,
+            &config(),
+            "op-corner",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("first authoritative claim prepares");
+    let (operation_key, generation, lease_expires_at_unix) = match &first {
+        NextClaimOperationOutcome::Claimed {
+            task_id,
+            operation_key,
+            record,
+            recovered_existing,
+            ..
+        } => {
+            assert_eq!(task_id, "HDB-1");
+            assert!(!recovered_existing, "first pass mints anew");
+            (
+                operation_key.clone(),
+                record.generation,
+                record.lease_expires_at_unix,
+            )
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    };
+    assert_eq!(operation_key, "op-corner:next:HDB-1");
+
+    // The dependency flips back to blocking after the prepare.
+    // The fresh explanation must mount the corner: own prepared
+    // operation quarantines the report while the task is no
+    // longer ready.
+    let mut dependency_blocked = next_task("HDB-2", "high", &[]);
+    dependency_blocked.status = "In Progress".to_string();
+    let blocked_corpus = vec![candidate, dependency_blocked];
+    let report = service
+        .explain_eligibility(
+            &alice,
+            &scope(),
+            &blocked_corpus[0],
+            &blocked_corpus,
+            &config(),
+            1_000,
+            None,
+        )
+        .await
+        .expect("explain blocked candidate");
+    assert_eq!(report.claim_state, "quarantined", "{report:?}");
+    assert_eq!(
+        report.claim_holder_subject.as_deref(),
+        Some(alice_subject.as_str()),
+        "{report:?}"
+    );
+    assert!(!report.is_ready, "dependency blocks: {report:?}");
+    assert!(!report.eligible, "{report:?}");
+
+    // Re-explaining through the authoritative next path must
+    // refuse adoption: a typed blocked-dependency skip, no
+    // Claimed result.
+    let outcome = service
+        .claim_next_authoritative(
+            &alice,
+            &scope(),
+            &blocked_corpus,
+            &config(),
+            "op-corner",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("authoritative next after dependency blocked");
+    match &outcome {
+        NextClaimOperationOutcome::NoWork { skipped } => {
+            assert!(
+                skipped.iter().any(|skip| {
+                    skip.task_id == "HDB-1"
+                        && skip.reason.contains("blocked-by-dependencies")
+                        && skip.reason.contains("HDB-2")
+                }),
+                "typed blocked-dependency skip required: {skipped:?}"
+            );
+        }
+        other => panic!("expected NoWork without adoption, got {other:?}"),
+    }
+
+    // Nothing moved: the lease generation and expiry stand and
+    // the prepared operation was neither adopted nor confirmed.
+    let record = service
+        .current_record(&scope(), "HDB-1", 1_000)
+        .await
+        .expect("current record")
+        .expect("lease stands");
+    assert_eq!(record.generation, generation);
+    assert_eq!(record.lease_expires_at_unix, lease_expires_at_unix);
+    let operation = store
+        .get(&operation_key)
+        .await
+        .expect("read operation")
+        .expect("prepared operation stands");
+    assert_eq!(operation.state, OperationState::Prepared);
+}
