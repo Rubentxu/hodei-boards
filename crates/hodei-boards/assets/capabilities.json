@@ -1,0 +1,1947 @@
+{
+  "schemaVersion": 1,
+  "kind": "capability-schema",
+  "count": 54,
+  "capabilities": [
+    {
+      "id": "capabilities.describe",
+      "version": 1,
+      "title": "Describe Capability",
+      "description": "Describe one catalogued capability for this actor, surface and catalog version. The verdict distinguishes absent (unknown, not on that surface, or unsupported version) from denied (present but not permitted for this actor).",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "capabilities describe <id> [options]",
+        "mcp": "capabilities_describe"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "id",
+          "permission",
+          "surface",
+          "version"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "capabilities",
+        "describe"
+      ]
+    },
+    {
+      "id": "capabilities.discover",
+      "version": 1,
+      "title": "Discover Capabilities",
+      "description": "Discover the capabilities available to this actor, surface and catalog version. Only available capabilities are listed; absent and denied capabilities are never announced here (use capabilities_describe for the verdict on one).",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "capabilities discover [options]",
+        "mcp": "capabilities_discover"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "actor",
+          "permission",
+          "surface",
+          "version"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "capabilities",
+        "discover"
+      ]
+    },
+    {
+      "id": "change.apply",
+      "version": 1,
+      "title": "Apply Task Changes",
+      "description": "Apply a previewed change batch with per-item receipts (confirmed, rejected, failed, indeterminate). Retries reuse confirmed receipts by operation identity; conflicts preserve the proposed candidate and report original, proposed and current state.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task change apply --actor <a> --token <t>",
+        "mcp": "task_change_apply"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "token"
+        ],
+        "properties": [
+          "actor",
+          "batchId",
+          "idempotency_key",
+          "token"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "change"
+      ]
+    },
+    {
+      "id": "change.draft",
+      "version": 1,
+      "title": "Preserve Change Draft",
+      "description": "Preserve a local proposed candidate for a previewed target without touching the task file.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task change draft --actor <a> --token <t> --task <id>",
+        "mcp": "task_change_draft"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "taskId",
+          "token"
+        ],
+        "properties": [
+          "actor",
+          "idempotency_key",
+          "proposedContent",
+          "reason",
+          "taskId",
+          "token"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "change"
+      ]
+    },
+    {
+      "id": "change.preview",
+      "version": 1,
+      "title": "Preview Task Changes",
+      "description": "Preview one or more task edits deterministically (Hodei change-proposal capability). Uses the same validation and scope as apply; reserves no claim and writes no task. Returns a bound preview token plus original and proposed content.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task change preview --actor <a> --input <file>",
+        "mcp": "task_change_preview"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "items"
+        ],
+        "properties": [
+          "actor",
+          "items"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "change"
+      ]
+    },
+    {
+      "id": "change.redo",
+      "version": 1,
+      "title": "Redo Change Proposal",
+      "description": "Rebuild a change proposal against the current state after a conflict, preserving the previous candidate first.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task change redo --actor <a> --token <t>",
+        "mcp": "task_change_redo"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "token"
+        ],
+        "properties": [
+          "actor",
+          "idempotency_key",
+          "token"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "change"
+      ]
+    },
+    {
+      "id": "change.view",
+      "version": 1,
+      "title": "View Task Changes",
+      "description": "Re-read a preview against current state, revalidating token binding and claim. Reports original, proposed and current content and recoverable conflicts.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task change view --actor <a> --token <t>",
+        "mcp": "task_change_view"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "token"
+        ],
+        "properties": [
+          "actor",
+          "token"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "change"
+      ]
+    },
+    {
+      "id": "context.bootstrap",
+      "version": 1,
+      "title": "Agent Bootstrap",
+      "description": "Compose the agent bootstrap for this checkout: effective tenant/project/source scope, applicable configuration references, authorized skill references with verdicts and an optional versioned task capsule reference, under one explicit budget with declared omissions. References only: nothing is written or installed, and a local rule never widens permissions.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "context bootstrap [options]",
+        "mcp": "context_bootstrap"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "budget",
+          "permission",
+          "requestedSkills",
+          "taskId",
+          "version"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "context",
+        "bootstrap"
+      ]
+    },
+    {
+      "id": "context.capsule",
+      "version": 1,
+      "title": "Task Context Capsule",
+      "description": "Build a deterministic, versioned context capsule for one task: authority, identity, per-source revisions, acceptance criteria, decisive blockers, declared omissions and explicit delta or resync. The capsule is authorized context only, never a credential, grant or claim.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "context <id> [options]",
+        "mcp": "task_context_capsule"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "budget",
+          "checkpoint",
+          "id",
+          "maxAgeSeconds"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "context"
+      ]
+    },
+    {
+      "id": "context.explain",
+      "version": 1,
+      "title": "Explain Project Resolution",
+      "description": "Explain how the working directory resolves to a project (origin, scope and repository facts) without opening anything for writing.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "context explain [options]"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "cwd"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "context",
+        "explain"
+      ]
+    },
+    {
+      "id": "decision.create",
+      "version": 1,
+      "title": "decision_create",
+      "description": "Create a project decision. Status defaults to proposed when configured, otherwise the first status.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "decision create <title> [options]",
+        "mcp": "decision_create"
+      },
+      "input": {
+        "required": [
+          "title"
+        ],
+        "properties": [
+          "alternatives",
+          "consequences",
+          "context",
+          "decision",
+          "idempotency_key",
+          "status",
+          "title"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "decision",
+        "create"
+      ]
+    },
+    {
+      "id": "decision.list",
+      "version": 1,
+      "title": "decision_list",
+      "description": "List active project decisions.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "decision list [options]",
+        "mcp": "decision_list"
+      },
+      "input": {
+        "required": [],
+        "properties": []
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "decision",
+        "list"
+      ]
+    },
+    {
+      "id": "decision.update",
+      "version": 1,
+      "title": "decision_update",
+      "description": "Edit named fields of a project decision. Empty section text clears it.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "decision edit <id> [options]",
+        "mcp": "decision_update"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "alternatives",
+          "consequences",
+          "context",
+          "decision",
+          "id",
+          "idempotency_key",
+          "preserveApproval",
+          "resolutionReason",
+          "status",
+          "supersededBy",
+          "title"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "decision",
+        "edit"
+      ]
+    },
+    {
+      "id": "decision.view",
+      "version": 1,
+      "title": "decision_view",
+      "description": "Read a project decision, including archived decisions.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "decision view <id> [options]",
+        "mcp": "decision_view"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "decision",
+        "view"
+      ]
+    },
+    {
+      "id": "doc.archive",
+      "version": 1,
+      "title": "Archive Document",
+      "description": "Move a Backlog.md document into the archive; keeps its ID reserved and its file unchanged. The document stays viewable, becomes read-only, and leaves lists and search. Tasks and drafts that list the file as documentation are named, not changed",
+      "permission": "write",
+      "effects": "destructive",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "doc archive <id>",
+        "mcp": "document_archive"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "Removal result; references to the removed record are cleaned.",
+      "cliHelp": [
+        "doc",
+        "archive"
+      ]
+    },
+    {
+      "id": "doc.create",
+      "version": 1,
+      "title": "Create Document",
+      "description": "Create a Backlog.md document using the shared core document pipeline, with optional docs subdirectory path",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "doc create <title> [options]",
+        "mcp": "document_create"
+      },
+      "input": {
+        "required": [
+          "content",
+          "title"
+        ],
+        "properties": [
+          "content",
+          "idempotency_key",
+          "path",
+          "tags",
+          "title",
+          "type"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "doc",
+        "create"
+      ]
+    },
+    {
+      "id": "doc.delete",
+      "version": 1,
+      "title": "Delete Document",
+      "description": "Permanently delete an archived Backlog.md document; works only on archived documents and asks no question. Its ID is released once no other file and no committed file on any branch uses the number. Tasks and drafts that list the file as documentation are named, not changed",
+      "permission": "write",
+      "effects": "destructive",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "doc delete <id>",
+        "mcp": "document_delete"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "Removal result; references to the removed record are cleaned.",
+      "cliHelp": [
+        "doc",
+        "delete"
+      ]
+    },
+    {
+      "id": "doc.list",
+      "version": 1,
+      "title": "List Documents",
+      "description": "List documents by managed ID or ordinary Markdown path, with optional substring filtering",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "doc list [options]",
+        "mcp": "document_list"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "search"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "doc",
+        "list"
+      ]
+    },
+    {
+      "id": "doc.restore",
+      "version": 1,
+      "title": "Restore Document",
+      "description": "Move an archived Backlog.md document back to the docs folder, to the same relative path; its file and ID are unchanged. A file already at that path is never replaced",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "doc restore <id>",
+        "mcp": "document_restore"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "doc",
+        "restore"
+      ]
+    },
+    {
+      "id": "doc.search",
+      "version": 1,
+      "title": "Search Documents",
+      "description": "Search Backlog.md documents using the shared fuzzy index",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "doc search <query> [options]",
+        "mcp": "document_search"
+      },
+      "input": {
+        "required": [
+          "query"
+        ],
+        "properties": [
+          "limit",
+          "query"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "doc",
+        "search"
+      ]
+    },
+    {
+      "id": "doc.update",
+      "version": 1,
+      "title": "Update Document",
+      "description": "Use a file selector such as ./guides/README.md to update its title or content. Managed documents require content and also support title, type, tags, and subdirectory changes.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "doc update <id> [options]",
+        "mcp": "document_update"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "content",
+          "id",
+          "idempotency_key",
+          "path",
+          "tags",
+          "title",
+          "type"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "doc",
+        "update"
+      ]
+    },
+    {
+      "id": "doc.view",
+      "version": 1,
+      "title": "View Document",
+      "description": "View a document by managed ID or by a file selector such as ./guides/README.md",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "doc view <id> [options]",
+        "mcp": "document_view"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "doc",
+        "view"
+      ]
+    },
+    {
+      "id": "dod.get",
+      "version": 1,
+      "title": "Get DoD Defaults",
+      "description": "Get project Definition of Done default checklist items from config",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "mcp": "definition_of_done_defaults_get"
+      },
+      "input": {
+        "required": [],
+        "properties": []
+      },
+      "output": "Read-only result; no record changes."
+    },
+    {
+      "id": "dod.upsert",
+      "version": 1,
+      "title": "Set DoD Defaults",
+      "description": "Replace project Definition of Done default checklist items in config",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "mcp": "definition_of_done_defaults_upsert"
+      },
+      "input": {
+        "required": [
+          "items"
+        ],
+        "properties": [
+          "idempotency_key",
+          "items"
+        ]
+      },
+      "output": "The handling surface result for the applied change."
+    },
+    {
+      "id": "evidence.accept",
+      "version": 1,
+      "title": "Accept Task Criterion",
+      "description": "Record an acceptance decision bound to the observed criterion incarnation, with scope, policy and evidence references. Recording alone never confirms or closes: confirmation needs a canonical receipt.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task evidence accept <id> --accept-by <actor>",
+        "mcp": "task_evidence_accept"
+      },
+      "input": {
+        "required": [
+          "acceptBy",
+          "id"
+        ],
+        "properties": [
+          "acceptBy",
+          "criterionHash",
+          "criterionIndex",
+          "expectedTaskRevision",
+          "id",
+          "idempotency_key",
+          "method",
+          "note",
+          "policy",
+          "receipt",
+          "scope",
+          "supports",
+          "targetStatus"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "evidence"
+      ]
+    },
+    {
+      "id": "evidence.add",
+      "version": 1,
+      "title": "Add Task Evidence",
+      "description": "Record declared support evidence for one acceptance criterion, bound by the hash of its current text. Declared results never claim observed execution; use the CLI --run path for executed evidence. The task status is unchanged.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task evidence add <id> [options]",
+        "mcp": "task_evidence_add"
+      },
+      "input": {
+        "required": [
+          "id",
+          "method",
+          "producer",
+          "result"
+        ],
+        "properties": [
+          "artifacts",
+          "codeRevision",
+          "criterionHash",
+          "criterionIndex",
+          "expectedTaskRevision",
+          "id",
+          "idempotency_key",
+          "knowledgeClass",
+          "method",
+          "note",
+          "producer",
+          "result"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "evidence"
+      ]
+    },
+    {
+      "id": "evidence.list",
+      "version": 1,
+      "title": "List Task Evidence",
+      "description": "Show evidence bound to a task's acceptance criteria: current verified/declared/available states plus historical identities no longer in the text. Evidence never changes task status.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task evidence list <id>",
+        "mcp": "task_evidence_list"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "currentCodeRevision",
+          "id",
+          "requireFreshness"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "evidence"
+      ]
+    },
+    {
+      "id": "instructions.get",
+      "version": 1,
+      "title": "Backlog Instructions",
+      "description": "Retrieve Backlog.md workflow guidance in markdown format. Defaults to the overview when no instruction is selected.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "instructions [guide]",
+        "mcp": "get_backlog_instructions"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "instruction"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "instructions"
+      ]
+    },
+    {
+      "id": "milestone.add",
+      "version": 1,
+      "title": "Add Milestone",
+      "description": "Add a milestone by creating a milestone file",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "milestone add <title> [options]",
+        "mcp": "milestone_add"
+      },
+      "input": {
+        "required": [
+          "name"
+        ],
+        "properties": [
+          "description",
+          "dueDate",
+          "idempotency_key",
+          "name"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "milestone",
+        "add"
+      ]
+    },
+    {
+      "id": "milestone.archive",
+      "version": 1,
+      "title": "Archive Milestone",
+      "description": "Archive a milestone by moving it to backlog/archive/milestones",
+      "permission": "write",
+      "effects": "destructive",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "milestone archive <id>",
+        "mcp": "milestone_archive"
+      },
+      "input": {
+        "required": [
+          "name"
+        ],
+        "properties": [
+          "idempotency_key",
+          "name"
+        ]
+      },
+      "output": "Removal result; references to the removed record are cleaned.",
+      "cliHelp": [
+        "milestone",
+        "archive"
+      ]
+    },
+    {
+      "id": "milestone.list",
+      "version": 1,
+      "title": "List Milestones",
+      "description": "List milestones from milestone files and task-only milestone values found on local tasks",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "milestone list",
+        "mcp": "milestone_list"
+      },
+      "input": {
+        "required": [],
+        "properties": []
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "milestone",
+        "list"
+      ]
+    },
+    {
+      "id": "milestone.remove",
+      "version": 1,
+      "title": "Remove Milestone",
+      "description": "Remove an active milestone file and optionally clear/reassign tasks",
+      "permission": "write",
+      "effects": "destructive",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "milestone remove <id>",
+        "mcp": "milestone_remove"
+      },
+      "input": {
+        "required": [
+          "name"
+        ],
+        "properties": [
+          "idempotency_key",
+          "name",
+          "reassignTo",
+          "taskHandling"
+        ]
+      },
+      "output": "Removal result; references to the removed record are cleaned.",
+      "cliHelp": [
+        "milestone",
+        "remove"
+      ]
+    },
+    {
+      "id": "milestone.rename",
+      "version": 1,
+      "title": "Rename Milestone",
+      "description": "Rename a milestone file and optionally update local tasks",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "milestone rename <idOrTitle> <title>",
+        "mcp": "milestone_rename"
+      },
+      "input": {
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": [
+          "dueDate",
+          "from",
+          "idempotency_key",
+          "to",
+          "updateTasks"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "milestone",
+        "rename"
+      ]
+    },
+    {
+      "id": "sync.run",
+      "version": 1,
+      "title": "Synchronize Previewed Change",
+      "description": "Synchronize a previewed task change under a mode policy (manual, assisted, automatic or offline): preview first, publish only what the mode, source policy and specific decision grants allow, and never publish a decision involuntarily. Conflicts keep their preserved candidates; resolving them stays the explicit change path.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "sync [options]"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "token"
+        ],
+        "properties": [
+          "actor",
+          "all",
+          "allow",
+          "authorizeAcceptCriteria",
+          "authorizeChangeCriteria",
+          "authorizeDelete",
+          "dryRun",
+          "mode",
+          "now",
+          "source",
+          "token",
+          "tokenFor",
+          "workspaceFile",
+          "yes"
+        ]
+      },
+      "output": "Per-item sync dispositions (publish, would-publish, preview-only, holds and retained conflicts) with the summary counts and the HDB-108 presentation states (prepared, applied_local, pending_remote, confirmed_by_receipt) under presentation.items[].state; local receipts prove local writes only, so local runs stay pending remote confirmation; a dry run writes nothing.",
+      "cliHelp": [
+        "sync"
+      ]
+    },
+    {
+      "id": "task.answer",
+      "version": 1,
+      "title": "Answer a Task Question",
+      "description": "Answer an open task question by its number. The question and answer stay on the task.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task answer <id> <n> <answer>",
+        "mcp": "task_answer"
+      },
+      "input": {
+        "required": [
+          "body",
+          "id",
+          "number"
+        ],
+        "properties": [
+          "author",
+          "body",
+          "id",
+          "idempotency_key",
+          "number"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "answer"
+      ]
+    },
+    {
+      "id": "task.archive",
+      "version": 1,
+      "title": "Archive Task",
+      "description": "Move a task in any status off the board into the archive; keeps its ID, record, dependencies, and references",
+      "permission": "write",
+      "effects": "destructive",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task archive <id>",
+        "mcp": "task_archive"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "Removal result; references to the removed record are cleaned.",
+      "cliHelp": [
+        "task",
+        "archive"
+      ]
+    },
+    {
+      "id": "task.ask",
+      "version": 1,
+      "title": "Ask a Task Question",
+      "description": "Add a numbered question to the task body. Find tasks with open questions using task_list with needsFeedback.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task ask <id> <question>",
+        "mcp": "task_ask"
+      },
+      "input": {
+        "required": [
+          "body",
+          "id"
+        ],
+        "properties": [
+          "author",
+          "body",
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "ask"
+      ]
+    },
+    {
+      "id": "task.board-cards",
+      "version": 1,
+      "title": "Board Cards",
+      "description": "Read one cursor page of board cards through the shared query core (HDB-362): same ID sequence and nextCursor as GET /api/board/cards for the same query and snapshot. Omit statusId for the global manual order; name the terminal status for completion recency.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task board-cards [options]",
+        "mcp": "board_cards",
+        "webmcp": "board_cards"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "after",
+          "limit",
+          "statusId"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "board-cards"
+      ]
+    },
+    {
+      "id": "task.claim",
+      "version": 1,
+      "title": "Claim Task",
+      "description": "Reserve a task with a native claim under the compatible file provider. The actor is the declared local principal; the assignee never substitutes it.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task claim <id> --actor <name>",
+        "mcp": "task_claim"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "id",
+          "idempotency_key",
+          "leaseTtlSeconds"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "claim"
+      ]
+    },
+    {
+      "id": "task.create",
+      "version": 1,
+      "title": "Create Task",
+      "description": "Create a new task using Backlog.md",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task create <title> [options]",
+        "mcp": "task_create",
+        "webmcp": "create_task"
+      },
+      "input": {
+        "required": [
+          "title"
+        ],
+        "properties": [
+          "acceptanceCriteria",
+          "assignee",
+          "definitionOfDoneAdd",
+          "dependencies",
+          "description",
+          "disableDefinitionOfDoneDefaults",
+          "documentation",
+          "dueDate",
+          "finalSummary",
+          "idempotency_key",
+          "intentKey",
+          "labels",
+          "milestone",
+          "modifiedFiles",
+          "ordinal",
+          "parentTaskId",
+          "priority",
+          "references",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "create"
+      ]
+    },
+    {
+      "id": "task.delete",
+      "version": 1,
+      "title": "Delete Task",
+      "description": "Permanently delete an archived task and release its ID once no other branch or worktree still holds the task; removes the dependencies and references other tasks and drafts hold to it. The task must be archived first (task_archive) and must have no subtasks, as tasks or as drafts",
+      "permission": "write",
+      "effects": "destructive",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task delete <id>",
+        "mcp": "task_delete"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "Removal result; references to the removed record are cleaned.",
+      "cliHelp": [
+        "task",
+        "delete"
+      ]
+    },
+    {
+      "id": "task.edit",
+      "version": 1,
+      "title": "Edit Task",
+      "description": "Edit a Backlog.md task, including metadata (status, priority, type, project), implementation plan/notes, dependencies, acceptance criteria, and task-specific Definition of Done items On WebMCP only the status change is exposed.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task edit <id> [options]",
+        "mcp": "task_edit",
+        "webmcp": "update_task_status"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "acceptanceCriteriaAdd",
+          "acceptanceCriteriaCheck",
+          "acceptanceCriteriaRemove",
+          "acceptanceCriteriaSet",
+          "acceptanceCriteriaUncheck",
+          "addDocumentation",
+          "addReferences",
+          "assignee",
+          "commentAuthor",
+          "commentsAppend",
+          "definitionOfDoneAdd",
+          "definitionOfDoneCheck",
+          "definitionOfDoneRemove",
+          "definitionOfDoneUncheck",
+          "dependencies",
+          "description",
+          "documentation",
+          "dueDate",
+          "expectedRevision",
+          "finalSummary",
+          "finalSummaryAppend",
+          "finalSummaryClear",
+          "id",
+          "idempotency_key",
+          "implementationNotes",
+          "labels",
+          "milestone",
+          "modifiedFiles",
+          "notesAppend",
+          "notesClear",
+          "notesSet",
+          "ordinal",
+          "planAppend",
+          "planClear",
+          "planSet",
+          "priority",
+          "references",
+          "removeDocumentation",
+          "removeReferences",
+          "status",
+          "title",
+          "type"
+        ],
+        "conditionalProperties": [
+          "project"
+        ],
+        "conditionalNote": "The MCP schema adds `project` only when the project configuration declares projects; the catalog publishes the base property set."
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "edit"
+      ]
+    },
+    {
+      "id": "task.explain",
+      "version": 1,
+      "title": "Explain Task Eligibility",
+      "description": "Explain deterministic eligibility of a task (status, dependencies, authorization, confirmed claim, freshness, resume condition). Readiness is not free; a suggestion never reserves. Same explanation as the CLI and API.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task explain <id> [options]",
+        "mcp": "task_explain_eligibility"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "id"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "explain"
+      ]
+    },
+    {
+      "id": "task.history-tasks",
+      "version": 1,
+      "title": "History Tasks",
+      "description": "Read one cursor page of finished work through the shared query core (HDB-362): same ID sequence and nextCursor as GET /api/history/tasks for the same query and snapshot, with combined text, assignee, tag, milestone, date-range and unknown-date filters.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task history-tasks [options]",
+        "mcp": "history_tasks",
+        "webmcp": "history_tasks"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "after",
+          "assignee",
+          "from",
+          "limit",
+          "milestone",
+          "q",
+          "scope",
+          "tag",
+          "tzOffsetMinutes",
+          "unknownDate",
+          "until"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "history-tasks"
+      ]
+    },
+    {
+      "id": "task.list",
+      "version": 1,
+      "title": "List Tasks",
+      "description": "List Backlog.md tasks with optional filtering by status, type, project, assignee (or unassigned: true for tasks with no assignee), milestone, labels, search, or unanswered questions (needsFeedback)",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task list [options]",
+        "mcp": "task_list"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "assignee",
+          "labels",
+          "limit",
+          "milestone",
+          "needsFeedback",
+          "ready",
+          "search",
+          "status",
+          "type",
+          "unassigned"
+        ],
+        "conditionalProperties": [
+          "project"
+        ],
+        "conditionalNote": "The MCP schema adds `project` only when the project configuration declares projects; the catalog publishes the base property set."
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "list"
+      ]
+    },
+    {
+      "id": "task.next",
+      "version": 1,
+      "title": "Choose Next Work",
+      "description": "Choose the next eligible task deterministically; previews only unless --claim reserves it for the actor.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task next [options]"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "actor",
+          "claim"
+        ]
+      },
+      "output": "The selected task with its selection keys; with --claim, the reservation and its context capsule.",
+      "cliHelp": [
+        "task",
+        "next"
+      ]
+    },
+    {
+      "id": "task.promote-answer",
+      "version": 1,
+      "title": "Promote Answer to Project Decision",
+      "description": "Create a project decision from an answered question or return its existing decision. Keep the answer on the task.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task promote-answer <id> <n>",
+        "mcp": "task_promote_answer"
+      },
+      "input": {
+        "required": [
+          "id",
+          "number"
+        ],
+        "properties": [
+          "decision",
+          "id",
+          "idempotency_key",
+          "number",
+          "title"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "promote-answer"
+      ]
+    },
+    {
+      "id": "task.release",
+      "version": 1,
+      "title": "Release Task Claim",
+      "description": "Release a claim presenting holder and generation.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task release <id> --actor <name> --generation <n>",
+        "mcp": "task_release"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "generation",
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "generation",
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "release"
+      ]
+    },
+    {
+      "id": "task.renew",
+      "version": 1,
+      "title": "Renew Task Claim",
+      "description": "Renew a claim lease presenting holder and generation.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task renew <id> --actor <name> --generation <n>",
+        "mcp": "task_renew"
+      },
+      "input": {
+        "required": [
+          "actor",
+          "generation",
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "generation",
+          "id",
+          "idempotency_key",
+          "leaseTtlSeconds"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "renew"
+      ]
+    },
+    {
+      "id": "task.restore",
+      "version": 1,
+      "title": "Restore Task",
+      "description": "Move an archived task back to the board with the same ID and the status it had; archived tasks are read-only until restored",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "handles": {
+        "cli": "task restore <id>",
+        "mcp": "task_restore"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id",
+          "idempotency_key"
+        ]
+      },
+      "output": "The handling surface result for the applied change.",
+      "cliHelp": [
+        "task",
+        "restore"
+      ]
+    },
+    {
+      "id": "task.search",
+      "version": 1,
+      "title": "Search Tasks",
+      "description": "Search Backlog.md tasks by title, description, task type, project, and modified file path filters",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "search [query] [options]",
+        "mcp": "task_search",
+        "webmcp": "search_tasks"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "limit",
+          "modifiedFiles",
+          "priority",
+          "query",
+          "status",
+          "type"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "search"
+      ]
+    },
+    {
+      "id": "task.semantic-explain",
+      "version": 1,
+      "title": "Explain Task Semantically",
+      "description": "Explain why a task cannot continue and what evidence is missing or stale per criterion, with typed relations, references, concrete next checks and explicit partiality under a bounded budget. Same DTO as the API and CLI; querying never mutates work.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task semantic-explain <id> [options]",
+        "mcp": "task_semantic_explain"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "id",
+          "maxDepth",
+          "maxNodes",
+          "maxTimeMs",
+          "pageOffset",
+          "pageSize"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "semantic-explain"
+      ]
+    },
+    {
+      "id": "task.view",
+      "version": 1,
+      "title": "View Task",
+      "description": "View a Backlog.md task details",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task view <id> [options]",
+        "mcp": "task_view"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "id"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "view"
+      ]
+    },
+    {
+      "id": "task.why",
+      "version": 1,
+      "title": "Explain Next Work",
+      "description": "Explain why one task is or is not the next eligible work, with rank and tie-break keys.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "task why <id> [options]"
+      },
+      "input": {
+        "required": [
+          "id"
+        ],
+        "properties": [
+          "actor",
+          "id"
+        ]
+      },
+      "output": "Read-only result; no record changes.",
+      "cliHelp": [
+        "task",
+        "why"
+      ]
+    }
+  ]
+}

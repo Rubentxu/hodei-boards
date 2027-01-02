@@ -64,17 +64,21 @@ fn catalog() -> &'static Vec<Value> {
 }
 
 /// Builds the MCP annotations of one pilot tool from its single
-/// declaration (HDB-123): title plus the hints its declared
-/// effects imply, matching the pinned asset exactly.
+/// declaration (HDB-123): title plus every hint spelled out, so
+/// the announcement states read-only, destructive and idempotent
+/// behavior explicitly and matches the pinned asset exactly.
 fn pilot_annotations(pilot: &crate::capabilities::PilotCapability) -> Value {
     let mut annotations = Map::new();
     annotations.insert("title".to_string(), json!(pilot.title));
-    if pilot.effects == "read-only" {
-        annotations.insert("readOnlyHint".to_string(), json!(true));
-    }
-    if pilot.effects != "destructive" {
-        annotations.insert("destructiveHint".to_string(), json!(false));
-    }
+    annotations.insert(
+        "readOnlyHint".to_string(),
+        json!(pilot.effects == "read-only"),
+    );
+    annotations.insert(
+        "destructiveHint".to_string(),
+        json!(pilot.effects == "destructive"),
+    );
+    annotations.insert("idempotentHint".to_string(), json!(pilot.idempotent));
     Value::Object(annotations)
 }
 
@@ -228,7 +232,7 @@ pub(crate) fn call_tool(
     args: &Map<String, Value>,
 ) -> Result<Value, ToolFailure> {
     let Some(project) = project else {
-        return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
+        return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}. Next: call capabilities_discover to list the available tools, their annotations and schemas.")));
     };
     let fresh = reload_project(project);
     call_tool_inner(fresh.as_ref().unwrap_or(project), name, args)
@@ -266,7 +270,7 @@ fn call_tool_inner(
         .iter()
         .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
     else {
-        return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
+        return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}. Next: call capabilities_discover to list the available tools, their annotations and schemas.")));
     };
     let config = &project.config;
     // Declared tools (pilots and coordination, HDB-123/HDB-145)
@@ -295,12 +299,98 @@ fn call_tool_inner(
             );
             return Ok(error_result(
                 "VALIDATION_ERROR",
-                &format!("Validation failed: {}", errors.join(", ")),
+                &format!(
+                    "Validation failed: {}. Next: correct the named field(s) and resend the call; tools/list announces the accepted schema for this tool.",
+                    errors.join(", ")
+                ),
                 Some(details),
             ));
         }
     };
-    dispatch(project, name, &sanitized)
+    dispatch_with_idempotency(project, name, &sanitized)
+}
+
+/// Whether the catalog declares one MCP tool as a write.
+fn tool_is_mutating(name: &str) -> bool {
+    crate::capabilities::catalog()
+        .iter()
+        .find(|capability| capability.mcp_tool == Some(name))
+        .map(|capability| capability.permission == crate::capabilities::Permission::Write)
+        .unwrap_or(false)
+}
+
+/// Dispatches one validated call, honoring its retry key when it
+/// carries one: a matching retry replays the recorded result, a
+/// key reused with different content is a typed conflict with a
+/// safe next action, and a first success records its receipt. A
+/// call without a key, or a read tool, dispatches unchanged.
+fn dispatch_with_idempotency(
+    project: &ProjectContext,
+    name: &str,
+    args: &Map<String, Value>,
+) -> Result<Value, ToolFailure> {
+    let Some(raw_key) = args.get(crate::idempotency::KEY_NAME) else {
+        return dispatch(project, name, args);
+    };
+    if !tool_is_mutating(name) {
+        return dispatch(project, name, args);
+    }
+    let Some(key) = raw_key
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(error_result(
+            "IDEMPOTENCY_KEY_INVALID",
+            "The idempotency_key must be a non-empty string. Next: omit the key, or resend with a non-empty key; no effects were applied.",
+            None,
+        ));
+    };
+    let operation = format!("mcp:{name}");
+    let scope_actor = crate::idempotency::actor_scope(args);
+    let fingerprint = crate::idempotency::fingerprint_without_key(args);
+    let ledger = crate::idempotency::Ledger::for_backlog(&project.backlog_path);
+    // Serialize lookup+dispatch+store under the ledger lock so
+    // concurrent calls with the same scoped key cannot both pass
+    // the lookup and apply their effects twice.
+    let hold = ledger
+        .acquire_hold()
+        .map_err(|error| ToolFailure::Tool(format!("idempotency ledger: {error}")))?;
+    match ledger.lookup(&operation, &scope_actor, key) {
+        Ok(Some(found)) if found.fingerprint == fingerprint => return Ok(found.result),
+        Ok(Some(_)) => {
+            return Ok(error_result(
+                crate::idempotency::CONFLICT_CODE,
+                &format!(
+                    "The idempotency key '{key}' was already used with different content for {operation}. {}",
+                    crate::idempotency::CONFLICT_NEXT_ACTION
+                ),
+                Some(json!({"nextAction": crate::idempotency::CONFLICT_NEXT_ACTION})),
+            ));
+        }
+        Ok(None) => {}
+        Err(error) => {
+            return Err(ToolFailure::Tool(format!(
+                "idempotency ledger: {error}"
+            )));
+        }
+    }
+    let result = dispatch(project, name, args)?;
+    if result.get("isError").and_then(Value::as_bool) != Some(true) {
+        let record = crate::idempotency::Record {
+            operation,
+            scope_actor,
+            key: key.to_string(),
+            fingerprint,
+            result: result.clone(),
+        };
+        ledger.store_locked(&record, &hold).map_err(|error| {
+            ToolFailure::Tool(format!(
+                "mutation applied but its idempotency receipt could not be recorded ({error}); do not retry blindly with the same key"
+            ))
+        })?;
+    }
+    Ok(result)
 }
 /// Dispatches one validated tool call.
 fn dispatch(
@@ -359,7 +449,7 @@ fn dispatch(
         "decision_view" => Ok(decision_view(project, args)),
         "decision_create" => Ok(decision_create(project, args)),
         "decision_update" => Ok(decision_update(project, args)),
-        other => Err(ToolFailure::Rpc(-32602, format!("Tool not found: {other}"))),
+        other => Err(ToolFailure::Rpc(-32602, format!("Tool not found: {other}. Next: call capabilities_discover to list the available tools, their annotations and schemas."))),
     }
 }
 
@@ -3025,19 +3115,19 @@ pub(crate) fn list_workspace_tools() -> Value {
             "required": ["projectId", "id"],
             "additionalProperties": false
         },
-        "annotations": {"title": "Move Project Decision to Workspace", "destructiveHint": true}
+        "annotations": {"title": "Move Project Decision to Workspace", "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false}
     }));
     tools.push(json!({
         "name": "get_backlog_instructions",
         "description": "Read the workflow for this workspace",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
-        "annotations": {"readOnlyHint": true}
+        "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}
     }));
     tools.push(json!({
         "name": "workspace_list_projects",
         "description": "List project keys and checkout paths from this workspace",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
-        "annotations": {"readOnlyHint": true}
+        "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}
     }));
     tools.push(json!({
         "name": "workspace_project_tools",
@@ -3048,7 +3138,7 @@ pub(crate) fn list_workspace_tools() -> Value {
             "required": ["projectId"],
             "additionalProperties": false
         },
-        "annotations": {"readOnlyHint": true}
+        "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}
     }));
     tools.push(json!({
         "name": "workspace_project_call",
@@ -3062,7 +3152,8 @@ pub(crate) fn list_workspace_tools() -> Value {
             },
             "required": ["projectId", "tool"],
             "additionalProperties": false
-        }
+        },
+        "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false}
     }));
     json!({"tools": tools})
 }
@@ -3077,7 +3168,10 @@ fn validate_workspace_args(
             let details = Value::Array(errors.iter().map(|error| json!(error)).collect());
             Err(error_result(
                 "VALIDATION_ERROR",
-                &format!("Validation failed: {}", errors.join(", ")),
+                &format!(
+                    "Validation failed: {}. Next: correct the named field(s) and resend the call; tools/list announces the accepted schema for this tool.",
+                    errors.join(", ")
+                ),
                 Some(details),
             ))
         }
@@ -3272,7 +3366,7 @@ pub(crate) fn call_workspace_tool(
                         .map(|suffix| format!("decision_{suffix}"))
                 });
             let Some(inner) = records_name else {
-                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
+                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}. Next: call capabilities_discover to list the available tools, their annotations and schemas.")));
             };
             let allowed = matches!(
                 inner.as_str(),
@@ -3286,7 +3380,7 @@ pub(crate) fn call_workspace_tool(
                     | "decision_update"
             );
             if !allowed {
-                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
+                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}. Next: call capabilities_discover to list the available tools, their annotations and schemas.")));
             }
             let context = match workspace_records_project(workspace_file) {
                 Ok(context) => context,

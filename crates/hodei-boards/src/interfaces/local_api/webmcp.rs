@@ -349,7 +349,8 @@ pub fn tool_descriptors() -> Vec<Value> {
                 "required": ["title"]
             },
             "mutating": true,
-            "consentRequired": true
+            "consentRequired": true,
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false}
         }),
         json!({
             "name": "search_tasks",
@@ -363,7 +364,8 @@ pub fn tool_descriptors() -> Vec<Value> {
                 "required": ["query"]
             },
             "mutating": false,
-            "consentRequired": false
+            "consentRequired": false,
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}
         }),
         json!({
             "name": "board_cards",
@@ -377,7 +379,8 @@ pub fn tool_descriptors() -> Vec<Value> {
                 }
             },
             "mutating": false,
-            "consentRequired": false
+            "consentRequired": false,
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}
         }),
         json!({
             "name": "history_tasks",
@@ -399,7 +402,8 @@ pub fn tool_descriptors() -> Vec<Value> {
                 }
             },
             "mutating": false,
-            "consentRequired": false
+            "consentRequired": false,
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}
         }),
         json!({
             "name": "update_task_status",
@@ -413,7 +417,8 @@ pub fn tool_descriptors() -> Vec<Value> {
                 "required": ["id", "status"]
             },
             "mutating": true,
-            "consentRequired": true
+            "consentRequired": true,
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false}
         }),
     ]
 }

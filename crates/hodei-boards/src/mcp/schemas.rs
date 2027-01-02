@@ -417,6 +417,7 @@ pub(crate) fn task_create_schema(config: &BacklogConfig) -> Value {
             "description": "Optional client-generated key for this one creation attempt (HDB-346). Reusing it with the same body returns the originally created task instead of duplicating it; reusing it with a different body conflicts. A damaged, incompletely recorded intent also conflicts without creating anything, with the distinct CREATE_INTENT_INCOMPLETE code. Mint a fresh key for a deliberate new creation."
         }),
     );
+    properties.insert("idempotency_key".to_string(), idempotency_key_field());
     properties.insert(
         "parentTaskId".to_string(),
         json!({
@@ -701,6 +702,7 @@ pub(crate) fn task_edit_schema(config: &BacklogConfig) -> Value {
             "description": "SHA-256 of the task file bytes as last read; the edit is rejected with TASK_CHANGED when the reread bytes differ. Mirrors the CLI --expected-revision guard so a stale edit fails the same way on every surface (HDB-124)."
         }),
     );
+    properties.insert("idempotency_key".to_string(), idempotency_key_field());
     json!({
         "type": "object",
         "properties": properties,
@@ -719,7 +721,8 @@ pub(crate) fn task_claim_schema(_config: &BacklogConfig) -> Value {
         "properties": {
             "id": {"type": "string", "minLength": 1, "maxLength": 50},
             "actor": {"type": "string", "minLength": 1},
-            "leaseTtlSeconds": {"type": "integer", "minimum": 1}
+            "leaseTtlSeconds": {"type": "integer", "minimum": 1},
+            "idempotency_key": idempotency_key_field()
         },
         "required": ["id", "actor"],
         "additionalProperties": false
@@ -735,7 +738,8 @@ pub(crate) fn task_renew_schema(_config: &BacklogConfig) -> Value {
             "id": {"type": "string", "minLength": 1, "maxLength": 50},
             "actor": {"type": "string", "minLength": 1},
             "generation": {"type": "integer", "minimum": 0},
-            "leaseTtlSeconds": {"type": "integer", "minimum": 1}
+            "leaseTtlSeconds": {"type": "integer", "minimum": 1},
+            "idempotency_key": idempotency_key_field()
         },
         "required": ["id", "actor", "generation"],
         "additionalProperties": false
@@ -750,7 +754,8 @@ pub(crate) fn task_release_schema(_config: &BacklogConfig) -> Value {
         "properties": {
             "id": {"type": "string", "minLength": 1, "maxLength": 50},
             "actor": {"type": "string", "minLength": 1},
-            "generation": {"type": "integer", "minimum": 0}
+            "generation": {"type": "integer", "minimum": 0},
+            "idempotency_key": idempotency_key_field()
         },
         "required": ["id", "actor", "generation"],
         "additionalProperties": false
@@ -770,6 +775,20 @@ pub(crate) fn task_next_schema(_config: &BacklogConfig) -> Value {
         },
         "required": [],
         "additionalProperties": false
+    })
+}
+
+/// Schema field for the uniform retry key every mutating MCP tool
+/// accepts. The composition layer (`crate::idempotency`) scopes it
+/// by project, tool and actor: the same key with the same content
+/// replays the original result, and with different content it is a
+/// typed conflict that applies nothing.
+pub(crate) fn idempotency_key_field() -> Value {
+    json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "Optional idempotency key for safe retries: resending the same key with the same content returns the original result without repeating effects; the same key with different content is a typed conflict. Scope is this project, this tool and the acting actor when the tool takes one."
     })
 }
 
