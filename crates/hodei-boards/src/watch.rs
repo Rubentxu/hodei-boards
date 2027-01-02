@@ -22,8 +22,10 @@
 //! The incremental consumer is split by reason to change into
 //! private submodules (HDB-178): `subscription` (the actor
 //! visibility registry), `cursor` (the sequenced log), `filter`
-//! (the pure fresh-event selection and gap decision) and
-//! `delivery` (the poll outcome and once-per-operation execution).
+//! (the pure fresh-event selection and gap decision), `delivery`
+//! (the poll outcome and once-per-operation execution) and
+//! `inbox` (the HDB-403 personal projection of alerts, with read
+//! state apart from resolved state).
 //! This module keeps the public facade: the snapshot driver, the
 //! wake feed, the `WakeConsumer` coordination of one fetch or
 //! execution over those pieces, and re-exports of every item at
@@ -54,11 +56,13 @@ use nix::unistd::{getppid, Pid};
 mod cursor;
 mod delivery;
 mod filter;
+mod inbox;
 mod service;
 mod subscription;
 
 pub use cursor::WakeLog;
 pub use delivery::{WakePoll, MAX_WAKE_OPERATION_LEN};
+pub use inbox::{InboxContext, InboxCounters, InboxEntry, PersonalInbox};
 pub use service::{
     local_visible_task_ids, poll_project, WakePollOutcome, WakeService, WakeServiceError,
     MAX_RETAINED_WAKE_EVENTS,
