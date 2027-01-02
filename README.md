@@ -44,10 +44,53 @@ bundle del cliente original fijado se sirven por `hodei-boards browser`
 (PAR-13), y el servidor MCP stdio de proyecto y las instrucciones de agentes
 por `hodei-boards mcp start`, `hodei-boards instructions` y
 `hodei-boards agents` (PAR-12). La interfaz de proyecto del cliente heredado se sirve conectada a la API
-local Rust (PAR-14); no hay todavía TUI (PAR-15/PAR-16) y la navegación
-workspace multiproyecto y los recorridos de mantenimiento quedan para
-PAR-17 y PAR-21: el programa de trabajo es el backlog `HDB-*`.
-No afirmes compatibilidad por la sola presencia de los crates.
+local Rust (PAR-14). Desde ese corte llegaron las superficies de terminal
+que `--help` enumera hoy (`board`, `overview`, `workspace browse/list`,
+`portfolio` y `cleanup`, entre otras): el párrafo anterior describe el
+corte de 2026-12-17, no el estado vigente, que es el de la sección
+«Estado revisado» siguiente. El programa de trabajo sigue en el backlog
+`HDB-*`. No afirmes compatibilidad por la sola presencia de los crates.
+
+### Estado revisado (2027-01-02)
+
+Revisado contra el binario `0.1.0` de la revisión `6907080c970f`
+(`--help`, `--version` y `capabilities discover --json` coinciden en
+revisión; el catálogo servido declara 67 capacidades en perfil
+`local`). Lo vigente hoy:
+
+- **Superficies de terminal.** Existen las TUIs `board` (tablero
+  Kanban; sobre pipe imprime Markdown), `overview` (estadísticas;
+  sobre pipe imprime texto plano) y `workspace browse` (exige terminal
+  interactiva), además de `workspace list`, `portfolio` multiproyecto
+  y `cleanup`/`doctor` para mantenimiento. No toda superficie de
+  terminal es una capacidad del catálogo de `capabilities discover`.
+- **Apertura local y remota.** `open --no-open --port <puerto>` sirve
+  el panel local mono-usuario en terminal sin lanzar navegador de
+  escritorio y se para por señal o inactividad; el servicio de equipo
+  es `serve-team` (TLS y autorización), un proceso distinto del panel
+  local sin autenticar. Solo el perfil remoto seleccionado actúa
+  (véase HDB-387 más abajo). La apertura por icono de escritorio no
+  forma parte de la evidencia de esta revisión: la vía acreditada es
+  la terminal.
+- **Canales.** Ningún perfil es `stable` todavía: `local` y `private`
+  van en `candidate` y `team` en `dev`
+  ([`deploy/install-manifest.md`](deploy/install-manifest.md)). La
+  descarga pública (Release y npm) sigue pendiente y sin enlaces; lo
+  disponible hoy es el paquete local controlado de `packaging/`. Un
+  perfil `candidate` no es una promesa de descarga pública.
+- **Home de desarrollo ≠ almacenamiento del producto.** El home repo
+  `hodei-boards-home` guarda steering y backlog `HDB-*`; el producto
+  guarda sus datos en cada proyecto (`backlog/`, modo filesystem) o en
+  los directorios por usuario (`init --personal`:
+  `$XDG_DATA_HOME/hodei/boards/projects/<slug>` con su catálogo en
+  `$XDG_CONFIG_HOME/hodei/boards/`), nunca en el home repo.
+
+Las secciones «Corte local PAR-xx (2026-12-17)» describen los límites de
+su fecha: si contradicen a esta sección o a `--help`, manda esta sección
+y el binario. La evidencia de esta revisión vive en
+[`compat/evidence/hdb-379/receipt.json`](compat/evidence/hdb-379/receipt.json),
+con sus NOT_RUN explícitos (icono de escritorio, dos clientes remotos
+vivos y TTY interactiva).
 
 ## Primera instalación y soporte
 
@@ -61,8 +104,11 @@ y la política de vuelta a la versión anterior está en
 adjunta la salida redactada de `hodei-boards doctor --support`
 (nunca secretos ni contenido de tareas); para vulnerabilidades,
 sigue [`SECURITY.md`](SECURITY.md). Los canales de descarga externa
-(Release y npm) están pendientes de publicar: esta documentación no
-enlaza a ellos hasta que existan.
+pública (Release y npm) están pendientes de publicar: esta documentación
+no enlaza a ellos hasta que existan. Lo disponible hoy es el paquete
+local controlado del perfil local en canal `candidate` (`packaging/`);
+ningún perfil es `stable` todavía y un `candidate` no es una promesa de
+descarga pública (véase «Estado revisado» arriba).
 
 ## Identidad de build
 
