@@ -228,6 +228,18 @@ pub enum OpStoreError {
         /// First sequence still retained for the requested scope.
         earliest_available: u64,
     },
+    /// A hosted journal checkpoint did not verify against the
+    /// retained log (HDB-391): publishing the cut was refused, so
+    /// the previous published cut and every retained event stayed
+    /// exactly as they were.
+    JournalCheckpointVerificationFailed {
+        /// Canonical source HRN of the refused checkpoint.
+        source_key: String,
+        /// Ref under coordination of the refused checkpoint.
+        ref_name: String,
+        /// Sequence the refused checkpoint named.
+        sequence: u64,
+    },
     /// The SQL backend failed.
     Backend(String),
 }
@@ -318,6 +330,14 @@ impl fmt::Display for OpStoreError {
             } => write!(
                 f,
                 "hosted journal cursor precedes the retained window (earliest available sequence {earliest_available}); resynchronize required"
+            ),
+            Self::JournalCheckpointVerificationFailed {
+                source_key,
+                ref_name,
+                sequence,
+            } => write!(
+                f,
+                "hosted journal checkpoint at sequence {sequence} for {source_key} ref {ref_name} did not verify against the retained log; the previous cut stays published and nothing was purged"
             ),
             Self::Backend(message) => write!(f, "operation store backend failed: {message}"),
         }

@@ -52,9 +52,10 @@ pub use local_project::{
 };
 #[cfg(feature = "hosted-postgres")]
 pub use postgres::{
-    CommonCut, HostedJournalEventInput, HostedJournalEventKind, HostedJournalPage,
-    PgOperationStore, Readiness, CURRENT_SCHEMA_VERSION, MAX_HOSTED_JOURNAL_PAGE_SIZE,
-    MIGRATION_ADVISORY_LOCK_KEY,
+    CommonCut, HostedJournalCheckpoint, HostedJournalCheckpointInfo, HostedJournalCheckpointItem,
+    HostedJournalCompactionReport, HostedJournalEventInput, HostedJournalEventKind,
+    HostedJournalPage, PgOperationStore, Readiness, CURRENT_SCHEMA_VERSION,
+    MAX_HOSTED_JOURNAL_PAGE_SIZE, MIGRATION_ADVISORY_LOCK_KEY,
 };
 pub use rehearsal::{
     apply_rehearsal, compare_rehearsal, rehearsal_apply_key, rehearsal_apply_ref,
