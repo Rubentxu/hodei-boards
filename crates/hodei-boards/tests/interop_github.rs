@@ -561,6 +561,16 @@ fn run_bin(
     token: Option<&str>,
     args: &[&str],
 ) -> Output {
+    run_bin_with_env(project, server, token, &[], args)
+}
+
+fn run_bin_with_env(
+    project: &Path,
+    server: Option<&TestServer>,
+    token: Option<&str>,
+    extra_env: &[(&str, &str)],
+    args: &[&str],
+) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_hodei-boards"));
     command
         .current_dir(project)
@@ -578,6 +588,9 @@ fn run_bin(
     }
     if let Some(token) = token {
         command.env("HODEI_BOARDS_GITHUB_TOKEN", token);
+    }
+    for (key, value) in extra_env {
+        command.env(key, value);
     }
     command.output().expect("run hodei-boards")
 }
@@ -1500,4 +1513,48 @@ fn unauthenticated_preview_fails_closed_and_token_never_leaks() {
     assert!(server.saw_auth(), "credential was never presented");
     assert_eq!(task_files(&project).len(), 1);
     assert_no_secret(&project, &[combined(&anonymous), combined(&authenticated)]);
+}
+
+#[test]
+fn credential_from_token_file_and_json_report() {
+    let server = TestServer::start();
+    server.set_require_auth(true);
+    server.add_issue(
+        "File credential",
+        "body",
+        "open",
+        &[],
+        "2027-01-01T00:00:10Z",
+        false,
+        extra_map(&[]),
+    );
+    let project = temp_project("token-file");
+    let unique = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let token_path = std::env::temp_dir().join(format!(
+        "hodei-boards-interop-token-{}-{unique}.txt",
+        std::process::id()
+    ));
+    std::fs::write(&token_path, format!("{TOKEN}\n")).expect("write token file");
+    let token_path_text = token_path.to_str().expect("token path utf8");
+    let output = run_bin_with_env(
+        &project,
+        Some(&server),
+        None,
+        &[("HODEI_BOARDS_GITHUB_TOKEN_FILE", token_path_text)],
+        &interop_args("preview", "import", &["--json"]),
+    );
+    let _ = std::fs::remove_file(&token_path);
+    assert!(output.status.success(), "{}", combined(&output));
+    assert!(server.saw_auth(), "file credential was never presented");
+    assert_eq!(server.mutating_requests(), 0);
+    let report: Value =
+        serde_json::from_str(&String::from_utf8_lossy(&output.stdout)).expect("json report");
+    assert_eq!(report["direction"], json!("import"));
+    assert_eq!(report["repo"], json!(REPO));
+    assert_eq!(
+        report["items"][0]["action"],
+        json!("create_local"),
+        "unexpected json report: {report}"
+    );
+    assert_no_secret(&project, &[combined(&output)]);
 }
