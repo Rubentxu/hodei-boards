@@ -625,6 +625,27 @@ impl HostedQueryService {
             .await
     }
 
+    /// Hosted batch-renew passthrough; fails closed uncomposed.
+    /// Per-reservation refusals ride inside the report, never as
+    /// a whole-operation error.
+    pub async fn renew_batch_task(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        requests: &[crate::hosted_claims::BatchRenewalRequest],
+        lease_ttl_secs: i64,
+        server_now_unix: i64,
+    ) -> Result<crate::hosted_claims::BatchRenewalReport, crate::hosted_claims::HostedClaimError>
+    {
+        let claims = self
+            .claims
+            .clone()
+            .ok_or(crate::hosted_claims::HostedClaimError::Storage)?;
+        Ok(claims
+            .renew_batch(context, scope, requests, lease_ttl_secs, server_now_unix)
+            .await)
+    }
+
     /// Hosted release passthrough (HDB-29); fails closed uncomposed.
     pub async fn release_task(
         &self,

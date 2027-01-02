@@ -8,7 +8,10 @@ use hodei_boards_core::{
     PROVIDER_HOSTED_SQL,
 };
 
-use super::{claim_principal, lease, HostedClaimError, HostedClaimService};
+use super::{
+    claim_principal, lease, BatchRenewalOutcome, BatchRenewalReport, BatchRenewalRequest,
+    HostedClaimError, HostedClaimService,
+};
 use crate::hosted::TrustedScope;
 
 /// Renews after intersecting current permissions (see
@@ -106,4 +109,63 @@ pub(super) async fn renew_authorized(
     let key = HostedClaimService::registry_key(&source_key, task_id);
     service.registry.lock().await.insert(key, record.clone());
     Ok((record, audit))
+}
+
+/// Batch form of the legacy direct renewal (see
+/// `HostedClaimService::renew_batch`). Items run sequentially
+/// in request order, each re-authorized and re-decided through
+/// the single-item path at the same server instant: a refusal
+/// is captured per item and never rolls back renewals already
+/// persisted, and the refused reservation is left untouched.
+/// The current snapshot is read back after a refusal only so
+/// lease expiry stays reportable; a failed read omits it
+/// instead of masking the original refusal.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn renew_batch(
+    service: &HostedClaimService,
+    context: &VerifiedContext,
+    scope: &TrustedScope,
+    requests: &[BatchRenewalRequest],
+    lease_ttl_secs: i64,
+    server_now_unix: i64,
+) -> BatchRenewalReport {
+    let mut outcomes = Vec::with_capacity(requests.len());
+    for request in requests {
+        let outcome = match service
+            .renew(
+                context,
+                scope,
+                &request.task_id,
+                &request.token,
+                lease_ttl_secs,
+                server_now_unix,
+            )
+            .await
+        {
+            Ok(record) => BatchRenewalOutcome {
+                task_id: request.task_id.clone(),
+                renewed: Some(record),
+                error: None,
+                current: None,
+            },
+            Err(error) => {
+                let current = service
+                    .current_record(scope, &request.task_id, server_now_unix)
+                    .await
+                    .ok()
+                    .flatten();
+                BatchRenewalOutcome {
+                    task_id: request.task_id.clone(),
+                    renewed: None,
+                    error: Some(error),
+                    current,
+                }
+            }
+        };
+        outcomes.push(outcome);
+    }
+    BatchRenewalReport {
+        server_now_unix,
+        outcomes,
+    }
 }
