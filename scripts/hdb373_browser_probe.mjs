@@ -18,11 +18,19 @@
 //
 // Budgets (declared by HDB-373 AC#3 before measuring): initial
 // JavaScript <= 2 MiB per route, LCP <= 2.5 s, INP <= 200 ms. The
-// verdicts below are measurements, not pass claims: the single-chunk
-// bundle today exceeds the JavaScript budget structurally (route
-// splitting is out of the refined scope), and INP here is the max
-// event-timing duration observed for the probe's own click, which is
-// an approximation of the lab INP metric.
+// verdicts below are measurements, not pass claims. Since HDB-437
+// the bundle is split per route: `jsInitial*` is snapshotted BEFORE
+// the probe's own click (the interaction may lazy-load the task
+// panel chunk, which is not initial JS), and `jsAfterInteraction`
+// reports the post-click total separately. INP here is the max
+// event-timing duration observed for the probe's own click, an
+// approximation of the lab INP metric. The observers must use
+// `durationThreshold: 0`: Chrome's default 104 ms threshold filters
+// out every interaction this fast probe performs, which is what
+// made INP come back null in HDB-373 — not the headless build:
+// both the full Chromium and the headless shell deliver entries
+// once the threshold is 0 (verified in HDB-437). A null INP with
+// `inpEventCount: 0` means no event was captured, not a measurement.
 
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
@@ -63,8 +71,40 @@ async function probePage(page, context) {
 	await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
 	await page.waitForTimeout(500);
 
+	// HDB-437: snapshot resources BEFORE our own click. With the
+	// split bundle the click can lazy-load the task panel chunk;
+	// that is interaction JS, not initial JS for this route.
+	const snapshotResources = () =>
+		page.evaluate(() => {
+			return performance.getEntriesByType("resource").map((entry) => {
+				let path = entry.name;
+				try {
+					const u = new URL(entry.name);
+					path = u.pathname + u.search;
+				} catch {}
+				return {
+					path,
+					initiatorType: entry.initiatorType,
+					transferSize: entry.transferSize,
+					encodedBodySize: entry.encodedBodySize,
+					decodedBodySize: entry.decodedBodySize,
+				};
+			});
+		});
+	const scriptSums = (resources) => ({
+		transfer: resources
+			.filter((r) => r.initiatorType === "script")
+			.reduce((sum, r) => sum + (r.transferSize || r.decodedBodySize || 0), 0),
+		decoded: resources
+			.filter((r) => r.initiatorType === "script")
+			.reduce((sum, r) => sum + (r.decodedBodySize || 0), 0),
+	});
+	const preClickResources = await snapshotResources().catch(() => []);
+	const preClick = scriptSums(preClickResources);
+
 	// INP approximation: one real click on the first card (or board).
 	let inpMs = null;
+	let inpEventCount = 0;
 	try {
 		await page.evaluate(() => {
 			window.__hdb373EventTiming = [];
@@ -72,7 +112,7 @@ async function probePage(page, context) {
 				const observer = new PerformanceObserver((list) => {
 					for (const entry of list.getEntries()) window.__hdb373EventTiming.push(entry.duration);
 				});
-				observer.observe({ type: "event", buffered: true });
+				observer.observe({ type: "event", buffered: true, durationThreshold: 0 });
 			} catch {}
 		});
 		const card = await page.locator("[data-task-id]").first();
@@ -82,10 +122,15 @@ async function probePage(page, context) {
 			await page.locator('[data-testid="board-paged-scroll"]').click({ timeout: 5000, force: true }).catch(() => {});
 		}
 		await page.waitForTimeout(1200);
-		inpMs = await page.evaluate(() => {
+		const inpSample = await page.evaluate(() => {
 			const durations = window.__hdb373EventTiming ?? [];
-			return durations.length ? Math.max(...durations) : null;
+			return {
+				maxMs: durations.length ? Math.max(...durations) : null,
+				count: durations.length,
+			};
 		});
+		inpMs = inpSample.maxMs;
+		inpEventCount = inpSample.count;
 	} catch {}
 
 	const metrics = await page.evaluate(() => {
@@ -109,12 +154,11 @@ async function probePage(page, context) {
 		return { lcpMs: lcp, resources, taskCards: document.querySelectorAll("[data-task-id]").length };
 	});
 
-	const jsInitialBytes = metrics.resources
-		.filter((r) => r.initiatorType === "script")
-		.reduce((sum, r) => sum + (r.transferSize || r.decodedBodySize || 0), 0);
-	const jsDecodedBytes = metrics.resources
-		.filter((r) => r.initiatorType === "script")
-		.reduce((sum, r) => sum + (r.decodedBodySize || 0), 0);
+	// Initial JS is the pre-click snapshot (HDB-437); the post-click
+	// resource list is reported separately as interaction JS.
+	const jsInitialBytes = preClick.transfer;
+	const jsDecodedBytes = preClick.decoded;
+	const jsAfterInteractionDecodedBytes = scriptSums(metrics.resources).decoded;
 
 	// Service worker + caches after first load (registration is async).
 	await page.waitForTimeout(1500);
@@ -182,8 +226,10 @@ async function probePage(page, context) {
 		taskCards: metrics.taskCards,
 		jsInitialTransferBytes: jsInitialBytes,
 		jsInitialDecodedBytes: jsDecodedBytes,
+		jsAfterInteractionDecodedBytes,
 		lcpMs: metrics.lcpMs,
 		inpApproxMs: inpMs,
+		inpEventCount,
 		bareApiRequests,
 		serviceWorker: swState,
 		offline,
@@ -226,7 +272,7 @@ try {
 		try {
 			new PerformanceObserver((list) => {
 				for (const entry of list.getEntries()) window.__hdb373EventTiming.push(entry.duration);
-			}).observe({ type: "event", buffered: true });
+			}).observe({ type: "event", buffered: true, durationThreshold: 0 });
 		} catch {}
 	});
 	page.on("request", (request) => {
@@ -242,6 +288,12 @@ try {
 		probe: "hdb373",
 		url: values.url,
 		browser: browser.version(),
+		// HDB-437: which Chromium build ran (`chrome` full build or
+		// `headless_shell`); with durationThreshold 0 both deliver
+		// event-timing entries, so this is provenance, not a verdict.
+		chromiumExecutable: process.env.PLAYWRIGHT_CHROMIUM_PATH
+			? process.env.PLAYWRIGHT_CHROMIUM_PATH.split("/").pop()
+			: "playwright-default",
 		budgets: BUDGETS,
 		...probe,
 		requests,
@@ -256,6 +308,7 @@ try {
 			jsDecodedBytes: probe.jsInitialDecodedBytes,
 			lcpMs: probe.lcpMs,
 			inpApproxMs: probe.inpApproxMs,
+			inpEventCount: probe.inpEventCount,
 			offlineReloadOk: probe.offline.reloadOk,
 			replicaTaskRows: probe.offline.replicaTaskRows,
 		}),
