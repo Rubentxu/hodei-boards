@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "capability-schema",
-  "count": 54,
+  "count": 62,
   "capabilities": [
     {
       "id": "capabilities.describe",
@@ -1128,6 +1128,284 @@
       "cliHelp": [
         "milestone",
         "rename"
+      ]
+    },
+    {
+      "id": "personal_remote.add",
+      "version": 1,
+      "title": "Add Personal Remote",
+      "description": "Register a named personal Boards remote in the per-user registry (URL, optional CA bundle and token variable name only; never a secret, and never the team-server profiles file). Repeating the identical definition converges; repointing the name elsewhere is refused.",
+      "permission": "write",
+      "effects": "write",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "remote add <name> <url>"
+      },
+      "input": {
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": [
+          "actor",
+          "caCert",
+          "name",
+          "ref",
+          "tokenEnv",
+          "url"
+        ]
+      },
+      "output": "The stored remote definition (name, server, selected space, ref, local path) in text or JSON; no credential material is ever stored or printed.",
+      "cliHelp": [
+        "remote",
+        "add"
+      ]
+    },
+    {
+      "id": "personal_remote.clone",
+      "version": 1,
+      "title": "Clone Personal Space",
+      "description": "Clone or resume a local copy of a discovered Boards space without Git: selects exactly one space, downloads its sources page by page with per-source coverage, materializes the initial copy, then previews associations to existing catalogued directories (confirmation writes only the association, never into the directories).",
+      "permission": "write",
+      "effects": "write",
+      "offline": false,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "clone <remote>/<space>"
+      },
+      "input": {
+        "required": [
+          "remote",
+          "space"
+        ],
+        "properties": [
+          "actor",
+          "into",
+          "json",
+          "offline",
+          "tokenEnv",
+          "yes"
+        ]
+      },
+      "output": "Per-source coverage (applied events, cursor advance, coverage, needsRebuild), materialized items, the association preview and whether associations were confirmed.",
+      "cliHelp": [
+        "clone"
+      ]
+    },
+    {
+      "id": "personal_remote.fetch",
+      "version": 1,
+      "title": "Fetch Personal Remote",
+      "description": "Stage paged downloads from a personal remote and advance the cursor in the local sync store without modifying the working tree. A dry run previews the whole paged download and persists nothing; explicit offline fails typed without opening the network.",
+      "permission": "write",
+      "effects": "write",
+      "offline": false,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "fetch <remote>"
+      },
+      "input": {
+        "required": [
+          "remote"
+        ],
+        "properties": [
+          "actor",
+          "dryRun",
+          "json",
+          "mode",
+          "offline",
+          "tokenEnv"
+        ]
+      },
+      "output": "Fetch report (applied, tombstones, duplicates, cursor before/after, coverage, needsRebuild) in text or JSON.",
+      "cliHelp": [
+        "fetch"
+      ]
+    },
+    {
+      "id": "personal_remote.list",
+      "version": 1,
+      "title": "List Personal Remotes",
+      "description": "List the personal remotes registry in text or JSON, with each remote's selected space and bound local path.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "remote list"
+      },
+      "input": {
+        "required": [],
+        "properties": [
+          "json"
+        ]
+      },
+      "output": "One line or JSON object per remote (name, server, space, ref, local path).",
+      "cliHelp": [
+        "remote",
+        "list"
+      ]
+    },
+    {
+      "id": "personal_remote.pull",
+      "version": 1,
+      "title": "Pull Personal Remote",
+      "description": "Fetch, then integrate staged events through the field merge: independent fields converge, conflicts stay retained with their preserved candidate and are never published, staged-only items materialize. Assisted mode integrates only allow-listed ids; a dry run writes nothing.",
+      "permission": "write",
+      "effects": "write",
+      "offline": false,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "pull <remote>"
+      },
+      "input": {
+        "required": [
+          "remote"
+        ],
+        "properties": [
+          "actor",
+          "allow",
+          "dryRun",
+          "json",
+          "mode",
+          "offline",
+          "path",
+          "tokenEnv"
+        ]
+      },
+      "output": "Converged, conflict-retained and materialized item ids plus the integrated cursor sequence, in text or JSON.",
+      "cliHelp": [
+        "pull"
+      ]
+    },
+    {
+      "id": "personal_remote.push",
+      "version": 1,
+      "title": "Push Personal Remote",
+      "description": "Publish pending board items (never code, never conflict-retained items) as one content-derived idempotent batch. Confirmation is reported only from the remote receipt; repeating the same push recovers the original receipt without duplicating events.",
+      "permission": "write",
+      "effects": "write",
+      "offline": false,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "push <remote>"
+      },
+      "input": {
+        "required": [
+          "remote"
+        ],
+        "properties": [
+          "actor",
+          "dryRun",
+          "json",
+          "offline",
+          "path",
+          "tokenEnv"
+        ]
+      },
+      "output": "Published item ids and, only with remote confirmation, the receipt (idempotency key, generation, sequences, confirmed state); otherwise pending ids with no receipt.",
+      "cliHelp": [
+        "push"
+      ]
+    },
+    {
+      "id": "personal_remote.status",
+      "version": 1,
+      "title": "Personal Remote Status",
+      "description": "Offline status of a personal remote: local pending items, staged-not-integrated items, retained conflicts, last remote observed revision and its age, with sync_presentation states in text and JSON. Opens no network connection.",
+      "permission": "read",
+      "effects": "read-only",
+      "offline": true,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "remote status <remote>"
+      },
+      "input": {
+        "required": [
+          "remote"
+        ],
+        "properties": [
+          "json",
+          "path"
+        ]
+      },
+      "output": "Cursor and observed revision/age, ahead/behind/conflicted/agreed item ids, and presentation.items[] states identical in text and JSON.",
+      "cliHelp": [
+        "remote",
+        "status"
+      ]
+    },
+    {
+      "id": "personal_remote.sync",
+      "version": 1,
+      "title": "Sync Personal Remote",
+      "description": "Chain fetch, pull and push for one personal remote with a result per stage and no fictitious cross-server atomicity: a failed stage preserves pending work and the staged replica of completed stages.",
+      "permission": "write",
+      "effects": "write",
+      "offline": false,
+      "idempotent": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "handles": {
+        "cli": "remote sync <remote>"
+      },
+      "input": {
+        "required": [
+          "remote"
+        ],
+        "properties": [
+          "actor",
+          "dryRun",
+          "json",
+          "mode",
+          "offline",
+          "path",
+          "tokenEnv"
+        ]
+      },
+      "output": "Per-stage results (fetch report, pull outcome, push receipt or pending) with an overall ok flag, in text or JSON.",
+      "cliHelp": [
+        "remote",
+        "sync"
       ]
     },
     {

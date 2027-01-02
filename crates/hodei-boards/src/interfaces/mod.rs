@@ -12,6 +12,7 @@ pub mod http;
 pub mod jobs;
 pub mod local_api;
 pub mod mcp;
+pub mod personal_remotes;
 pub mod projects_ui;
 pub mod remote_cli;
 pub mod remote_discovery;
