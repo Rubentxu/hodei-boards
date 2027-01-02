@@ -480,3 +480,119 @@ fn personal_init_twice_never_duplicates() {
         "personal init writes nothing to the launch directory"
     );
 }
+
+#[test]
+fn open_sse_stream_holds_the_instance_then_idle_exits_cleanly() {
+    let fx = fixture("sseidle", true);
+    let port = free_port();
+    let mut server = spawn_open(
+        &fx,
+        &fx.project,
+        &open_args(port, &["--idle-seconds", "2"]),
+        "sseidle",
+    );
+    assert!(
+        wait_http(port, Duration::from_secs(15)),
+        "sse idle open must serve; stderr={}",
+        server.stderr()
+    );
+
+    // An open wake stream is a present client: the idle window
+    // must not fire while it is connected (HDB-414 H1).
+    let mut sse = TcpStream::connect(("127.0.0.1", port)).expect("connect the SSE stream");
+    let _ = sse.set_read_timeout(Some(Duration::from_secs(3)));
+    sse.write_all(
+        b"GET /api/wake/events?actor=idlecheck&cursor=0 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    )
+    .expect("send the SSE request");
+    let mut seen = String::new();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && !seen.contains("connected") {
+        let mut buffer = [0u8; 1024];
+        match sse.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => seen.push_str(&String::from_utf8_lossy(&buffer[..read])),
+        }
+    }
+    assert!(seen.contains("connected"), "SSE stream connects: {seen}");
+
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(
+        server.is_running(),
+        "an open stream holds the instance past the idle window; stderr={}",
+        server.stderr()
+    );
+    assert!(
+        http_status_ok(port),
+        "the instance still accepts new connections (no deaf zombie)"
+    );
+
+    // Once the last stream closes, the idle window elapses and
+    // the instance exits cleanly without an orphan socket.
+    drop(sse);
+    let status = server
+        .wait_exit(Duration::from_secs(8))
+        .expect("idle instance exits after the stream closes");
+    assert!(status.success(), "clean exit after stream close: {status}");
+    assert!(
+        !probe_socket(&fx).exists(),
+        "no orphan probe socket after clean exit"
+    );
+}
+
+#[test]
+fn open_refuses_a_lax_mode_socket_instead_of_trusting_it() {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixListener;
+
+    let fx = fixture("laxmode", true);
+    let port = free_port();
+    let socket = probe_socket(&fx);
+    fs::create_dir_all(socket.parent().expect("socket parent")).expect("create runtime dir");
+    let listener = UnixListener::bind(&socket).expect("bind the fake probe socket");
+    fs::set_permissions(&socket, fs::Permissions::from_mode(0o666))
+        .expect("chmod the fake socket lax");
+    let _fake_server = std::thread::spawn(move || loop {
+        let Ok((stream, _)) = listener.accept() else {
+            return;
+        };
+        let Ok(read_half) = stream.try_clone() else {
+            continue;
+        };
+        let mut reader = BufReader::new(read_half);
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_ok() && line.contains("\"probe\"") {
+            let mut writer = stream;
+            let _ = writer.write_all(
+                format!(
+                    "{{\"ok\":true,\"op\":\"probe\",\"pid\":999999,\"scope\":\"/fake\",\"url\":\"http://127.0.0.1:{port}\",\"host\":\"127.0.0.1\",\"port\":{port}}}\n"
+                )
+                .as_bytes(),
+            );
+            let _ = writer.flush();
+        }
+    });
+
+    let output = command(&fx, &fx.project)
+        .args(open_args(port, &[]))
+        .output()
+        .expect("run open against a lax-mode socket");
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        !output.status.success(),
+        "a lax-mode socket is never reused as a verified instance: {stdout}"
+    );
+    assert!(
+        !stdout.contains("already running") && !stdout.contains("999999"),
+        "the fake identity is never trusted: {stdout}"
+    );
+    assert!(
+        stderr.contains("refusing to claim it"),
+        "typed refusal names the held socket: {stderr}"
+    );
+    assert!(
+        socket.exists(),
+        "the refused open does not delete a socket it does not own"
+    );
+}
