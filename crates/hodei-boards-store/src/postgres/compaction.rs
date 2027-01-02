@@ -47,6 +47,17 @@
 //!   [`PgOperationStore::published_hosted_journal_checkpoint`]):
 //!   the checkpoint items are the replica state at the cut, and
 //!   the retained deltas after it replay on top by sequence.
+//! - The published floor is verified before it is folded:
+//!   prepare and publish recompute the floor items' hash
+//!   and refuse with
+//!   [`OpStoreError::JournalCheckpointVerificationFailed`]
+//!   on any mismatch, before folding a single delta, so a
+//!   tampered floor can never be laundered into a verified
+//!   cut and then purged over. Coherent tampering (items
+//!   and stored hash rewritten together through direct
+//!   database writes) remains undetectable by construction:
+//!   this check covers partial corruption, not a writer who
+//!   can rewrite both.
 //! - Only `hosted_journal_events` rows are ever deleted here.
 //!   Audit outbox rows and operation receipts live in other
 //!   tables with their own retention: an old receipt still
@@ -210,6 +221,42 @@ async fn checkpoint_state(
     Ok(state)
 }
 
+/// Loads one checkpoint's items and verifies them against
+/// the hash recorded at prepare time, failing closed with
+/// [`OpStoreError::JournalCheckpointVerificationFailed`] for
+/// that sequence on mismatch. Callers fold nothing until
+/// this returns, so a tampered floor stops prepare and
+/// publish before any delta is folded or any row is
+/// written. A coherent rewrite of items and stored hash
+/// together still verifies: direct database writes are
+/// outside this integrity check.
+async fn verified_checkpoint_state(
+    conn: &mut PgConnection,
+    source_key: &str,
+    ref_name: &str,
+    sequence: i64,
+) -> Result<BTreeMap<String, String>, OpStoreError> {
+    let state = checkpoint_state(conn, source_key, ref_name, sequence).await?;
+    let stored_hash: String = sqlx::query_scalar(
+        "SELECT state_hash FROM hosted_journal_checkpoints \
+         WHERE source_key = $1 AND ref_name = $2 AND sequence = $3",
+    )
+    .bind(source_key)
+    .bind(ref_name)
+    .bind(sequence)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(backend)?;
+    if state_hash(&state) != stored_hash {
+        return Err(verification_failed(
+            source_key,
+            ref_name,
+            sequence.max(0) as u64,
+        ));
+    }
+    Ok(state)
+}
+
 /// Folds the retained deltas `(after, up_to]` onto `state`,
 /// requiring exact contiguity: every sequence in the range must
 /// be present exactly once. Returns `None` on a hole or a bad
@@ -322,7 +369,7 @@ impl PgOperationStore {
         }
         let mut state = match floor {
             Some(floor_sequence) => {
-                checkpoint_state(&mut tx, &source_key, ref_name, floor_sequence).await?
+                verified_checkpoint_state(&mut tx, &source_key, ref_name, floor_sequence).await?
             }
             None => BTreeMap::new(),
         };
@@ -467,7 +514,7 @@ impl PgOperationStore {
         // cut must reproduce the full-log head state exactly.
         let base_state = match floor {
             Some(floor_sequence) => {
-                checkpoint_state(&mut tx, &source_key, ref_name, floor_sequence).await?
+                verified_checkpoint_state(&mut tx, &source_key, ref_name, floor_sequence).await?
             }
             None => BTreeMap::new(),
         };
@@ -585,7 +632,12 @@ impl PgOperationStore {
     /// exists: the checkpoint items (replica state at the cut)
     /// in item order, from one snapshot statement so the header
     /// and items describe the same cut even while a compaction
-    /// publishes concurrently. Returns `None` before the first
+    /// publishes concurrently. The items are verified against
+    /// the stored hash before being handed out: a tampered
+    /// floor fails closed with
+    /// [`OpStoreError::JournalCheckpointVerificationFailed`]
+    /// instead of returning a state that no longer matches
+    /// its recorded digest. Returns `None` before the first
     /// publish.
     pub async fn published_hosted_journal_checkpoint(
         &self,
@@ -622,6 +674,17 @@ impl PgOperationStore {
             if let (Some(item_id), Some(content)) = (item_id, content) {
                 items.push(HostedJournalCheckpointItem { item_id, content });
             }
+        }
+        let restored: BTreeMap<String, String> = items
+            .iter()
+            .map(|item| (item.item_id.clone(), item.content.clone()))
+            .collect();
+        if state_hash(&restored) != state_hash_value {
+            return Err(verification_failed(
+                &source_key,
+                ref_name,
+                sequence.max(0) as u64,
+            ));
         }
         Ok(Some(HostedJournalCheckpoint {
             sequence: sequence.max(0) as u64,

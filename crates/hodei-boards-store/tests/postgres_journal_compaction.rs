@@ -596,4 +596,130 @@ async fn journal_compaction_publishes_only_verified_cuts() {
         .await
         .expect("append to formerly empty scope");
     assert_eq!(empty_first, vec![1]);
+
+    // Phase 7 (floor regression): a published floor whose
+    // items were tampered with must stop prepare and publish
+    // before any fold, leaving the cut, the candidate and
+    // every retained event untouched. The floor here is the
+    // seq-9 cut published in Phase 4; its stored hash is
+    // never touched, only one item's content is rewritten.
+    let eleventh = store
+        .append_hosted_journal_events(SRC, REF, &[upsert("HDB-11", "eleven")])
+        .await
+        .expect("append floor-regression tail");
+    assert_eq!(eleventh, vec![11]);
+    let prepared11 = store
+        .prepare_hosted_journal_checkpoint(SRC, REF, Some(11))
+        .await
+        .expect("prepare checkpoint 11 over the intact floor");
+    assert_eq!(
+        prepared11.item_count, 7,
+        "floor items plus HDB-10 and HDB-11"
+    );
+    sqlx::query(
+        "UPDATE hosted_journal_checkpoint_items SET content = 'tampered-floor' \
+         WHERE source_key = $1 AND ref_name = $2 AND checkpoint_sequence = 9 AND item_id = 'HDB-9'",
+    )
+    .bind(SRC)
+    .bind(REF)
+    .execute(&pool)
+    .await
+    .expect("tamper the published floor item");
+    let refused_prepare = store
+        .prepare_hosted_journal_checkpoint(SRC, REF, Some(11))
+        .await
+        .expect_err("tampered floor must refuse to prepare");
+    assert!(
+        matches!(
+            refused_prepare,
+            OpStoreError::JournalCheckpointVerificationFailed { sequence: 9, .. }
+        ),
+        "floor refusal names the floor cut, got {refused_prepare:?}"
+    );
+    let refused_publish = store
+        .publish_hosted_journal_checkpoint(SRC, REF, 11)
+        .await
+        .expect_err("tampered floor must refuse to publish");
+    assert!(
+        matches!(
+            refused_publish,
+            OpStoreError::JournalCheckpointVerificationFailed { sequence: 9, .. }
+        ),
+        "publish refusal names the floor cut, got {refused_publish:?}"
+    );
+    let refused_read = store
+        .published_hosted_journal_checkpoint(SRC, REF)
+        .await
+        .expect_err("tampered floor must refuse to be handed out");
+    assert!(
+        matches!(
+            refused_read,
+            OpStoreError::JournalCheckpointVerificationFailed { sequence: 9, .. }
+        ),
+        "read refusal names the floor cut, got {refused_read:?}"
+    );
+    // Nothing moved while the floor was tampered: the seq-9
+    // floor is still the published cut, the seq-11 candidate
+    // is still unpublished with its prepared items intact,
+    // and both retained deltas survive. Checked by SQL
+    // because the verified reader above now (correctly)
+    // refuses to hand the tampered floor out.
+    let floor_row: (i64, bool) = sqlx::query_as(
+        "SELECT sequence, published FROM hosted_journal_checkpoints \
+         WHERE source_key = $1 AND ref_name = $2 AND published",
+    )
+    .bind(SRC)
+    .bind(REF)
+    .fetch_one(&pool)
+    .await
+    .expect("published floor row after refusals");
+    assert_eq!(floor_row, (9, true), "the floor cut did not move");
+    let candidate_published: bool = sqlx::query_scalar(
+        "SELECT published FROM hosted_journal_checkpoints \
+         WHERE source_key = $1 AND ref_name = $2 AND sequence = 11",
+    )
+    .bind(SRC)
+    .bind(REF)
+    .fetch_one(&pool)
+    .await
+    .expect("candidate row after refusals");
+    assert!(!candidate_published, "the candidate stayed unpublished");
+    let candidate_items: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM hosted_journal_checkpoint_items \
+         WHERE source_key = $1 AND ref_name = $2 AND checkpoint_sequence = 11",
+    )
+    .bind(SRC)
+    .bind(REF)
+    .fetch_one(&pool)
+    .await
+    .expect("candidate items after refusals");
+    assert_eq!(
+        candidate_items, 7,
+        "candidate items were not rewritten by the refusals"
+    );
+    let (floor_kept, floor_earliest) = drain_after(&store, SRC, 0).await;
+    assert_eq!(floor_earliest, 10, "no purge happened");
+    assert_eq!(
+        floor_kept.iter().map(|row| row.0).collect::<Vec<_>>(),
+        vec![10, 11],
+        "every retained delta survived the refusals"
+    );
+    // Repairing the floor item lets the very same publish
+    // succeed, proving the refusals applied nothing.
+    sqlx::query(
+        "UPDATE hosted_journal_checkpoint_items SET content = 'nine' \
+         WHERE source_key = $1 AND ref_name = $2 AND checkpoint_sequence = 9 AND item_id = 'HDB-9'",
+    )
+    .bind(SRC)
+    .bind(REF)
+    .execute(&pool)
+    .await
+    .expect("restore floor item");
+    let report11 = store
+        .publish_hosted_journal_checkpoint(SRC, REF, 11)
+        .await
+        .expect("publish checkpoint 11 after floor repair");
+    assert_eq!(report11.purged_events, 2);
+    assert_eq!(report11.earliest_available, 12);
+    assert_eq!(report11.head, 11);
 }
